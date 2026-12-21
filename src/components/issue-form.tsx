@@ -244,26 +244,3 @@ function NewLabel({ done }: { done: (id?: string) => void }) {
     </Modal>
   )
 }
-
-export function BasicIssues() {
-  const { view } = useProject()
-  const [editing, setEditing] = useState<Issue>()
-  return (
-    <div className="grid p-5 gap-2">
-      <div>
-        <NewIssue />
-      </div>
-      {view?.issues.map((i) => (
-        <button
-          type="button"
-          className="rounded-md border p-3 text-left"
-          key={i.id}
-          onClick={() => setEditing(i)}
-        >
-          {i.key} · {i.title}
-        </button>
-      ))}
-      {editing && <IssueForm issue={editing} close={() => setEditing(undefined)} />}
-    </div>
-  )
-}

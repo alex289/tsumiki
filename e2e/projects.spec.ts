@@ -39,3 +39,41 @@ test('dragging a card persists its status', async ({ page }) => {
   await page.reload()
   await expect(review.getByText('WEB-1')).toBeVisible()
 })
+
+test('the issue list combines status, label, priority and assignee filters', async ({ page }) => {
+  test.setTimeout(60_000)
+  await createProject(page)
+  await createIssue(page, 'Regular task')
+  await page.getByRole('button', { name: 'New issue' }).click()
+  await page.getByLabel('Issue title').fill('Review landing page')
+  await page.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('High')
+  await page
+    .getByRole('combobox', { name: 'Status', exact: true })
+    .selectOption({ label: 'In Progress' })
+  await page
+    .getByRole('combobox', { name: 'Assignee', exact: true })
+    .selectOption({ label: 'Tester' })
+  await page.getByRole('button', { name: 'New label' }).click()
+  await page.getByLabel('Label name').fill('Design')
+  await page.getByRole('button', { name: 'Create label' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Design' })).toBeChecked()
+  await page.getByRole('button', { name: 'Create issue' }).click()
+  await expect(page.getByText('WEB-2')).toBeVisible()
+  await page.getByRole('link', { name: 'List', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Filter' }).click()
+  for (const [field, value] of [
+    ['Status', 'In Progress'],
+    ['Priority', 'High'],
+    ['Assignee', 'Tester'],
+    ['Label', 'Design'],
+  ]) {
+    await page.getByRole('combobox', { name: field, exact: true }).selectOption({ label: value })
+    await expect(page.getByText('WEB-2')).toBeVisible()
+    await expect(page.getByText('WEB-1')).toHaveCount(0)
+  }
+  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Low')
+  await expect(page.getByText('No issues match these filters')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.getByText('WEB-1')).toBeVisible()
+})

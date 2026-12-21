@@ -46,7 +46,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Kommentare mit Markdown
 - [x] Activity Log mit Quelle
 - [x] Board nach Mockup: Drag and Drop (dnd-kit), Reihenfolge per Fractional Indexing, Spalten Done und Cancelled standardmäßig eingeklappt
-- [ ] Listenansicht mit Filtern (Status, Label, Priorität, Assignee)
+- [x] Listenansicht mit Filtern (Status, Label, Priorität, Assignee)
 - [ ] Issue-Detail nach Mockup
 - [ ] Live-Updates per SSE
 
