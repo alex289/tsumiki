@@ -1,3 +1,4 @@
+import { notifyDoc } from './watchers'
 import { indexLinks, renameLinks } from './wiki'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
@@ -101,6 +102,18 @@ export function applyDocAction(
         .where(and(scope, eq(doc.id, id)))
         .run()
       indexLinks(tx, workspaceId, projectId, 'doc', id, command.body)
+      notifyDoc(
+        tx,
+        workspaceId,
+        projectId,
+        id,
+        previous.title,
+        command.body,
+        previous.body,
+        grant.actor,
+        origin,
+        now,
+      )
       tx.insert(activity)
         .values({
           id: randomUUID(),
@@ -158,6 +171,19 @@ export function applyDocAction(
       tx.insert(doc)
         .values({ ...values, id, kind, workspaceId, projectId, createdAt: now, body: initialBody })
         .run()
+    if (!previous && kind === 'doc')
+      notifyDoc(
+        tx,
+        workspaceId,
+        projectId,
+        id,
+        title,
+        initialBody,
+        undefined,
+        grant.actor,
+        origin,
+        now,
+      )
     if (!previous && initialBody) indexLinks(tx, workspaceId, projectId, 'doc', id, initialBody)
     if (previous && kind === 'doc' && previous.title !== title)
       renameLinks(tx, grant, previous, title, origin, now)

@@ -11,6 +11,14 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core'
 import { registrationModes, themes } from '../../lib/workspace.ts'
+import {
+  destinationChannels,
+  destinationScopes,
+  kinds,
+  type Kind,
+  type NotificationSettings,
+  type SharedEvent,
+} from '../../lib/notifications.ts'
 
 // Instance-wide registration override. Workspace content lives in separate tables.
 export const instanceSettings = sqliteTable(
@@ -43,6 +51,9 @@ export const user = sqliteTable(
     allDayTime: text('all_day_time'),
     theme: text('theme', { enum: themes }).notNull().default('system'),
     timeZone: text('time_zone').notNull().default('UTC'),
+    notificationSettings: text('notification_settings', {
+      mode: 'json',
+    }).$type<NotificationSettings>(),
     instanceAdmin: integer('instance_admin', { mode: 'boolean' }).notNull().default(false),
     // Only the first registration can claim the setup slot, even under concurrent signups.
     initialUser: integer('initial_user', { mode: 'boolean' }),
@@ -342,26 +353,86 @@ export const reminder = sqliteTable(
   ],
 )
 
+// Invitation notices live in the recipient’s personal workspace.
 export const notification = sqliteTable(
   'notification',
   {
     id: text('id').primaryKey(),
     workspaceId: workspaceId(),
-    issueId: issueId(),
+    issueId: text('issue_id').references(() => issue.id, { onDelete: 'cascade' }),
+    docId: text('doc_id').references((): AnySQLiteColumn => doc.id, { onDelete: 'cascade' }),
+    invitationId: text('invitation_id').references(() => invitation.id, { onDelete: 'cascade' }),
     userId: userId(),
-    kind: text('kind', {
-      enum: ['reminder', 'overdue', 'assigned', 'mention', 'comment', 'status'],
-    }).notNull(),
+    kind: text('kind', { enum: kinds }).notNull(),
+    included: text('included', { mode: 'json' }).$type<Kind[]>(),
     actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
     description: text('description'),
     clientName: text('client_name'),
     deliveryKey: text('delivery_key'),
+    // Hidden entries still feed external channels and keep deliveries idempotent.
+    inbox: integer('inbox', { mode: 'boolean' }).notNull().default(true),
+    count: integer('count').notNull().default(1),
+    windowStart: timestamp('window_start'),
     createdAt: createdAt(),
     readAt: timestamp('read_at'),
   },
   (t) => [
     index('recipient_feed').on(t.workspaceId, t.userId, t.createdAt),
     uniqueIndex('delivery_once').on(t.workspaceId, t.userId, t.issueId, t.deliveryKey),
+    uniqueIndex('loose_delivery_once')
+      .on(t.workspaceId, t.userId, t.deliveryKey)
+      .where(sql`${t.issueId} is null`),
+    index('recipient_invitations').on(t.userId, t.kind),
+  ],
+)
+
+// Shared destinations belong to a workspace or project, personal ones to their owner's
+// personal workspace. The webhook URL is a secret and only stored encrypted.
+export const destination = sqliteTable(
+  'destination',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    scope: text('scope', { enum: destinationScopes }).notNull(),
+    projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    userId: userId(),
+    channel: text('channel', { enum: destinationChannels }).notNull(),
+    name: text('name').notNull(),
+    secret: text('secret').notNull(),
+    hint: text('hint').notNull(),
+    events: text('events', { mode: 'json' }).$type<SharedEvent[]>().notNull(),
+    createdAt: createdAt(),
+    lastSentAt: timestamp('last_sent_at'),
+    lastError: text('last_error'),
+  },
+  (t) => [index('workspace_destinations').on(t.workspaceId, t.scope, t.projectId)],
+)
+
+export type DeliveryLine = { text: string; at: string; events: (Kind | SharedEvent)[] }
+export type DeliverySubject = { title: string; path: string }
+// Outbox for external channels. workspaceId is the workspace the event happened in.
+export const delivery = sqliteTable(
+  'delivery',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    destinationId: text('destination_id')
+      .notNull()
+      .references(() => destination.id, { onDelete: 'cascade' }),
+    issueId: text('issue_id').references(() => issue.id, { onDelete: 'cascade' }),
+    subject: text('subject', { mode: 'json' }).$type<DeliverySubject>(),
+    lines: text('lines', { mode: 'json' }).$type<DeliveryLine[]>().notNull(),
+    dueAt: timestamp('due_at').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    createdAt: createdAt(),
+    sentAt: timestamp('sent_at'),
+    failedAt: timestamp('failed_at'),
+  },
+  (t) => [
+    index('pending_deliveries')
+      .on(t.dueAt)
+      .where(sql`${t.sentAt} is null and ${t.failedAt} is null`),
+    index('destination_bundle').on(t.destinationId, t.issueId),
   ],
 )
 
@@ -618,4 +689,16 @@ export const apikey = sqliteTable(
     metadata: text('metadata'),
   },
   (t) => [index('apikey_owner').on(t.referenceId)],
+)
+
+export const docWatcher = sqliteTable(
+  'doc_watcher',
+  {
+    workspaceId: workspaceId(),
+    docId: text('doc_id')
+      .notNull()
+      .references(() => doc.id, { onDelete: 'cascade' }),
+    userId: userId(),
+  },
+  (t) => [uniqueIndex('doc_subscriber').on(t.workspaceId, t.docId, t.userId)],
 )

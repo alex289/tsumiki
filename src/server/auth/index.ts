@@ -1,3 +1,4 @@
+import { personalId } from '../domain/personal'
 import { apiKey } from '@better-auth/api-key'
 import { oauthPlugins } from './oauth'
 import { randomUUID } from 'node:crypto'
@@ -10,9 +11,6 @@ import * as schema from '../db/schema'
 import { passkeys } from './passkeys'
 import { readEnv } from '../env'
 import { authorizeRegistration, type Database, type Environment } from './registration'
-
-// Better Auth can create a session before the deferred user.create.after hook runs.
-const personalId = (userId: string) => `personal-${userId}`
 
 export function createAuth(db: Database, env: Environment) {
   const {

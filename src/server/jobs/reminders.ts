@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { notify } from '../domain/notify'
 import { and, eq, isNull, lte, or, isNotNull } from 'drizzle-orm'
 import { local } from '../../lib/dates'
 import type { Database } from '../auth/registration'
-import { issue, member, organization, notification, reminder, status, user } from '../db/schema'
+import { issue, member, organization, reminder, status, user } from '../db/schema'
 import { publishChange } from '../domain/events'
 import type { Tx } from '../domain/issues'
 
@@ -34,17 +34,14 @@ function deliver(tx: Tx, workspaceId: string, owner: string | null, now: Date) {
       .where(and(eq(reminder.workspaceId, workspaceId), eq(reminder.id, row.id)))
       .run()
     if (completed || category === 'Done' || category === 'Cancelled') continue
-    tx.insert(notification)
-      .values({
-        id: randomUUID(),
-        workspaceId,
-        userId: row.userId,
-        issueId: row.issueId,
-        kind: 'reminder',
-        deliveryKey: row.id,
-        createdAt: now,
-      })
-      .run()
+    notify(tx, {
+      workspaceId,
+      userId: row.userId,
+      issueId: row.issueId,
+      kind: 'reminder',
+      deliveryKey: row.id,
+      createdAt: now,
+    })
     changed = true
   }
   const deadlines = tx
@@ -64,20 +61,15 @@ function deliver(tx: Tx, workspaceId: string, owner: string | null, now: Date) {
   for (const { item, recipient, zone, category } of deadlines) {
     if (category === 'Done' || category === 'Cancelled') continue
     if (item.dueDate && item.dueDate >= local(now, zone).toPlainDate().toString()) continue
-    const result = tx
-      .insert(notification)
-      .values({
-        id: randomUUID(),
-        workspaceId,
-        userId: recipient,
-        issueId: item.id,
-        kind: 'overdue',
-        deliveryKey: 'overdue:' + (item.dueDate ?? item.dueAt?.toISOString()),
-        createdAt: now,
-      })
-      .onConflictDoNothing()
-      .run()
-    if (result.changes) changed = true
+    const result = notify(tx, {
+      workspaceId,
+      userId: recipient,
+      issueId: item.id,
+      kind: 'overdue',
+      deliveryKey: 'overdue:' + (item.dueDate ?? item.dueAt?.toISOString()),
+      createdAt: now,
+    })
+    if (result) changed = true
   }
   return changed
 }

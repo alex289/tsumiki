@@ -1,6 +1,6 @@
 import { snoozeTime } from '../../lib/dates'
-import { and, eq, inArray, desc, isNull, count } from 'drizzle-orm'
-import { issue, project, user, notification, reminder, status } from '../db/schema'
+import { and, eq, inArray, desc, isNull, count, sql, getTableColumns } from 'drizzle-orm'
+import { doc, issue, project, user, notification, reminder, status } from '../db/schema'
 import type { Database } from '../auth/registration'
 import { accessibleIds, WorkspaceError, type Context } from './workspaces'
 import { access, type ProjectAccess } from './workspaces'
@@ -9,6 +9,7 @@ import { publishChange } from './events'
 
 function recipient(db: Database, grant: ProjectAccess) {
   return and(
+    eq(notification.inbox, true),
     eq(notification.userId, grant.actor),
     inArray(notification.workspaceId, accessibleIds(db, grant.actor)),
   )
@@ -20,14 +21,21 @@ export function inboxView(db: Database, grant: ProjectAccess, include = false) {
     .from(notification)
     .where(and(scope, isNull(notification.readAt)))
     .get()!.value
+  // The emailed invitation link is the proof of possession. Never expose it by matching an account email.
+  const {
+    invitationId: _invitation,
+    deliveryKey: _delivery,
+    ...fields
+  } = getTableColumns(notification)
+  const projectId = sql<string | null>`coalesce(${issue.projectId},${doc.projectId})`
   const entries = include
     ? db
         .select({
-          event: notification,
+          event: fields,
           actor: user.name,
           project: project.name,
-          projectId: issue.projectId,
-          title: issue.title,
+          projectId,
+          title: sql<string>`coalesce(${issue.title},${doc.title},${notification.description},'Invitation')`,
           key: issue.key,
           completedAt: issue.completedAt,
           category: status.category,
@@ -36,13 +44,17 @@ export function inboxView(db: Database, grant: ProjectAccess, include = false) {
           dueDate: issue.dueDate,
         })
         .from(notification)
-        .innerJoin(
+        .leftJoin(
           issue,
           and(eq(issue.id, notification.issueId), eq(issue.workspaceId, notification.workspaceId)),
         )
         .leftJoin(
+          doc,
+          and(eq(doc.workspaceId, notification.workspaceId), eq(doc.id, notification.docId)),
+        )
+        .leftJoin(
           project,
-          and(eq(project.id, issue.projectId), eq(project.workspaceId, notification.workspaceId)),
+          and(eq(project.id, projectId), eq(project.workspaceId, notification.workspaceId)),
         )
         .leftJoin(
           status,
@@ -106,7 +118,7 @@ export async function inboxAction(ctx: Context, workspaceId: string, command: In
           id: event.id,
           userId: grant.actor,
           workspaceId: event.workspaceId,
-          issueId: event.issueId,
+          issueId: event.issueId!,
           rule: { kind: 'absolute', at: fireAt.toISOString() },
           fireAt,
         })

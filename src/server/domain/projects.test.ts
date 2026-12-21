@@ -362,20 +362,21 @@ test('inbox follows member workspaces and watchers while reads and reminders sta
   await run({ ...comment, body: 'next step' })
   await run({ action: 'update', issueId, projectId, fields: { statusId: statuses[2].id } })
   const current = await view()
-  expect(current.unread).toBe(4)
-  expect(current.entries.map((e) => e.event.kind).sort()).toEqual([
-    'assigned',
-    'comment',
-    'mention',
-    'status',
-  ])
+  expect(current.unread).toBe(1)
+  expect(current.entries[0].event).toMatchObject({
+    kind: 'status',
+    count: 4,
+    included: ['assigned', 'mention', 'comment', 'status'],
+  })
   const read = { action: 'read', id: current.entries[0].event.id } as const
   await expect(inboxAction(alice.ctx, workspaceId, read)).rejects.toThrow(WorkspaceError)
   await workspaceAction(bob.ctx, { action: 'switch', workspaceId: bob.workspaceId })
   const personal = () => projectView(bob.ctx, { workspaceId: bob.workspaceId, inbox: true })
-  expect((await personal()).unread).toBe(4)
+  expect((await personal()).unread).toBe(1)
   await inboxAction(bob.ctx, bob.workspaceId, read)
-  expect((await personal()).unread).toBe(3)
+  expect((await personal()).unread).toBe(0)
+  await run({ ...comment, body: 'After read' })
+  expect((await personal()).unread).toBe(1)
   await inboxAction(bob.ctx, bob.workspaceId, { action: 'readAll' })
   expect((await personal()).unread).toBe(0)
   await expect(inboxAction(bob.ctx, alice.workspaceId, { action: 'readAll' })).rejects.toThrow(
@@ -404,4 +405,80 @@ test('My issues shows only my assignments across memberships and rejects foreign
   const result = await projectView(a.ctx, { workspaceId, assigned: true })
   expect(result.assigned?.map((i) => i.id).sort()).toEqual([personal, shared].sort())
   await expect(projectView(b.ctx, { workspaceId, assigned: true })).rejects.toThrow(WorkspaceError)
+})
+
+test('invitations, document mentions and agent actions reach their intended recipients only', async () => {
+  const { alice, bob } = await pair()
+  await workspaceAction(alice.ctx, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(alice.ctx)).account!.active.id
+  const { link } = await workspaceAction(alice.ctx, {
+    action: 'invite',
+    workspaceId,
+    role: 'member',
+    email: 'bob@example.org',
+  })
+  const invite = inviteSchema.parse(
+    Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1))),
+  )
+  const notice = await projectView(bob.ctx, { workspaceId: bob.workspaceId, inbox: true })
+  expect(notice.entries[0]).toMatchObject({ title: 'Shared', event: { kind: 'invitation' } })
+  expect(JSON.stringify(notice.entries)).not.toContain(invite.invitationId)
+  await expect(projectView(bob.ctx, { workspaceId, inbox: true })).rejects.toThrow(WorkspaceError)
+  await workspaceAction(bob.ctx, { action: 'accept', ...invite })
+  const projectId = await projectAction(alice.ctx, workspaceId, create)
+  const view = () => projectView(bob.ctx, { workspaceId, inbox: true })
+  const { docAction } = await import('./docs')
+  const { id } = await docAction(alice.ctx, {
+    workspaceId,
+    projectId,
+    command: {
+      action: 'create',
+      kind: 'doc',
+      parentId: null,
+      title: 'Plan',
+    },
+  })
+  await docAction(alice.ctx, {
+    workspaceId,
+    projectId,
+    command: {
+      action: 'save',
+      id,
+      revision: 1,
+      body: '@bob take a look',
+    },
+  })
+  expect((await view()).entries[0]).toMatchObject({
+    title: 'Plan',
+    projectId,
+    event: { kind: 'mention', docId: id },
+  })
+  const agent = { source: 'mcp', clientName: 'Test agent' } as const
+  const issueId = await projectAction(alice.ctx, workspaceId, {
+    action: 'issue',
+    projectId,
+    fields: {
+      title: 'New',
+      body: '',
+      priority: 'None',
+      effort: null,
+      assigneeId: bob.userId,
+      statusId: (await view()).statuses[1].id,
+      labelIds: [],
+    },
+  })
+  await projectAction(
+    alice.ctx,
+    workspaceId,
+    { action: 'update', issueId, projectId, fields: { title: 'Edited' } },
+    agent,
+  )
+  expect((await view()).entries.find((e) => e.event.issueId === issueId)?.event).toMatchObject({
+    kind: 'agent',
+    clientName: 'Test agent',
+    count: 2,
+  })
+  expect((await projectView(alice.ctx, { workspaceId, inbox: true })).entries[0].event.kind).toBe(
+    'agent',
+  )
 })

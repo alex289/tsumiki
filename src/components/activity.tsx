@@ -31,6 +31,7 @@ export function Activity() {
     const { action, before, after } = entry
     if (action === 'rename_wikilink')
       return 'updated the link from [[' + before.title + ']] to [[' + after.title + ']]'
+    if ('reminders' in after) return 'updated personal reminders'
     if (action === 'todo') return 'created the todo'
     if (action === 'moveTodo') return 'moved the todo into this project'
     if ('completedAt' in after)

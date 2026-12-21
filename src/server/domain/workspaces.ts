@@ -1,3 +1,7 @@
+import { notify } from './notify'
+import { publishChange } from './events'
+import { personalId } from './personal'
+import { notification } from '../db/schema'
 import { reschedule } from './reminders'
 import { randomUUID } from 'node:crypto'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
@@ -145,6 +149,17 @@ export async function workspaceAction(
       if (!target)
         throw new WorkspaceError('This invitation is invalid or belongs to another account.')
       await auth.api.acceptInvitation({ headers, body: { invitationId: target.id } })
+      db.update(notification)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(notification.workspaceId, personalId(actor.id)),
+            eq(notification.userId, actor.id),
+            eq(notification.invitationId, target.id),
+          ),
+        )
+        .run()
+      publishChange(db, personalId(actor.id))
       return {}
     }
     case 'theme':
@@ -193,6 +208,27 @@ export async function workspaceAction(
         resend: true,
       },
     })
+    const recipient = db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.email, invite.email))
+      .get()
+    if (recipient) {
+      const workspaceId = personalId(recipient.id)
+      db.transaction((tx) =>
+        notify(tx, {
+          workspaceId,
+          userId: recipient.id,
+          invitationId: invite.id,
+          kind: 'invitation',
+          actorId: actor.id,
+          description: active.name,
+          createdAt: new Date(),
+          subject: { title: 'Workspace invitation', path: '/inbox' },
+        }),
+      )
+      publishChange(db, workspaceId)
+    }
     const link = new URL('/', env.TSUMIKI_URL)
     link.hash = new URLSearchParams({ workspaceId: active.id, invitationId: invite.id }).toString()
     return { link: link.href }

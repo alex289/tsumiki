@@ -95,7 +95,10 @@ export function recordChange(
       delete after[key]
     }
   }
-  if ('fields' in command && command.fields.reminders && !Object.keys(after).length) return entityId
+  if ('fields' in command && command.fields.reminders && !Object.keys(after).length) {
+    if (origin.source === 'ui') return entityId
+    after.reminders = 'updated'
+  }
   const issueId =
     command.action === 'issue' || command.action === 'todo'
       ? entityId

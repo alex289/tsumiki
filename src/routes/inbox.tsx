@@ -12,6 +12,8 @@ import type { ProjectView } from '../server/domain/projects'
 export const Route = createFileRoute('/inbox')({ component: Inbox })
 type Entry = ProjectView['entries'][number]
 const verbs = {
+  agent: 'updated',
+  invitation: 'invited you to',
   assigned: 'assigned you',
   comment: 'commented on',
   mention: 'mentioned you in',
@@ -31,7 +33,10 @@ function Inbox() {
   const groups = new Map<string, Entry[]>()
   for (const entry of view?.entries ?? []) {
     const event = entry.event
-    if ((tab === 'Unread' && event.readAt) || (tab === 'Mentions' && event.kind !== 'mention'))
+    if (
+      (tab === 'Unread' && event.readAt) ||
+      (tab === 'Mentions' && event.kind !== 'mention' && !event.included?.includes('mention'))
+    )
       continue
     const date = local(event.createdAt, zone).toPlainDate()
     const label = date.equals(today)
@@ -53,12 +58,18 @@ function Inbox() {
   }
   async function open({ event, projectId }: Entry) {
     if (!event.readAt) await notify({ action: 'read', id: event.id })
+    if (event.kind === 'invitation') return
     if (event.workspaceId !== account.active.id) {
       const result = await updateAccount({
         data: { action: 'switch', workspaceId: event.workspaceId },
       })
       if (result.error) throw new Error(result.error)
     }
+    if (event.docId && projectId)
+      return location.assign(
+        '/docs?' + new URLSearchParams({ project: projectId, doc: event.docId }),
+      )
+    if (!event.issueId) return
     location.assign(
       projectId
         ? '/issues?' + new URLSearchParams({ project: projectId, issue: event.issueId })
@@ -157,11 +168,22 @@ function Inbox() {
                             {verbs[event.kind]}
                             {alarm ? ' · ' : ' '}
                             <span className="font-medium">{key ?? title}</span>
-                            {event.description && ' · ' + event.description}
+                            {event.kind === 'invitation'
+                              ? ' · Open the invitation link to join.'
+                              : event.description && ' · ' + event.description}
+                            {event.count > 1 && (
+                              <span className="ml-2 rounded bg-accent px-1.5 text-xs">
+                                {event.count} updates
+                                {event.kind !== 'mention' && event.included?.includes('mention')
+                                  ? ' · Mentioned you'
+                                  : ''}
+                              </span>
+                            )}
                             {alarm && due && ' · Due ' + due}
                           </span>
                           <span className="text-xs text-subtle truncate">
-                            {workspace} · {project ?? 'Todo'}
+                            {workspace} ·{' '}
+                            {project ?? (event.kind === 'invitation' ? 'Invitation' : 'Todo')}
                             {key && ' · ' + title}
                           </span>
                         </span>
@@ -238,7 +260,7 @@ function Inbox() {
                                 act(async () => {
                                   await send({
                                     action: 'editTodo',
-                                    issueId: event.issueId,
+                                    issueId: event.issueId!,
                                     fields: { done: true },
                                   })
                                   await notify({ action: 'read', id: event.id })
