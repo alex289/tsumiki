@@ -1,3 +1,4 @@
+import { searchWorkspace } from './search'
 import { eq } from 'drizzle-orm'
 import { wikiLink } from '../db/schema'
 import { backfillLinks } from './wiki'
@@ -166,4 +167,40 @@ test('startup indexes existing Markdown once within its own workspace', async ()
   backfillLinks(a.ctx.db)
   expect((await a.view(design.id)).backlinks).toMatchObject([{ sourceId: notes.id }])
   expect((await b.view(foreign.id)).backlinks).toEqual([])
+})
+test('FTS searches current content only, including comments, without crossing workspace boundaries', async () => {
+  const { a, b } = await setup()
+  const search = (q: string) => searchWorkspace(a.ctx, a.workspaceId, q)
+  await a.write({ ...folder, title: 'Café' })
+  const doc = await a.write({ ...page, title: 'Café plan' })
+  const saved = await a.write({ ...doc, action: 'save', body: 'Alpha crosslink' })
+  await b.write({ ...page, title: 'Alpha hidden' })
+  const statusId = (await a.view()).statuses[1].id
+  const { projectId } = a
+  const issueId = await a.run({
+    action: 'issue',
+    projectId,
+    fields: {
+      title: 'Alpha',
+      statusId,
+      assigneeId: null,
+      priority: 'None',
+      effort: null,
+      body: 'Description',
+      labelIds: [],
+    },
+  })
+  const id = await a.run({ action: 'comment', issueId, projectId, body: 'Alpha discussion' })
+  expect((await search('alp')).map((r) => r.kind).sort()).toEqual(['comment', 'doc', 'issue'])
+  expect(await search('ALPHA "disc*')).toMatchObject([{ id, kind: 'comment', issueId, projectId }])
+  expect(await search('cafe')).toMatchObject([{ id: doc.id }])
+  expect(await search('WEB-1')).toMatchObject([{ id: issueId }])
+  expect(await search('description')).toMatchObject([{ id: issueId }])
+  expect(await search('()""*')).toEqual([])
+  expect(await search('hidden')).toEqual([])
+  await expect(searchWorkspace(b.ctx, a.workspaceId, 'Alpha')).rejects.toThrow(WorkspaceError)
+  await a.write({ ...saved, action: 'save', body: 'Replaced' })
+  await a.run({ action: 'update', issueId, projectId, fields: { title: 'Changed' } })
+  expect(await search('alpha')).toMatchObject([{ id }])
+  expect(await search('replac')).toMatchObject([{ id: doc.id }])
 })
