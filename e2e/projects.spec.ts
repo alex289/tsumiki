@@ -177,3 +177,24 @@ test('mobile board switches status by tap and swipe and creates in the active co
   await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
 })
+
+test('C opens a new issue outside text inputs and Escape dismisses the active dialog', async ({
+  page,
+}) => {
+  await createProject(page)
+  await page.keyboard.press('c')
+  const dialog = page.getByRole('dialog', { name: 'New issue' })
+  await expect(dialog).toBeVisible()
+  await page.getByLabel('Issue title').click()
+  await page.keyboard.type('ccc')
+  await expect(page.getByLabel('Issue title')).toHaveValue('ccc')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.keyboard.press('Control+k')
+  const palette = page.getByRole('dialog', { name: 'Search pages' })
+  await expect(palette).toBeVisible()
+  await page.keyboard.type('c')
+  await expect(dialog).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(palette).toBeHidden()
+})

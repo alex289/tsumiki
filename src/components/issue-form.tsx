@@ -13,7 +13,7 @@ export function NewIssue() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button aria-keyshortcuts="c" title="New issue (C)" onClick={() => setOpen(true)}>
         <Plus />
         New issue
       </Button>

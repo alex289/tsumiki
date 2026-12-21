@@ -30,6 +30,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import mark from '../../docs/brand/tsumiki-mark.svg'
 import darkMark from '../../docs/brand/tsumiki-mark-dark.svg'
 
+const CreateIssue = lazy(() => import('./issue-form').then((m) => ({ default: m.IssueForm })))
 const QuickTodo = lazy(() => import('./quick-todo').then((m) => ({ default: m.QuickTodo })))
 const general = [
   { to: '/my-issues', label: 'My issues', icon: CircleDot },
@@ -125,23 +126,57 @@ export function Navigation({ account }: { account: Account }) {
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
   const [more, setMore] = useState(false)
+  const [issue, setIssue] = useState(false)
+  const projectId = view?.current?.id
   const [quick, setQuick] = useState(false)
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return
+      const key = event.key.toLowerCase()
+      const search =
+        (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === 'k'
+      if (search && open) {
+        event.preventDefault()
+        setOpen(false)
+        return
+      }
+      if (document.querySelector('[role="dialog"],[role="menu"],[role="alertdialog"]')) return
+      if (search) {
+        // Handle before CodeMirror can interpret Ctrl+K as delete-to-end-of-line.
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(true)
+        return
+      }
+      if (event.metaKey || event.ctrlKey || event.shiftKey) return
       if (event.altKey && event.code === 'KeyT') {
         event.preventDefault()
         setQuick(true)
+        return
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        setOpen((current) => !current)
-      }
+      if (!projectId || event.altKey || key !== 'c') return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest(
+            'input,textarea,select,[role="textbox"],[role="combobox"],[role="listbox"]',
+          ))
+      )
+        return
+      event.preventDefault()
+      setIssue(true)
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [])
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [open, projectId])
   return (
     <>
+      {issue && projectId && (
+        <Suspense fallback={null}>
+          <CreateIssue close={() => setIssue(false)} />
+        </Suspense>
+      )}
       {quick && (
         <Modal title="New todo" onClose={() => setQuick(false)}>
           <div className="p-4">
@@ -164,6 +199,7 @@ export function Navigation({ account }: { account: Account }) {
         <Button
           disabled={!hydrated}
           variant="outline"
+          aria-keyshortcuts="Control+k Meta+k"
           className="h-9 justify-start px-2.5 font-normal text-muted-foreground shadow-none"
           onClick={() => setOpen(true)}
         >
@@ -209,6 +245,7 @@ export function Navigation({ account }: { account: Account }) {
           variant="ghost"
           size="icon"
           aria-label="Search pages"
+          aria-keyshortcuts="Control+k Meta+k"
           onClick={() => setOpen(true)}
         >
           <Search />

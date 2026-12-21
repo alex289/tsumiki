@@ -113,3 +113,17 @@ test('a renamed doc updates its referring Markdown and backlink', async ({ page 
       .getByRole('link', { name: /Notes/ }),
   ).toBeVisible()
 })
+
+test('editor text survives typing c and opening search mid-line', async ({ page }) => {
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Keyboard')
+  await editor.click()
+  await page.keyboard.type('code')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog', { name: 'Search pages' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(editor).toContainText('code')
+})
