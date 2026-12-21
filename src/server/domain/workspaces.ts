@@ -57,7 +57,13 @@ export async function accountView({ auth, db, env, headers }: Context) {
     .orderBy(organization.createdAt)
     .all()
   const members = db
-    .select({ id: member.id, name: user.name, email: user.email, role: member.role })
+    .select({
+      id: member.id,
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      role: member.role,
+    })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, active.id))

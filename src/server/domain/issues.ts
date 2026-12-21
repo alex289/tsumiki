@@ -1,0 +1,193 @@
+import { randomUUID } from 'node:crypto'
+import { and, eq, or, isNull, desc, inArray } from 'drizzle-orm'
+import { generateKeyBetween } from 'fractional-indexing'
+import { z } from 'zod'
+import { sizes, type Command } from '../../lib/project'
+import type { Database } from '../auth/registration'
+import { project, status, member, issue, label, issueLabel } from '../db/schema'
+import { WorkspaceError } from './workspaces'
+
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+type IssueCommand = Exclude<Command, { action: 'project' | 'status' }>
+
+function visibleLabels(db: Database | Tx, workspaceId: string, projectId: string | null) {
+  return db
+    .select()
+    .from(label)
+    .where(
+      and(
+        eq(label.workspaceId, workspaceId),
+        or(isNull(label.projectId), projectId ? eq(label.projectId, projectId) : undefined),
+      ),
+    )
+    .orderBy(label.name)
+    .all()
+}
+
+export function issueView(db: Database, workspaceId: string, projectId?: string) {
+  const issues = projectId
+    ? db
+        .select()
+        .from(issue)
+        .where(and(eq(issue.workspaceId, workspaceId), eq(issue.projectId, projectId)))
+        .orderBy(issue.rank)
+        .all()
+    : []
+  const links = projectId
+    ? db
+        .select({ issueId: issueLabel.issueId, labelId: issueLabel.labelId })
+        .from(issueLabel)
+        .innerJoin(issue, eq(issueLabel.issueId, issue.id))
+        .where(
+          and(
+            eq(issueLabel.workspaceId, workspaceId),
+            eq(issue.workspaceId, workspaceId),
+            eq(issue.projectId, projectId),
+          ),
+        )
+        .all()
+    : []
+  const byIssue = new Map<string, string[]>()
+  for (const row of links) {
+    const labels = byIssue.get(row.issueId) ?? []
+    labels.push(row.labelId)
+    byIssue.set(row.issueId, labels)
+  }
+  return {
+    issues: issues.map((i) => ({ ...i, labelIds: byIssue.get(i.id) ?? [] })),
+    labels: visibleLabels(db, workspaceId, projectId ?? null),
+  }
+}
+
+export function issueAction(tx: Tx, workspaceId: string, actor: string, command: IssueCommand) {
+  const { projectId } = command
+  const current = projectId
+    ? tx
+        .select()
+        .from(project)
+        .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
+        .get()
+    : undefined
+  if (projectId && !current) throw new WorkspaceError('Project not found.')
+  if (command.action === 'label') {
+    const { name, color } = command
+    if (
+      visibleLabels(tx, workspaceId, projectId).some(
+        (l) => l.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw new WorkspaceError('That label already exists.')
+    const id = randomUUID()
+    tx.insert(label).values({ id, workspaceId, projectId, name, color }).run()
+    return id
+  }
+  if (!current || !projectId) throw new WorkspaceError('Project not found.')
+  const scope = and(eq(issue.workspaceId, workspaceId), eq(issue.projectId, projectId))
+  const previous =
+    command.action === 'update'
+      ? tx
+          .select()
+          .from(issue)
+          .where(and(scope, eq(issue.id, command.issueId)))
+          .get()
+      : undefined
+  if (command.action === 'update' && !previous) throw new WorkspaceError('Issue not found.')
+  const { labelIds, ...values } = command.fields
+  const { effort, statusId, assigneeId } = values
+  if (
+    statusId &&
+    !tx
+      .select()
+      .from(status)
+      .where(
+        and(
+          eq(status.workspaceId, workspaceId),
+          eq(status.projectId, projectId),
+          eq(status.id, statusId),
+        ),
+      )
+      .get()
+  )
+    throw new WorkspaceError('Status not found.')
+  if (
+    assigneeId &&
+    !tx
+      .select()
+      .from(member)
+      .where(and(eq(member.organizationId, workspaceId), eq(member.userId, assigneeId)))
+      .get()
+  )
+    throw new WorkspaceError('Choose a workspace member.')
+  if (effort != null) {
+    const schema =
+      current.effortMode === 'sizes' ? z.enum(sizes) : z.string().regex(/^\d+(\.\d+)?$/)
+    if (!schema.safeParse(effort).success)
+      throw new WorkspaceError('Check the effort for this project.')
+  }
+  if (labelIds?.length) {
+    const allowed = tx
+      .select()
+      .from(label)
+      .where(
+        and(
+          eq(label.workspaceId, workspaceId),
+          or(isNull(label.projectId), eq(label.projectId, projectId)),
+          inArray(label.id, labelIds),
+        ),
+      )
+      .all()
+    if (allowed.length !== labelIds.length) throw new WorkspaceError('Choose available labels.')
+  }
+  const id = previous?.id ?? randomUUID()
+  const now = new Date()
+  let rank = previous?.rank
+  if (statusId && statusId !== previous?.statusId) {
+    const last = tx
+      .select({ rank: issue.rank })
+      .from(issue)
+      .where(and(scope, eq(issue.statusId, statusId)))
+      .orderBy(desc(issue.rank))
+      .get()
+    rank = generateKeyBetween(last?.rank ?? null, null)
+  }
+  if (command.action === 'issue') {
+    const { title, body, statusId, priority, effort, assigneeId } = command.fields
+    tx.update(project)
+      .set({ nextNumber: current.nextNumber + 1 })
+      .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
+      .run()
+    tx.insert(issue)
+      .values({
+        id,
+        workspaceId,
+        projectId,
+        key: current.key + '-' + current.nextNumber,
+        title,
+        body,
+        statusId,
+        priority,
+        effort,
+        assigneeId,
+        rank: rank!,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: actor,
+      })
+      .run()
+  } else {
+    tx.update(issue)
+      .set({ ...values, rank, updatedAt: now })
+      .where(and(scope, eq(issue.id, id)))
+      .run()
+  }
+  if (labelIds) {
+    tx.delete(issueLabel)
+      .where(and(eq(issueLabel.workspaceId, workspaceId), eq(issueLabel.issueId, id)))
+      .run()
+    if (labelIds.length)
+      tx.insert(issueLabel)
+        .values(labelIds.map((labelId) => ({ workspaceId, issueId: id, labelId })))
+        .run()
+  }
+  return id
+}

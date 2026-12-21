@@ -63,3 +63,59 @@ test('projects start with all categories and Review, and statuses are isolated',
     projectAction(ctx, workspaceId, { ...status, projectId: other, statusId }),
   ).rejects.toThrow(WorkspaceError)
 })
+
+async function projects() {
+  const { alice, bob } = await pair()
+  async function setup({ ctx, workspaceId, userId }: typeof alice) {
+    const projectId = await projectAction(ctx, workspaceId, create)
+    const view = () => projectView(ctx, { workspaceId, projectId })
+    const statuses = (await view()).statuses
+    const fields = {
+      title: 'Test',
+      body: '**task**',
+      statusId: statuses[1].id,
+      priority: 'High' as const,
+      effort: '3',
+      assigneeId: userId,
+      labelIds: [] as string[],
+    }
+    const run = (c: import('../../lib/project').Command) => projectAction(ctx, workspaceId, c)
+    const add = (title: string) => run({ action: 'issue', projectId, fields: { ...fields, title } })
+    return { ctx, workspaceId, userId, projectId, view, fields, statuses, run, add }
+  }
+  return { a: await setup(alice), b: await setup(bob) }
+}
+test('issues get independent sequential keys, with validated status, labels, effort and assignee', async () => {
+  const { a, b } = await projects()
+  const labelId = await a.run({ action: 'label', projectId: null, name: 'core', color: '#abcdef' })
+  const ids = await Promise.all(['One', 'Two', 'Three'].map(a.add))
+  const foreign = await b.add('Hidden')
+  expect((await a.view()).issues.map((i) => i.key)).toEqual(['TSU-1', 'TSU-2', 'TSU-3'])
+  expect((await b.view()).issues.map((i) => i.key)).toEqual(['TSU-1'])
+  const update = { action: 'update', projectId: a.projectId, issueId: ids[0] } as const
+  await a.run({ ...update, fields: { labelIds: [labelId] } })
+  expect((await a.view()).issues[0]).toMatchObject({
+    labelIds: [labelId],
+    body: '**task**',
+    effort: '3',
+    assigneeId: a.userId,
+  })
+  for (const fields of [
+    { assigneeId: b.userId },
+    { statusId: b.statuses[0].id },
+    { effort: 'XL' },
+  ]) {
+    await expect(a.run({ ...update, fields })).rejects.toThrow(WorkspaceError)
+  }
+  await expect(b.run({ ...update, fields: { title: 'No' } })).rejects.toThrow(WorkspaceError)
+  await expect(a.run({ ...update, issueId: foreign, fields: { title: 'No' } })).rejects.toThrow(
+    WorkspaceError,
+  )
+  await expect(
+    b.run({ ...update, projectId: b.projectId, issueId: foreign, fields: { labelIds: [labelId] } }),
+  ).rejects.toThrow(WorkspaceError)
+  await expect(
+    b.run({ action: 'label', projectId: a.projectId, name: 'No', color: '#123456' }),
+  ).rejects.toThrow(WorkspaceError)
+  expect((await b.view()).issues[0].title).toBe('Hidden')
+})

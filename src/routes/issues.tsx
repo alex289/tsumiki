@@ -1,3 +1,4 @@
+import { BasicIssues } from '../components/issue-form'
 import { createFileRoute } from '@tanstack/react-router'
 import { Page } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
@@ -6,7 +7,7 @@ function Issues() {
   const { view } = useProject()
   return (
     <Page title="Issues" project issueViews>
-      {view?.current ? <p className="p-6 text-subtle">No issues yet</p> : <ProjectStart />}
+      {view?.current ? <BasicIssues /> : <ProjectStart />}
     </Page>
   )
 }

@@ -1,4 +1,4 @@
-import { categories } from '../../lib/project.ts'
+import { categories, priorities } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
 import { check, integer, index, uniqueIndex, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { registrationModes } from '../../lib/workspace.ts'
@@ -195,4 +195,54 @@ export const status = sqliteTable(
     position: integer('position').notNull(),
   },
   (t) => [uniqueIndex('project_status_name').on(t.workspaceId, t.projectId, t.name)],
+)
+
+export const label = sqliteTable(
+  'label',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color').notNull(),
+  },
+  (t) => [index('label_workspace').on(t.workspaceId, t.projectId)],
+)
+export const issue = sqliteTable(
+  'issue',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    key: text('key'),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    statusId: text('status_id').references(() => status.id),
+    priority: text('priority', { enum: priorities }).notNull(),
+    effort: text('effort'),
+    assigneeId: text('assignee_id').references(() => user.id, { onDelete: 'set null' }),
+    rank: text('rank').notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('issue_key').on(t.workspaceId, t.key),
+    uniqueIndex('issue_rank').on(t.workspaceId, t.projectId, t.statusId, t.rank),
+  ],
+)
+export const issueLabel = sqliteTable(
+  'issue_label',
+  {
+    workspaceId: workspaceId(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    labelId: text('label_id')
+      .notNull()
+      .references(() => label.id, { onDelete: 'cascade' }),
+  },
+  (t) => [uniqueIndex('issue_label_unique').on(t.workspaceId, t.issueId, t.labelId)],
 )

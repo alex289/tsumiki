@@ -1,3 +1,4 @@
+import { issueView, issueAction } from './issues'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { project, status } from '../db/schema'
@@ -29,7 +30,7 @@ export async function projectView(ctx: Context, { workspaceId, projectId }: Proj
         .orderBy(status.position)
         .all()
     : []
-  return { projects, current, canManage, statuses }
+  return { projects, current, canManage, statuses, ...issueView(db, workspaceId, current?.id) }
 }
 export type ProjectView = Awaited<ReturnType<typeof projectView>>
 
@@ -38,9 +39,11 @@ export async function projectAction(
   workspaceId: string,
   command: Command,
 ): Promise<string> {
-  const { canManage } = await access(ctx, workspaceId)
+  const { canManage, actor } = await access(ctx, workspaceId)
   const { db } = ctx
   return db.transaction((tx) => {
+    if (command.action !== 'project' && command.action !== 'status')
+      return issueAction(tx, workspaceId, actor, command)
     if (!canManage) throw new WorkspaceError('Only owners and admins can manage projects.')
     if (command.action === 'status') {
       const { projectId, statusId, name, color, category } = command

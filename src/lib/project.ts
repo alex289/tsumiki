@@ -12,7 +12,32 @@ export const defaultStatuses = [
   ['Cancelled', 'Cancelled', '#71717a'],
 ] as const
 export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
+export const priorities = ['None', 'Low', 'Medium', 'High', 'Urgent'] as const
+export const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const
+export const issueFields = z.strictObject({
+  title: z.string().trim().min(1),
+  body: z.string(),
+  statusId: id,
+  priority: z.enum(priorities),
+  effort: z.string().nullable(),
+  assigneeId: id.nullable(),
+  labelIds: z.array(id),
+})
+export type IssueFields = z.infer<typeof issueFields>
 export const projectCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('label'),
+    projectId: id.nullable(),
+    name: z.string().trim().min(1).max(64),
+    color,
+  }),
+  z.strictObject({ action: z.literal('issue'), projectId: id, fields: issueFields }),
+  z.strictObject({
+    action: z.literal('update'),
+    projectId: id,
+    issueId: id,
+    fields: issueFields.partial(),
+  }),
   z.strictObject({
     action: z.literal('status'),
     projectId: id,
