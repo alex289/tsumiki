@@ -33,3 +33,20 @@ test('docs autosave in folders and flush before navigation', async ({ page }) =>
   await page.getByRole('link', { name: 'Roadmap' }).click()
   await expect(editor).toContainText('First draft updated')
 })
+
+test('preview renders the local draft and keeps executable Markdown inactive', async ({ page }) => {
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Guide')
+  await editor.click()
+  await page.keyboard.insertText(
+    '# Welcome\n\n**Example** [unsafe](javascript:alert(1))\n\n<img src=x onerror=alert(1)>\n\n<script>alert(1)</script>',
+  )
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
+  const article = page.getByRole('article', { name: 'Document preview' })
+  await expect(article.getByRole('heading', { name: 'Welcome' })).toBeVisible()
+  await expect(article.locator('strong')).toHaveText('Example')
+  await expect(article.locator('script,img,[href^="javascript:"]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(editor).toContainText('**Example**')
+})

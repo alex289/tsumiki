@@ -169,3 +169,20 @@
 .doc-editor .cm-content {
   caret-color: var(--foreground);
 }
+.doc-preview .markdown h1 {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.doc-preview .markdown h2 {
+  font-size: 21px;
+  letter-spacing: -0.02em;
+}
+.doc-preview .markdown h3 {
+  font-size: 18px;
+}
+.doc-preview .markdown :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 20px;
+}
+.doc-preview .markdown > * + :is(h1, h2, h3) {
+  margin-top: 1.6em;
+}

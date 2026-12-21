@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Transaction } from '@codemirror/state'
+import { MarkdownText } from './markdown'
+import { outline } from '../lib/markdown'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useDeferredValue,
+  useMemo,
+  type RefObject,
+} from 'react'
 import { Link, useBlocker } from '@tanstack/react-router'
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
@@ -77,12 +88,15 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
 }
 
 function MarkdownEditor({
+  editorRef,
   body,
   change,
   flush,
-}: Pick<ReturnType<typeof useDocument>, 'body' | 'change' | 'flush'>) {
+}: Pick<ReturnType<typeof useDocument>, 'body' | 'change' | 'flush'> & {
+  editorRef: RefObject<EditorView | null>
+}) {
   const mount = useRef<HTMLDivElement>(null)
-  const editor = useRef<EditorView | null>(null)
+
   const [initial] = useState(body)
   useEffect(() => {
     const view = new EditorView({
@@ -110,36 +124,47 @@ function MarkdownEditor({
         EditorView.updateListener.of((update) => {
           if (
             update.docChanged &&
-            update.transactions.some(
-              (tr) =>
-                tr.isUserEvent('input') ||
-                tr.isUserEvent('delete') ||
-                tr.isUserEvent('undo') ||
-                tr.isUserEvent('redo') ||
-                tr.isUserEvent('move'),
-            )
+            update.transactions.some((tr) => !tr.annotation(Transaction.remote))
           )
             change(update.state.doc.toString())
         }),
       ],
     })
-    editor.current = view
+    editorRef.current = view
     return () => {
       view.destroy()
-      editor.current = null
+      editorRef.current = null
     }
-  }, [initial, change, flush])
+  }, [initial, change, flush, editorRef])
   useEffect(() => {
-    const view = editor.current
+    const view = editorRef.current
     if (view && body !== view.state.doc.toString())
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: body } })
-  }, [body])
+      view.dispatch({
+        annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+        changes: { from: 0, to: view.state.doc.length, insert: body },
+      })
+  }, [body, editorRef])
   return <div ref={mount} className="doc-editor min-w-0" />
 }
 
 export function DocEditor({ item, project, nodes }: Props) {
   const { account } = useProject()
   const doc = useDocument(item, project.id, account.active.id)
+  const editorRef = useRef<EditorView | null>(null)
+  const rendered = useRef<HTMLElement>(null)
+  const [preview, setPreview] = useState(false)
+  const deferred = useDeferredValue(doc.body)
+  const headings = useMemo(() => outline(deferred), [deferred])
+  function jump(index: number, offset: number) {
+    if (preview) rendered.current?.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView()
+    else if (editorRef.current) {
+      editorRef.current.focus()
+      editorRef.current.dispatch({
+        selection: { anchor: Math.min(offset, editorRef.current.state.doc.length) },
+        scrollIntoView: true,
+      })
+    }
+  }
   const path = folderPath(nodes, item.parentId)
   return (
     <>
@@ -154,6 +179,18 @@ export function DocEditor({ item, project, nodes }: Props) {
           {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
           {doc.state}
         </output>
+        <fieldset aria-label="Document mode" className="flex rounded-lg bg-accent p-0.5">
+          {['Edit', 'Preview'].map((name, i) => (
+            <button
+              key={name}
+              aria-pressed={preview === !!i}
+              className="rounded-md px-3 py-1 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+              onClick={() => setPreview(!!i)}
+            >
+              {name}
+            </button>
+          ))}
+        </fieldset>
       </header>
       {doc.error && (
         <div role="alert" className="flex flex-wrap gap-3 items-center p-4 text-destructive">
@@ -164,11 +201,44 @@ export function DocEditor({ item, project, nodes }: Props) {
         </div>
       )}
       <div className="grid lg:grid-cols-[minmax(0,1fr)_246px]">
-        <MarkdownEditor body={doc.body} change={doc.change} flush={doc.flush} />
+        <div className="min-w-0">
+          <div hidden={preview}>
+            <MarkdownEditor
+              editorRef={editorRef}
+              body={doc.body}
+              change={doc.change}
+              flush={doc.flush}
+            />
+          </div>
+          {preview && (
+            <article
+              ref={rendered}
+              aria-label="Document preview"
+              className="doc-preview min-h-[calc(100dvh-64px)] p-5 md:px-10 md:py-8 text-[15px]"
+            >
+              <MarkdownText>{doc.body}</MarkdownText>
+            </article>
+          )}
+        </div>
         <aside
           aria-label="Document details"
           className="p-5 border-t lg:border-l lg:border-t-0 text-[13px]"
         >
+          {!!headings.length && (
+            <nav aria-label="Outline" className="mb-6 grid gap-1">
+              <h2 className="font-semibold mb-1 text-xs text-subtle">Outline</h2>
+              {headings.map((heading, i) => (
+                <button
+                  key={heading.offset}
+                  className="truncate text-left hover:underline"
+                  style={{ paddingLeft: (heading.depth - 1) * 12 }}
+                  onClick={() => jump(i, heading.offset)}
+                >
+                  {heading.title}
+                </button>
+              ))}
+            </nav>
+          )}
           <p className="text-xs text-subtle">
             Last edited by {item.editor} ·{' '}
             {new Intl.DateTimeFormat('en', {
