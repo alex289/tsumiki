@@ -1,3 +1,5 @@
+import { Menu } from '@base-ui/react/menu'
+import { ArrowRight } from 'lucide-react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Page } from '../components/page'
@@ -169,6 +171,52 @@ function Todos() {
                       </span>
                     )}
                   </div>
+                  {active && !!view?.projects.length && (
+                    <Menu.Root>
+                      <Menu.Trigger
+                        aria-label={'Move ' + todo.title + ' to project'}
+                        className="flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs md:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
+                      >
+                        <ArrowRight size={14} />
+                        <span className="max-sm:hidden">To project</span>
+                      </Menu.Trigger>
+                      <Menu.Portal>
+                        <Menu.Positioner align="end" sideOffset={4} className="z-20">
+                          <Menu.Popup className="w-64 rounded-xl border bg-popover shadow-lg p-1">
+                            <p className="px-2 py-1 text-xs text-subtle">Move to project</p>
+                            {view.projects.map((p) => (
+                              <Menu.Item
+                                key={p.id}
+                                className="flex items-center gap-2 rounded-md p-2 text-sm data-highlighted:bg-muted outline-none cursor-pointer"
+                                onClick={async () => {
+                                  setError('')
+                                  try {
+                                    await send({
+                                      action: 'moveTodo',
+                                      issueId: todo.id,
+                                      projectId: p.id,
+                                    })
+                                  } catch (err) {
+                                    setError(
+                                      err instanceof Error ? err.message : 'Could not move todo.',
+                                    )
+                                  }
+                                }}
+                              >
+                                <span className="truncate">{p.name}</span>
+                                <span className="ml-auto font-mono text-xs text-subtle">
+                                  {p.key}-{p.nextNumber}
+                                </span>
+                              </Menu.Item>
+                            ))}
+                            <p className="mt-1 border-t p-2 text-xs text-subtle">
+                              The todo gets an issue key and the first Todo status.
+                            </p>
+                          </Menu.Popup>
+                        </Menu.Positioner>
+                      </Menu.Portal>
+                    </Menu.Root>
+                  )}
                 </div>
               )
             })

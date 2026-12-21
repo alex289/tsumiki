@@ -9,7 +9,7 @@ import { project, status, member, issue, label, issueLabel, user } from '../db/s
 import { WorkspaceError } from './workspaces'
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-type IssueCommand = Extract<Command, { action: 'issue' | 'update' | 'label' }>
+type IssueCommand = Extract<Command, { action: 'issue' | 'update' | 'label' | 'moveTodo' }>
 
 function visibleLabels(db: Database | Tx, workspaceId: string, projectId: string | null) {
   return db
@@ -84,6 +84,47 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
   }
   if (!current || !projectId) throw new WorkspaceError('Project not found.')
   const scope = and(eq(issue.workspaceId, workspaceId), eq(issue.projectId, projectId))
+  if (command.action === 'moveTodo') {
+    const source = and(
+      eq(issue.workspaceId, workspaceId),
+      isNull(issue.projectId),
+      eq(issue.id, command.issueId),
+    )
+    const todo = tx.select().from(issue).where(source).get()
+    if (!todo) throw new WorkspaceError('Todo not found.')
+    validateEffort(current, todo.effort)
+    const first = tx
+      .select()
+      .from(status)
+      .where(
+        and(
+          eq(status.workspaceId, workspaceId),
+          eq(status.projectId, projectId),
+          eq(status.category, 'Todo'),
+        ),
+      )
+      .orderBy(status.position)
+      .get()
+    if (!first) throw new WorkspaceError('This project needs a Todo status.')
+    const last = tx
+      .select({ rank: issue.rank })
+      .from(issue)
+      .where(and(scope, eq(issue.statusId, first.id)))
+      .orderBy(desc(issue.rank))
+      .get()
+    tx.update(issue)
+      .set({
+        projectId,
+        key: allocateKey(tx, current),
+        statusId: first.id,
+        completedAt: null,
+        rank: generateKeyBetween(last?.rank ?? null, null),
+        updatedAt: new Date(),
+      })
+      .where(source)
+      .run()
+    return todo.id
+  }
   const previous =
     command.action === 'update'
       ? tx
@@ -111,12 +152,7 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
   )
     throw new WorkspaceError('Status not found.')
   validateAssignment(tx, workspaceId, projectId, assigneeId, labelIds)
-  if (effort != null) {
-    const schema =
-      current.effortMode === 'sizes' ? z.enum(sizes) : z.string().regex(/^\d+(\.\d+)?$/)
-    if (!schema.safeParse(effort).success)
-      throw new WorkspaceError('Check the effort for this project.')
-  }
+  validateEffort(current, effort)
   const id = previous?.id ?? randomUUID()
   const now = new Date()
   let rank = previous?.rank
@@ -144,16 +180,12 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
   }
   if (command.action === 'issue') {
     const { title, body, statusId, priority, effort, assigneeId } = command.fields
-    tx.update(project)
-      .set({ nextNumber: current.nextNumber + 1 })
-      .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
-      .run()
     tx.insert(issue)
       .values({
         id,
         workspaceId,
         projectId,
-        key: current.key + '-' + current.nextNumber,
+        key: allocateKey(tx, current),
         title,
         body,
         statusId,
@@ -292,4 +324,20 @@ export function todoView(db: Database, { workspaceId }: ProjectAccess) {
     labels.set(link.issueId, group)
   }
   return todos.map(({ item: t, assignee }) => ({ ...t, assignee, labels: labels.get(t.id) ?? [] }))
+}
+function validateEffort(current: typeof project.$inferSelect, effort?: string | null) {
+  if (effort != null) {
+    const schema =
+      current.effortMode === 'sizes' ? z.enum(sizes) : z.string().regex(/^\d+(\.\d+)?$/)
+    if (!schema.safeParse(effort).success)
+      throw new WorkspaceError('Check the effort for this project.')
+  }
+}
+function allocateKey(tx: Tx, current: typeof project.$inferSelect) {
+  const { workspaceId, id: projectId } = current
+  tx.update(project)
+    .set({ nextNumber: current.nextNumber + 1 })
+    .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
+    .run()
+  return current.key + '-' + current.nextNumber
 }

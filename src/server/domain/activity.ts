@@ -11,6 +11,7 @@ export type Origin =
 
 function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): ChangeSet {
   switch (command.action) {
+    case 'moveTodo':
     case 'todo':
     case 'editTodo':
     case 'update':
@@ -32,6 +33,8 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         .map((l) => l.labelId)
         .sort()
       return {
+        key: row.key,
+        projectId: row.projectId,
         title,
         body,
         statusId,

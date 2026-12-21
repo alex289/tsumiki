@@ -50,3 +50,29 @@ test('todos are projectless workspace issues, can be completed and reopened, and
   await a.run({ ...edit, fields: { done: false, title: 'Review backup' } })
   expect((await a.view()).todos[0]).toMatchObject({ title: 'Review backup', completedAt: null })
 })
+test('moving an existing todo assigns one sequential key and the first Todo status atomically', async () => {
+  const { a, b } = await setup()
+  const projectId = await a.run({
+    action: 'project',
+    name: 'Tools',
+    key: 'TO',
+    effortMode: 'points',
+  })
+  const first = (await a.view()).statuses.find((s) => s.category === 'Todo')!
+  await a.run({ action: 'status', category: 'Todo', name: 'Later', color: '#abcdef', projectId })
+  const issueId = await a.run({ ...todo, fields: { ...todo.fields, effort: 'L' } })
+  const move = { action: 'moveTodo', issueId, projectId } as const
+  await expect(b.run(move)).rejects.toThrow(WorkspaceError)
+  await expect(a.run({ ...move, issueId: await b.run(todo) })).rejects.toThrow(WorkspaceError)
+  await expect(a.run(move)).rejects.toThrow('effort')
+  await a.run({ action: 'editTodo', issueId, fields: { effort: '5' } })
+  expect(await a.run(move)).toBe(issueId)
+  await expect(a.run(move)).rejects.toThrow('Todo not found')
+  await a.run({ ...move, issueId: await a.run(todo) })
+  const view = await a.view()
+  expect(view.todos).toEqual([])
+  expect(view.issues).toMatchObject([
+    { id: issueId, key: 'TO-1', statusId: first.id, effort: '5' },
+    { key: 'TO-2', statusId: first.id },
+  ])
+})

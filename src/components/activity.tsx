@@ -21,6 +21,11 @@ export function Activity() {
   })
   function describe(entry: Entry) {
     const { action, before, after } = entry
+    if (action === 'todo') return 'created the todo'
+    if (action === 'moveTodo') return 'moved the todo into this project'
+    if ('completedAt' in after)
+      return after.completedAt ? 'completed the todo' : 'reopened the todo'
+    if ('dueDate' in after || 'dueAt' in after) return 'changed the due date'
     if (action === 'issue') return 'created the issue'
     if (action === 'link' || action === 'unlink')
       return action === 'link' ? 'added a relation' : 'removed a relation'

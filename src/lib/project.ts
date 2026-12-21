@@ -39,6 +39,7 @@ export const todoFields = issueFields.omit({ statusId: true, body: true }).parti
   dueAt: z.date().nullable().optional(),
 })
 export const projectCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('moveTodo'), issueId: id, projectId: id }),
   z.strictObject({ action: z.literal('todo'), fields: todoFields.required({ title: true }) }),
   z.strictObject({ action: z.literal('editTodo'), issueId: id, fields: todoFields }),
   z.strictObject({
