@@ -2,7 +2,7 @@
 
 Self-hosted Markdown documentation and issue tracking for individuals and small teams.
 
-The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. Projects include live boards, filterable issue lists, Markdown descriptions and comments, relations, and activity history. Todos, inbox, and docs are planned for later [milestones](docs/PLAN.md).
+The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. Projects include live boards, filterable issue lists, Markdown descriptions and comments, relations, and activity history. Todos, reminders, and a live inbox work across your workspaces. Markdown docs are planned for [M4](docs/PLAN.md).
 
 ## Run with Docker Compose
 
@@ -35,6 +35,16 @@ Workspace owners and admins can create a project from **Projects** and choose a 
 All members can create and edit issues, add labels, link issues, and post Markdown comments. Drag cards to reorder or change their status. Select a card to open its details and copy a direct link. The board and list support filtering by status, label, priority, and assignee.
 
 Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path.
+
+## Todos and reminders
+
+Press **Alt+T** anywhere to capture a todo in the active workspace. Try `Review release notes tomorrow at 9am` or `Backup prüfen Fr 18:00`. Select the date preview to keep the phrase in the title instead. The **All workspaces** view shows todos from each workspace you belong to. Selecting a todo from another workspace switches to it.
+
+Select a todo to edit its deadline, assignee, priority, effort, labels, or reminders. **To project** assigns the next issue key and moves the todo into the first Todo status. The issue keeps its deadline and reminders.
+
+Set your time zone in **Settings**. A date without a time stays current through the end of that local day. Automatic reminders start off. Enable them separately for timed and all-day deadlines in **Default reminders**. You can also add several private reminders to an issue or todo, either for a specific time or relative to the deadline.
+
+**Inbox** includes reminders, overdue assignments, mentions, and updates to issues you watch. Mention a member with `@name` when their display name is unique or use `@person@example.org`. Snooze reminders for an hour, until 8 PM today, or until 8 AM tomorrow. The server checks for due reminders at startup and every minute.
 
 ## Local development
 
