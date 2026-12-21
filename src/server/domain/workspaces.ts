@@ -1,0 +1,160 @@
+import { randomUUID } from 'node:crypto'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import type { WorkspaceAction } from '../../lib/workspace'
+import type { Auth } from '../auth'
+import { registrationPolicy, type Database, type Environment } from '../auth/registration'
+import { instanceSettings, invitation, member, organization, user } from '../db/schema'
+
+type Session = Auth['$Infer']['Session']
+type Context = { auth: Auth; db: Database; env: Environment; headers: Headers }
+
+export class WorkspaceError extends Error {}
+
+function membership(userId: string) {
+  return and(
+    eq(member.userId, userId),
+    or(isNull(organization.personalOwnerId), eq(organization.personalOwnerId, userId)),
+  )
+}
+
+// The supplied workspace ID guards against edits from a stale browser tab.
+// The session and a fresh membership check determine actual access.
+export function requireWorkspace(db: Database, session: Session, expected?: string) {
+  const workspaceId = session.session.activeOrganizationId
+  if (!workspaceId || (expected && expected !== workspaceId))
+    throw new WorkspaceError('Switch workspaces and try again.')
+  const active = db
+    .select({
+      id: organization.id,
+      name: organization.name,
+      personalOwnerId: organization.personalOwnerId,
+      role: member.role,
+    })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(and(membership(session.user.id), eq(member.organizationId, workspaceId)))
+    .get()
+  if (!active) throw new WorkspaceError('Workspace access denied.')
+  return active
+}
+
+export async function accountView({ auth, db, env, headers }: Context) {
+  const session = await auth.api.getSession({ headers })
+  const policy = registrationPolicy(db, env)
+  if (!session) return { policy, account: null }
+  const { id, name, email, timeZone, instanceAdmin } = session.user
+  const active = requireWorkspace(db, session)
+  const workspaces = db
+    .select({
+      id: organization.id,
+      name: organization.name,
+      personalOwnerId: organization.personalOwnerId,
+      count: sql<number>`(select count(*) from member m where m.workspace_id = ${organization.id})`,
+    })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(membership(id))
+    .orderBy(organization.createdAt)
+    .all()
+  const members = db
+    .select({ id: member.id, name: user.name, email: user.email, role: member.role })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(eq(member.organizationId, active.id))
+    .orderBy(member.createdAt)
+    .all()
+  return {
+    policy,
+    account: { id, name, email, timeZone, instanceAdmin, active, workspaces, members },
+  }
+}
+export type Account = NonNullable<Awaited<ReturnType<typeof accountView>>['account']>
+
+export async function workspaceAction(
+  { auth, db, env, headers }: Context,
+  input: WorkspaceAction,
+): Promise<{ link?: string }> {
+  const session = await auth.api.getSession({ headers })
+  if (!session) throw new WorkspaceError('Sign in to continue.')
+  const actor = session.user
+  switch (input.action) {
+    case 'create':
+      await auth.api.createOrganization({ headers, body: { name: input.name, slug: randomUUID() } })
+      return {}
+    case 'switch': {
+      const target = db
+        .select({ id: member.id })
+        .from(member)
+        .innerJoin(organization, eq(organization.id, member.organizationId))
+        .where(and(membership(actor.id), eq(member.organizationId, input.workspaceId)))
+        .get()
+      if (!target) throw new WorkspaceError('Workspace access denied.')
+      await auth.api.setActiveOrganization({ headers, body: { organizationId: input.workspaceId } })
+      return {}
+    }
+    case 'accept': {
+      const target = db
+        .select({ id: invitation.id })
+        .from(invitation)
+        .innerJoin(organization, eq(organization.id, invitation.organizationId))
+        .where(
+          and(
+            eq(invitation.id, input.invitationId),
+            eq(invitation.organizationId, input.workspaceId),
+            eq(invitation.email, actor.email.toLowerCase()),
+            isNull(organization.personalOwnerId),
+          ),
+        )
+        .get()
+      if (!target)
+        throw new WorkspaceError('This invitation is invalid or belongs to another account.')
+      await auth.api.acceptInvitation({ headers, body: { invitationId: target.id } })
+      return {}
+    }
+    case 'profile':
+      db.update(user)
+        .set({ name: input.name, timeZone: input.timeZone })
+        .where(eq(user.id, actor.id))
+        .run()
+      return {}
+    case 'registration':
+      if (!actor.instanceAdmin)
+        throw new WorkspaceError('Only the instance admin can change registration.')
+      if (input.mode === 'oidc-only' && !env.TSUMIKI_OIDC_ISSUER)
+        throw new WorkspaceError('Configure OIDC first.')
+      db.insert(instanceSettings)
+        .values({ id: 1, registration: input.mode })
+        .onConflictDoUpdate({ target: instanceSettings.id, set: { registration: input.mode } })
+        .run()
+      return {}
+  }
+  const active = requireWorkspace(db, session, input.workspaceId)
+  if (active.personalOwnerId || active.role === 'member')
+    throw new WorkspaceError('You cannot manage members in this workspace.')
+  if (input.action === 'invite') {
+    const invite = await auth.api.createInvitation({
+      headers,
+      body: {
+        email: input.email.toLowerCase(),
+        role: input.role,
+        organizationId: active.id,
+        resend: true,
+      },
+    })
+    const link = new URL('/', env.TSUMIKI_URL)
+    link.hash = new URLSearchParams({ workspaceId: active.id, invitationId: invite.id }).toString()
+    return { link: link.href }
+  }
+  const target = db
+    .select({ role: member.role })
+    .from(member)
+    .where(and(eq(member.id, input.memberId), eq(member.organizationId, active.id)))
+    .get()
+  if (active.role !== 'owner' || !target || target.role === 'owner')
+    throw new WorkspaceError('This role cannot be changed.')
+  await auth.api.updateMemberRole({
+    headers,
+    body: { memberId: input.memberId, role: input.role, organizationId: active.id },
+  })
+  return {}
+}

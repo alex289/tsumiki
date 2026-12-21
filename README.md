@@ -40,13 +40,14 @@ pnpm test:e2e
 
 ## Configuration
 
-| Variable                                                                      | Purpose                                                          |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `TSUMIKI_SECRET`                                                              | Required random secret, at least 32 characters. Keep it private. |
-| `TSUMIKI_URL`                                                                 | HTTP or HTTPS base URL. Defaults to `http://localhost:3000`.     |
-| `TSUMIKI_DATA_DIR`                                                            | SQLite directory. Compose sets this to `/data`.                  |
-| `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.               |
-| `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                |
+| Variable                                                                      | Purpose                                                                                            |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `TSUMIKI_SECRET`                                                              | Required random secret, at least 32 characters. Keep it private.                                   |
+| `TSUMIKI_SETUP_TOKEN`                                                         | Independent random secret, at least 32 characters. Needed for the first admin in invite mode only. |
+| `TSUMIKI_URL`                                                                 | HTTP or HTTPS base URL. Defaults to `http://localhost:3000`.                                       |
+| `TSUMIKI_DATA_DIR`                                                            | SQLite directory. Compose sets this to `/data`.                                                    |
+| `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.                                                 |
+| `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                                                  |
 
 In invite mode, enter the setup token from `.env` when creating the first administrator. Remove the token from the environment after setup. Later registrations need a valid invitation. For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.
 

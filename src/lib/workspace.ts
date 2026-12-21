@@ -1,0 +1,28 @@
+import { z } from 'zod'
+export const registrationModes = ['open', 'invite', 'oidc-only'] as const
+const id = z.string().trim().min(1).max(128)
+const name = z.string().trim().min(1).max(100)
+const role = z.enum(['admin', 'member'])
+const timeZone = z
+  .string()
+  .max(100)
+  .refine((zone) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: zone })
+      return !!zone
+    } catch {
+      return false
+    }
+  })
+export const inviteSchema = z.object({ workspaceId: id, invitationId: id })
+export const actionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('create'), name }),
+  z.object({ action: z.literal('switch'), workspaceId: id }),
+  inviteSchema.extend({ action: z.literal('accept') }),
+  z.object({ action: z.literal('invite'), workspaceId: id, email: z.email().max(254), role }),
+  z.object({ action: z.literal('role'), workspaceId: id, memberId: id, role }),
+  z.object({ action: z.literal('profile'), name, timeZone }),
+  z.object({ action: z.literal('registration'), mode: z.enum(registrationModes) }),
+])
+export type WorkspaceAction = z.infer<typeof actionSchema>
+export type Invite = z.infer<typeof inviteSchema>

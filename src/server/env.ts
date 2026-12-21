@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const registrationModes = ['open', 'invite', 'oidc-only'] as const
+import { registrationModes } from '../lib/workspace.ts'
 const webUrl = z.url({ protocol: /^https?$/ }).refine((value) => {
   const url = URL.parse(value)
   if (!url) return false

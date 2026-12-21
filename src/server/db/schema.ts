@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, integer, index, uniqueIndex, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { registrationModes } from '../env.ts'
+import { registrationModes } from '../../lib/workspace.ts'
 
 // Instance-wide registration override. Workspace content lives in separate tables.
 export const instanceSettings = sqliteTable(

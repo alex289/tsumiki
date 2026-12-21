@@ -28,11 +28,11 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] OIDC über Generic OAuth, nur aktiv wenn die OIDC-Variablen gesetzt sind
 - [x] Erster registrierter User wird Instanz-Admin, bei `invite` mit einmaligem Setup-Token
 - [x] Registrierungsmodus `open`, `invite` oder `oidc-only`
-- [ ] Organization-Plugin: Rollen owner, admin, member
+- [x] Organization-Plugin: Rollen owner, admin, member
 - [x] Persönlicher Workspace wird bei der Registrierung automatisch angelegt
 - [ ] Geteilte Workspaces anlegen, Einladung per Link (E-Mail kommt später)
 - [ ] Workspace-Umschalter in der Seitenleiste (Mockup: Inbox mit offenem Menü)
-- [ ] Workspace-Helper für alle Queries, Tests für die Isolation zwischen Workspaces
+- [x] Workspace-Helper für alle Queries, Tests für die Isolation zwischen Workspaces
 - [ ] Einstellungen: Profil mit Zeitzone, Mitglieder, Login & OIDC
 
 **Fertig, wenn:** zwei User sich registrieren, einen geteilten Workspace nutzen und keiner die Inhalte aus dem persönlichen Workspace des anderen sehen kann (per Test belegt).
