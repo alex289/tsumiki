@@ -85,8 +85,9 @@ Docs werden als rohes Markdown in CodeMirror 6 geschrieben und in SQLite gespeic
 - **Suche:** FTS5 über Docs, Issues und Kommentare, erreichbar über die Command Palette.
 - **Ordner:** Alle Workspace-Mitglieder dürfen Docs und Ordner anlegen, bearbeiten, umbenennen und verschieben.
 - **Link-Ziele:** Doc-Titel sind pro Projekt eindeutig. Doc-Links beziehen sich auf das aktuelle Projekt, Issue-Keys auf den aktiven Workspace. Beim Umbenennen eines Docs werden passende Wikilinks in Docs, Issue-Beschreibungen und Kommentaren automatisch aktualisiert.
-- **Vault-Export und -Import:** Ein Projekt lässt sich als Obsidian-kompatibler Ordner mit `.md`-Dateien exportieren und wieder importieren.
-- **Später:** Graph-Ansicht, Daily Notes, Vorlagen für Docs und Issues.
+- **Vault-Export und -Import:** Alle Mitglieder können Docs, Ordner und Skizzen eines Projekts als Obsidian-kompatibles ZIP exportieren und importieren. Bestehende Ordner werden wiederverwendet. Bei Konflikten mit Dateipfaden oder Titeln wird der Import vor der ersten Änderung abgebrochen.
+- **Graph-Ansicht:** Alle Docs des aktuellen Projekts, auch ohne Verbindungen. Kanten zeigen Wikilinks zwischen diesen Docs.
+- **Später:** Daily Notes, Vorlagen für Docs und Issues.
 
 ## Auth und Rollen
 
@@ -97,6 +98,7 @@ Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niem
 - **Registrierungsmodus:** offen, nur mit Einladung oder nur über OIDC, per Env-Variable und in den Admin-Einstellungen
 - **Rollen:** Owner, Admin und Mitglied pro Workspace über das Organization-Plugin. Eigene Rollen sind per Access Control möglich.
 - **Projektverwaltung:** Owner und Admin verwalten Projekte und Status. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
+- **Gespeicherte Ansichten:** Mitglieder speichern pro Projekt persönliche Filter samt Board- oder Listenansicht. Owner und Admin verwalten zusätzlich gemeinsame Ansichten für alle Mitglieder.
 - **Standardstatus:** Backlog, Todo, In Progress, Review (Kategorie In Progress), Done und Cancelled.
 - **Agent-Zugänge:** OAuth-Tokens für MCP-Clients und API-Keys, beide an einen User gebunden
 - **Zugriff:** Mitglieder verwalten eigene Zugänge. Jeder Zugang gilt für einen Workspace und optional für ein Projekt. OAuth unterstützt Client-Metadaten-URLs und dynamische Registrierung mit ausdrücklicher Zustimmung.
@@ -134,8 +136,8 @@ Issues und Todos haben eine Fälligkeit mit optionaler Uhrzeit und beliebig viel
 - **Technik:** kein externer Dienst. Ein Scheduler im Container prüft jede Minute die Tabelle `reminder` auf fällige Einträge. Nach einem Neustart holt er verpasste Erinnerungen nach.
 - **Schnelleingabe:** „morgen 9 Uhr“ oder „Fr 18:00“ im Titel wird als Fälligkeit erkannt. chrono-node kann das, unterstützt Deutsch aber nur teilweise. Für häufige deutsche Ausdrücke braucht es eigene Regeln.
 - **MCP:** `create_issue` und `update_issue` nehmen Fälligkeit und Erinnerungen an. Ein Agent kann so „erinnere mich morgen daran“ umsetzen.
-- **Kalender-Feed:** optionaler ICS-Link pro User mit allen fälligen Issues und Todos, abonnierbar in jeder Kalender-App. Der Link enthält einen geheimen Token.
-- **Später:** wiederkehrende Todos (täglich, wöchentlich, monatlich). Beim Abhaken entsteht das nächste.
+- **Kalender-Feed:** Persönlicher ICS-Link für alle offenen Issues und Todos mit Fälligkeit in allen aktuellen Workspaces des Users. Der geheime Link lässt sich ersetzen oder widerrufen.
+- **Wiederkehrende Todos:** täglich, wöchentlich oder monatlich. Beim Abhaken entsteht einmalig der nächste Termin im ursprünglichen Rhythmus. Verpasste Termine werden übersprungen. Die lokale Uhrzeit bleibt erhalten. In kurzen Monaten gilt bei Bedarf der letzte Tag, danach wieder der ursprüngliche Kalendertag. Nur relative Erinnerungen werden übernommen.
 
 ## Benachrichtigungen
 

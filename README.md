@@ -44,6 +44,8 @@ Workspace owners and admins can create a project from **Projects** and choose a 
 
 All members can create and edit issues, add labels, link issues, and post Markdown comments. Drag cards to reorder or change their status. Select a card to open its details and copy a direct link. The board and list support filtering by status, label, priority, and assignee.
 
+Choose **Filter → Save view** to remember the current filters and board or list layout for a project. Members can save personal views. Owners and admins can also manage shared views for everyone in the workspace.
+
 Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path.
 
 ## GitHub and Azure DevOps
@@ -69,6 +71,12 @@ Open **Docs** in a project to create a document or folder. All workspace members
 
 Type `[[` to choose a doc from the current project or an issue from the active workspace. For example, `[[Release plan]]` links to a doc and `[[WEB-42]]` shows the issue title and status. Doc titles are unique per project. Renaming a doc updates its wikilinks in docs, editable issue descriptions, and comments. Inline and fenced code examples stay unchanged.
 
+Use **Graph** to explore document links in the current project. Search highlights matches, including documents with no links. Select a node to open it.
+
+Use a fenced `mermaid` block for diagrams. Preview follows your current theme. Choose **New sketch** to draw in Excalidraw, then use `![[Architecture.excalidraw]]` in a doc, issue description, or comment. Select the preview to edit the sketch.
+
+Under **Docs → Vault**, any member can transfer a project’s folders, Markdown documents, and sketches as a ZIP. Sketches use the Obsidian Excalidraw plugin’s `.excalidraw.md` format. Imports reuse existing folders and reject conflicting file paths or titles before writing anything. Keep ZIPs within 10,000 entries and 50 MiB uncompressed. Use the database backup for a full instance restore.
+
 Use **Ctrl+K** or **⌘K** to find pages, projects, docs, issues, and comments in the active workspace. Type the start of one or more words or an issue key. Use the arrow keys to select a result and press Enter to open it.
 
 ## Todos and reminders
@@ -76,6 +84,10 @@ Use **Ctrl+K** or **⌘K** to find pages, projects, docs, issues, and comments i
 Press **Alt+T** anywhere to capture a todo in the active workspace. Try `Review release notes tomorrow at 9am` or `Backup prüfen Fr 18:00`. Select the date preview to keep the phrase in the title instead. The **All workspaces** view shows todos from each workspace you belong to. Selecting a todo from another workspace switches to it.
 
 Select a todo to edit its deadline, assignee, priority, effort, labels, or reminders. **To project** assigns the next issue key and moves the todo into the first Todo status. The issue keeps its deadline and reminders.
+
+Choose **Repeat** on a dated todo to repeat daily, weekly, or monthly. Completion creates the next occurrence on the original schedule, skipping missed dates and copying relative reminders. The time stays local across daylight saving changes. A monthly todo due January 31 uses the last day in February and returns to March 31. Moving a todo into a project ends repetition.
+
+Use **Settings → Create calendar link** to subscribe to all open issues and todos with deadlines across your workspaces. Copy the private URL when it appears. Anyone with it can read titles and deadlines. Replacing or revoking the link stops access through the old URL.
 
 Set your time zone in **Settings**. A date without a time stays current through the end of that local day. Automatic reminders start off. Enable them separately for timed and all-day deadlines in **Default reminders**. You can also add several private reminders to an issue or todo, either for a specific time or relative to the deadline.
 
