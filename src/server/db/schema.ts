@@ -355,3 +355,13 @@ export const notification = sqliteTable(
     uniqueIndex('delivery_once').on(t.workspaceId, t.userId, t.issueId, t.deliveryKey),
   ],
 )
+
+export const watcher = sqliteTable(
+  'watcher',
+  {
+    workspaceId: workspaceId(),
+    issueId: issueId(),
+    userId: userId(),
+  },
+  (t) => [uniqueIndex('issue_watcher').on(t.workspaceId, t.issueId, t.userId)],
+)

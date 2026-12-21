@@ -1,3 +1,4 @@
+import { notifyWatchers } from './watchers'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { activity, issue, issueLabel, relation, status, type ChangeSet } from '../db/schema'
@@ -112,6 +113,8 @@ export function recordChange(
     createdAt: new Date(),
     ...origin,
   }
+  if (issueId && command.action !== 'link' && command.action !== 'unlink')
+    notifyWatchers(tx, issueId, data)
   tx.insert(activity)
     .values({ ...data, id: randomUUID() })
     .run()

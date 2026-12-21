@@ -1,3 +1,4 @@
+import { inboxAction } from './inbox'
 import { workspaceStream, publishChange } from './events'
 import { expect, test } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
@@ -320,4 +321,64 @@ test('members collaborate on issues while only admins and owners manage workflow
       fields: { ...fields, effort: null, statusId: otherView.statuses[0].id, labelIds: [labelId] },
     }),
   ).rejects.toThrow(WorkspaceError)
+})
+
+test('inbox follows member workspaces and watchers while reads and reminders stay private', async () => {
+  const { alice, bob } = await pair()
+  await workspaceAction(alice.ctx, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(alice.ctx)).account!.active.id
+  const { link } = await workspaceAction(alice.ctx, {
+    action: 'invite',
+    workspaceId,
+    role: 'member',
+    email: 'bob@example.org',
+  })
+  await workspaceAction(bob.ctx, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  const run = (c: Command) => projectAction(alice.ctx, workspaceId, c)
+  const projectId = await run(create)
+  const view = () => projectView(bob.ctx, { workspaceId, inbox: true })
+  const statuses = (await view()).statuses
+  const issueId = await run({
+    action: 'issue',
+    projectId,
+    fields: {
+      title: 'Private rules',
+      assigneeId: bob.userId,
+      statusId: statuses[1].id,
+      priority: 'None',
+      effort: null,
+      body: '',
+      labelIds: [],
+      reminders: [{ kind: 'absolute', at: '2099-01-01T10:00:00Z' }],
+    },
+  })
+  expect((await view()).issues[0].reminders).toEqual([])
+  expect((await view()).entries[0].event.kind).toBe('assigned')
+  const comment = { action: 'comment', issueId, projectId, body: 'Hello @bob' } as const
+  await run(comment)
+  await run({ ...comment, body: 'next step' })
+  await run({ action: 'update', issueId, projectId, fields: { statusId: statuses[2].id } })
+  const current = await view()
+  expect(current.unread).toBe(4)
+  expect(current.entries.map((e) => e.event.kind).sort()).toEqual([
+    'assigned',
+    'comment',
+    'mention',
+    'status',
+  ])
+  const read = { action: 'read', id: current.entries[0].event.id } as const
+  await expect(inboxAction(alice.ctx, workspaceId, read)).rejects.toThrow(WorkspaceError)
+  await workspaceAction(bob.ctx, { action: 'switch', workspaceId: bob.workspaceId })
+  const personal = () => projectView(bob.ctx, { workspaceId: bob.workspaceId, inbox: true })
+  expect((await personal()).unread).toBe(4)
+  await inboxAction(bob.ctx, bob.workspaceId, read)
+  expect((await personal()).unread).toBe(3)
+  await inboxAction(bob.ctx, bob.workspaceId, { action: 'readAll' })
+  expect((await personal()).unread).toBe(0)
+  await expect(inboxAction(bob.ctx, alice.workspaceId, { action: 'readAll' })).rejects.toThrow(
+    WorkspaceError,
+  )
 })

@@ -2,6 +2,7 @@ import { ruleSchema } from './reminders.ts'
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
 export const projectQuery = z.object({
+  inbox: z.boolean().optional(),
   todos: z.boolean().optional(),
   workspaceId: id,
   projectId: id.optional(),
@@ -95,3 +96,10 @@ export const projectCommand = z.discriminatedUnion('action', [
 export const projectRequest = z.strictObject({ workspaceId: id, command: projectCommand })
 export type Command = z.infer<typeof projectCommand>
 export type ProjectQuery = z.infer<typeof projectQuery>
+
+export const inboxCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('read'), id }),
+  z.strictObject({ action: z.literal('readAll') }),
+])
+export const inboxRequest = z.strictObject({ workspaceId: id, command: inboxCommand })
+export type InboxCommand = z.infer<typeof inboxCommand>

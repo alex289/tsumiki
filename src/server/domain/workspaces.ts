@@ -192,3 +192,17 @@ export async function workspaceAction(
   })
   return {}
 }
+
+const authorized = Symbol()
+export type ProjectAccess = Awaited<ReturnType<typeof access>>
+export async function access({ auth, headers, db }: Context, workspaceId: string) {
+  const session = await auth.api.getSession({ headers })
+  if (!session) throw new WorkspaceError('Sign in to continue.')
+  const active = requireWorkspace(db, session, workspaceId)
+  return {
+    [authorized]: true,
+    workspaceId,
+    actor: session.user.id,
+    canManage: active.role === 'owner' || active.role === 'admin',
+  }
+}

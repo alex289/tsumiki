@@ -1,3 +1,4 @@
+import { inboxView } from './inbox'
 import { publishChange } from './events'
 import { recordChange, type Origin } from './activity'
 import type { Tx } from './issues'
@@ -7,25 +8,18 @@ import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { project, status } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
-import { accessibleIds, type Context, requireWorkspace, WorkspaceError } from './workspaces'
+import {
+  accessibleIds,
+  type Context,
+  access,
+  type ProjectAccess,
+  WorkspaceError,
+} from './workspaces'
 
-const authorized = Symbol()
-export type ProjectAccess = Awaited<ReturnType<typeof access>>
-async function access({ auth, headers, db }: Context, workspaceId: string) {
-  const session = await auth.api.getSession({ headers })
-  if (!session) throw new WorkspaceError('Sign in to continue.')
-  const active = requireWorkspace(db, session, workspaceId)
-  return {
-    [authorized]: true,
-    workspaceId,
-    actor: session.user.id,
-    canManage: active.role === 'owner' || active.role === 'admin',
-  }
-}
-
+export type { ProjectAccess } from './workspaces'
 export async function projectView(
   ctx: Context,
-  { workspaceId, projectId, issueId, todos }: ProjectQuery,
+  { workspaceId, projectId, issueId, todos, inbox }: ProjectQuery,
 ) {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
@@ -48,6 +42,7 @@ export async function projectView(
   const detail =
     issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
   return {
+    ...inboxView(db, grant, inbox),
     todos: todos
       ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))
       : [],

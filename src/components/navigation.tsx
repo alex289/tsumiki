@@ -38,6 +38,18 @@ const pages = [...general, ...project, settings]
 const mobile = [project[0], general[1], general[2], project[2], settings]
 type Page = (typeof pages)[number]
 
+function Unread() {
+  const { view } = useProject()
+  if (!view?.unread) return null
+  return (
+    <span
+      aria-hidden
+      className="min-w-5 rounded-full bg-brand px-1.5 py-0.5 text-center text-[11px] font-medium leading-4 text-white md:ml-auto"
+    >
+      {view.unread}
+    </span>
+  )
+}
 function NavLink({ page, indented = false }: { page: Page; indented?: boolean }) {
   const { view } = useProject()
   return (
@@ -49,6 +61,7 @@ function NavLink({ page, indented = false }: { page: Page; indented?: boolean })
     >
       {!indented && <page.icon size={16} aria-hidden />}
       {page.label}
+      {page.to === '/inbox' && <Unread />}
       {page.to === '/todos' && (
         <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
           Alt T
@@ -181,7 +194,10 @@ export function Navigation({ account }: { account: Account }) {
             className="flex flex-1 flex-col items-center gap-1 text-[11px] text-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand dark:aria-[current=page]:text-agent"
           >
             <Icon size={19} />
-            {label}
+            <span className="flex items-center gap-1">
+              {label}
+              {to === '/inbox' && <Unread />}
+            </span>
           </Link>
         ))}
       </nav>

@@ -9,8 +9,8 @@ import {
 } from 'react'
 import { Link, useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
-import { changeProject, getProject } from '../lib/project-api'
-import { projectCommand, type Command } from '../lib/project'
+import { changeInbox, changeProject, getProject } from '../lib/project-api'
+import { projectCommand, type InboxCommand, type Command } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Account } from '../server/domain/workspaces'
 import { Button } from './ui/button'
@@ -20,6 +20,7 @@ import { Modal, fieldClass } from './ui/modal'
 type ProjectContextValue = {
   account: Account
   view: ProjectView | null
+  notify: (command: InboxCommand) => Promise<void>
   send: (command: Command) => Promise<string>
   createProject: () => void
 }
@@ -31,6 +32,7 @@ export function useProject() {
 }
 export function ProjectProvider({ account, children }: { account: Account; children: ReactNode }) {
   const { project: projectId, issue: issueId } = useSearch({ from: '__root__' })
+  const inbox = useRouterState({ select: (s) => s.location.pathname === '/inbox' })
   const todos = useRouterState({ select: (s) => s.location.pathname === '/todos' })
   const workspaceId = account.active.id
   const [view, setView] = useState<ProjectView | null>(null)
@@ -40,7 +42,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
   const reload = useCallback(async () => {
     const n = ++revision.current
     try {
-      const result = await getProject({ data: { workspaceId, projectId, issueId, todos } })
+      const result = await getProject({ data: { workspaceId, projectId, issueId, todos, inbox } })
       if (n === revision.current) {
         setView(result)
         setFailed(false)
@@ -48,7 +50,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     } catch {
       if (n === revision.current) setFailed(true)
     }
-  }, [workspaceId, projectId, issueId, todos])
+  }, [workspaceId, projectId, issueId, todos, inbox])
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(reload, 250)
@@ -62,6 +64,10 @@ export function ProjectProvider({ account, children }: { account: Account; child
       source.close()
     }
   }, [reload, workspaceId])
+  async function notify(command: InboxCommand) {
+    await changeInbox({ data: { workspaceId, command } })
+    await reload()
+  }
   async function send(command: Command) {
     const result = await changeProject({ data: { workspaceId, command } })
     if ('error' in result) throw new Error(result.error)
@@ -69,7 +75,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     return result.id
   }
   return (
-    <ProjectContext value={{ account, view, send, createProject: () => setCreate(true) }}>
+    <ProjectContext value={{ account, view, send, notify, createProject: () => setCreate(true) }}>
       {failed && (
         <div role="alert" className="fixed top-2 right-2 z-50 border bg-background p-3 rounded-lg">
           Unable to load project. <Button onClick={reload}>Retry</Button>

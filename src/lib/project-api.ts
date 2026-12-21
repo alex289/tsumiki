@@ -1,3 +1,5 @@
+import { inboxAction } from '../server/domain/inbox'
+import { inboxRequest } from './project'
 import { createServerFn } from '@tanstack/react-start'
 import { context } from '../server/context'
 import { projectAction, projectView } from '../server/domain/projects'
@@ -16,4 +18,10 @@ export const changeProject = createServerFn({ method: 'POST' })
       if (error instanceof WorkspaceError) return { error: error.message }
       throw error
     }
+  })
+
+export const changeInbox = createServerFn({ method: 'POST' })
+  .validator(inboxRequest)
+  .handler(async ({ data }) => {
+    await inboxAction(context(), data.workspaceId, data.command)
   })

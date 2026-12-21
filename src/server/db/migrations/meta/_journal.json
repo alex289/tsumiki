@@ -85,6 +85,13 @@
       "when": 1797857457354,
       "tag": "0011_notification_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797857595340,
+      "tag": "0012_watchers",
+      "breakpoints": true
     }
   ]
 }

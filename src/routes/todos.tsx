@@ -1,7 +1,8 @@
+import { useNow } from '../components/use-now'
 import { Menu } from '@base-ui/react/menu'
 import { Bell, ArrowRight } from 'lucide-react'
 import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Page } from '../components/page'
 import { useProject } from '../components/projects'
 import { Button } from '../components/ui/button'
@@ -22,11 +23,7 @@ function Todos() {
   const navigate = Route.useNavigate()
   const selected =
     editing ?? view?.todos.find((t) => t.id === todoId && t.workspaceId === account.active.id)
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15000)
-    return () => clearInterval(timer)
-  }, [])
+  const now = useNow()
   const zone = account.timeZone
   const today = local(now, zone).toPlainDate().toString()
   const todos = (view?.todos ?? []).filter(

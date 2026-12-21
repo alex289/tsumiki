@@ -60,7 +60,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] „In Projekt verschieben“ vergibt Key und ersten Status der Kategorie Todo
 - [x] Fälligkeit mit optionaler Uhrzeit, Erinnerungen absolut oder relativ, Standard-Erinnerung pro User
 - [x] Scheduler im Prozess: prüft jede Minute, holt Verpasstes nach einem Neustart nach
-- [ ] Benachrichtigungs-Tabelle, Watcher, In-App-Inbox nach Mockup mit Zähler in der Seitenleiste (SSE)
+- [x] Benachrichtigungs-Tabelle, Watcher, In-App-Inbox nach Mockup mit Zähler in der Seitenleiste (SSE)
 - [ ] Schlummern aus der Inbox: in 1 Std., heute Abend, morgen früh
 
 **Fertig, wenn:** ein Todo mit Erinnerung in zwei Minuten angelegt wird und die Erinnerung pünktlich in der Inbox erscheint, auch wenn der Container zwischendurch neu gestartet wurde.
