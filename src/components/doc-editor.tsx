@@ -1,3 +1,4 @@
+import { wikiCompletion } from './wiki-completion'
 import { Transaction } from '@codemirror/state'
 import { MarkdownText } from './markdown'
 import { outline } from '../lib/markdown'
@@ -95,6 +96,11 @@ function MarkdownEditor({
 }: Pick<ReturnType<typeof useDocument>, 'body' | 'change' | 'flush'> & {
   editorRef: RefObject<EditorView | null>
 }) {
+  const { view: project } = useProject()
+  const targets = useRef(project?.targets ?? [])
+  useEffect(() => {
+    targets.current = project?.targets ?? []
+  }, [project])
   const mount = useRef<HTMLDivElement>(null)
 
   const [initial] = useState(body)
@@ -108,6 +114,7 @@ function MarkdownEditor({
         highlightActiveLine(),
         history(),
         markdown(),
+        wikiCompletion(() => targets.current),
         syntaxHighlighting(defaultHighlightStyle),
         EditorView.lineWrapping,
         keymap.of([
@@ -148,7 +155,7 @@ function MarkdownEditor({
 }
 
 export function DocEditor({ item, project, nodes }: Props) {
-  const { account } = useProject()
+  const { account, view } = useProject()
   const doc = useDocument(item, project.id, account.active.id)
   const editorRef = useRef<EditorView | null>(null)
   const rendered = useRef<HTMLElement>(null)
@@ -216,7 +223,7 @@ export function DocEditor({ item, project, nodes }: Props) {
               aria-label="Document preview"
               className="doc-preview min-h-[calc(100dvh-64px)] p-5 md:px-10 md:py-8 text-[15px]"
             >
-              <MarkdownText>{doc.body}</MarkdownText>
+              <MarkdownText targets={view?.targets}>{doc.body}</MarkdownText>
             </article>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { wikiTargets } from './wiki'
 import { docView } from './docs'
 import { inboxView } from './inbox'
 import { publishChange } from './events'
@@ -43,6 +44,7 @@ export async function projectView(
   const detail =
     issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
   return {
+    targets: current && (docs || detail) ? wikiTargets(db, grant, current.id) : [],
     library: docs && current ? docView(db, grant, current.id, docId) : null,
     ...inboxView(db, grant, inbox),
     todos: todos

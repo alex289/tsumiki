@@ -69,3 +69,35 @@ test('saving Markdown compares revisions and rejects foreign documents and folde
   await expect(a.write({ ...save, body: 'stale' })).rejects.toThrow('changed')
   expect((await a.view(doc.id)).library?.selected?.body).toBe(save.body)
 })
+
+test('completion includes current project documents and keyed issues from this workspace only', async () => {
+  const { a, b } = await setup()
+  await b.write({ ...page, title: 'Secret' })
+  await a.write(page)
+  const project = await a.run({
+    action: 'project',
+    name: 'Other',
+    key: 'API',
+    effortMode: 'points',
+  })
+  await a.write({ ...page, title: 'Other project' }, project)
+  const statusId = (await a.view(undefined, project)).statuses[1].id
+  const issueId = await a.run({
+    action: 'issue',
+    projectId: project,
+    fields: {
+      title: 'Publish',
+      statusId,
+      assigneeId: null,
+      priority: 'None',
+      effort: null,
+      body: '',
+      labelIds: [],
+    },
+  })
+  expect((await a.view()).targets).toMatchObject([
+    { title: 'Design', kind: 'doc' },
+    { kind: 'issue', key: 'API-1', status: 'Todo', id: issueId },
+  ])
+  expect((await b.view()).targets).toMatchObject([{ title: 'Secret' }])
+})

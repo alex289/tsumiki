@@ -167,7 +167,7 @@
   border-left-color: currentColor;
 }
 .doc-editor .cm-content {
-  caret-color: var(--foreground);
+  caret-color: var(--z900);
 }
 .doc-preview .markdown h1 {
   font-size: 28px;
@@ -185,4 +185,40 @@
 }
 .doc-preview .markdown > * + :is(h1, h2, h3) {
   margin-top: 1.6em;
+}
+
+.markdown a.inline-flex {
+  text-decoration: none;
+}
+.doc-editor .cm-tooltip.cm-tooltip-autocomplete {
+  border: 1px solid var(--z200);
+  border-radius: 10px;
+  padding: 5px;
+  color: var(--z900);
+  background: var(--z0);
+  box-shadow: 0 6px 20px #0002;
+}
+.doc-editor .cm-tooltip-autocomplete > ul {
+  font: 13px var(--font-sans);
+  max-width: min(460px, 80vw);
+}
+.doc-editor .cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+}
+.doc-editor .cm-tooltip-autocomplete .cm-completionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-editor .cm-tooltip-autocomplete .cm-completionDetail {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--z500);
+  margin-left: auto;
+}
+.doc-editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  color: var(--agent);
+  background: color-mix(in srgb, var(--color-brand) 12%, transparent);
 }

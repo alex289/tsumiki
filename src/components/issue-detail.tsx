@@ -105,7 +105,7 @@ export function IssueDetail({ issueId }: { issueId: string }) {
             </h1>
             <div className="text-[15px]">
               {item.body ? (
-                <MarkdownText>{item.body}</MarkdownText>
+                <MarkdownText targets={view?.targets}>{item.body}</MarkdownText>
               ) : (
                 <Button variant="ghost" onClick={edit}>
                   Add a description…

@@ -74,7 +74,7 @@ export function Activity() {
                   </div>
                   {comment && (
                     <div className="mt-2 text-sm">
-                      <MarkdownText>{comment.body}</MarkdownText>
+                      <MarkdownText targets={view?.targets}>{comment.body}</MarkdownText>
                     </div>
                   )}
                 </div>

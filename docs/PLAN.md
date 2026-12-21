@@ -70,7 +70,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Doc-Baum mit Ordnern pro Projekt
 - [x] Editor mit CodeMirror 6, Speichern mit Debounce, Anzeige „Gespeichert“
 - [x] Vorschau-Modus mit bereinigtem Markdown-Rendering
-- [ ] Wikilinks `[[Doc]]` und `[[ABC-42]]` mit Autocomplete (Mockup Doc-Editor), Issue-Links als Chip mit Status
+- [x] Wikilinks `[[Doc]]` und `[[ABC-42]]` mit Autocomplete (Mockup Doc-Editor), Issue-Links als Chip mit Status
 - [ ] Link-Tabelle beim Speichern aktualisieren, Backlinks an Docs und Issues
 - [ ] Volltextsuche mit FTS5 über Docs, Issues und Kommentare
 - [ ] Command Palette (⌘K) für Suche und Navigation
