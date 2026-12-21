@@ -33,10 +33,11 @@ export const issueFields = z.strictObject({
   labelIds: z.array(id),
 })
 export type IssueFields = z.infer<typeof issueFields>
-export const todoFields = issueFields
-  .omit({ statusId: true, body: true })
-  .partial()
-  .extend({ done: z.boolean().optional(), dueDate: z.iso.date().nullable().optional() })
+export const todoFields = issueFields.omit({ statusId: true, body: true }).partial().extend({
+  done: z.boolean().optional(),
+  dueDate: z.iso.date().nullable().optional(),
+  dueAt: z.date().nullable().optional(),
+})
 export const projectCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('todo'), fields: todoFields.required({ title: true }) }),
   z.strictObject({ action: z.literal('editTodo'), issueId: id, fields: todoFields }),

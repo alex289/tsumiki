@@ -56,7 +56,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 - [x] Todos als Issues ohne Projekt im Eingang des Workspaces
 - [x] Todos-Screen nach Mockup: gruppiert nach überfällig, heute, diese Woche, ohne Datum; Erledigt eingeklappt; Umschalter „Eingang dieses Workspaces“ / „Alle Workspaces“
-- [ ] Schnelleingabe mit Datumserkennung (chrono-node plus eigene Regeln für Deutsch)
+- [x] Schnelleingabe mit Datumserkennung (chrono-node plus eigene Regeln für Deutsch)
 - [ ] „In Projekt verschieben“ vergibt Key und ersten Status der Kategorie Todo
 - [ ] Fälligkeit mit optionaler Uhrzeit, Erinnerungen absolut oder relativ, Standard-Erinnerung pro User
 - [ ] Scheduler im Prozess: prüft jede Minute, holt Verpasstes nach einem Neustart nach

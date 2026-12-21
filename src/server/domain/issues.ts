@@ -223,6 +223,9 @@ function replaceLabels(tx: Tx, workspaceId: string, id: string, labelIds?: strin
 type TodoCommand = Extract<Command, { action: 'todo' | 'editTodo' }>
 export function todoAction(tx: Tx, { actor, workspaceId }: ProjectAccess, command: TodoCommand) {
   const { done, labelIds, ...values } = command.fields
+  if (values.dueAt && values.dueDate) throw new WorkspaceError('Choose one deadline.')
+  if (values.dueAt) values.dueDate = null
+  if (values.dueDate) values.dueAt = null
   validateAssignment(tx, workspaceId, null, values.assigneeId, labelIds)
   const now = new Date()
   const completedAt = done === undefined ? undefined : done ? now : null

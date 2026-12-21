@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { quickDate } from '../lib/quick-date'
+import { dueLabel } from '../lib/dates'
+import { Plus, CalendarDays, X } from 'lucide-react'
 import { useProject } from './projects'
 import { Button } from './ui/button'
 
 export function QuickTodo({ close }: { close?: () => void }) {
-  const { send } = useProject()
+  const { send, account } = useProject()
   const [value, setValue] = useState('')
+  const [ignore, setIgnore] = useState(false)
+  const parsed = ignore ? null : quickDate(value, account.timeZone)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   return (
@@ -18,8 +22,9 @@ export function QuickTodo({ close }: { close?: () => void }) {
         setPending(true)
         setError('')
         try {
-          await send({ action: 'todo', fields: { title } })
+          await send({ action: 'todo', fields: parsed ?? { title } })
           setValue('')
+          setIgnore(false)
           close?.()
         } catch {
           setError('Could not create todo. Try again.')
@@ -33,9 +38,12 @@ export function QuickTodo({ close }: { close?: () => void }) {
         <input
           aria-label="New todo"
           className="min-w-0 flex-1 text-foreground outline-none"
-          placeholder="New todo…"
+          placeholder="New todo… e.g. Review release notes tomorrow at 9am"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setIgnore(false)
+          }}
           readOnly={pending}
         />
         <Button
@@ -49,6 +57,20 @@ export function QuickTodo({ close }: { close?: () => void }) {
           Enter
         </Button>
       </div>
+      {parsed && (
+        <Button
+          type="button"
+          className="mb-2 ml-3"
+          size="sm"
+          variant="secondary"
+          onClick={() => setIgnore(true)}
+          aria-label="Keep date in title"
+        >
+          <CalendarDays />
+          {dueLabel(parsed, account.timeZone)}
+          <X />
+        </Button>
+      )}
       {error && (
         <p role="alert" className="p-2 text-destructive">
           {error}

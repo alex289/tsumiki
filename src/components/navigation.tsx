@@ -14,13 +14,15 @@ import {
   Moon,
   Sun,
 } from 'lucide-react'
-import { useEffect, useState, useRef } from 'react'
+import { Modal } from './ui/modal'
+import { useEffect, useState, useRef, lazy, Suspense } from 'react'
 import { Button } from './ui/button'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Dialog } from '@base-ui/react/dialog'
 import mark from '../../docs/brand/tsumiki-mark.svg'
 import darkMark from '../../docs/brand/tsumiki-mark-dark.svg'
 
+const QuickTodo = lazy(() => import('./quick-todo').then((m) => ({ default: m.QuickTodo })))
 const general = [
   { to: '/my-issues', label: 'My issues', icon: CircleDot },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
@@ -47,6 +49,11 @@ function NavLink({ page, indented = false }: { page: Page; indented?: boolean })
     >
       {!indented && <page.icon size={16} aria-hidden />}
       {page.label}
+      {page.to === '/todos' && (
+        <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
+          Alt T
+        </kbd>
+      )}
     </Link>
   )
 }
@@ -76,9 +83,14 @@ export function Navigation({ account }: { account: Account }) {
   const { view } = useProject()
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
+  const [quick, setQuick] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.altKey && event.code === 'KeyT') {
+        event.preventDefault()
+        setQuick(true)
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         setOpen((current) => !current)
@@ -89,6 +101,15 @@ export function Navigation({ account }: { account: Account }) {
   }, [])
   return (
     <>
+      {quick && (
+        <Modal title="New todo" onClose={() => setQuick(false)}>
+          <div className="p-4">
+            <Suspense fallback="Loading…">
+              <QuickTodo close={() => setQuick(false)} />
+            </Suspense>
+          </div>
+        </Modal>
+      )}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r bg-muted px-3 py-4 md:flex">
         <Link
           to="/"
@@ -106,7 +127,10 @@ export function Navigation({ account }: { account: Account }) {
           onClick={() => setOpen(true)}
         >
           <Search />
-          Search…<kbd className="ml-auto font-mono text-xs">⌘K</kbd>
+          Search…
+          <kbd aria-hidden className="ml-auto font-mono text-xs">
+            ⌘K
+          </kbd>
         </Button>
         <nav aria-label="General" className="grid gap-0.5">
           {general.map((page) => (
@@ -211,6 +235,11 @@ export function Navigation({ account }: { account: Account }) {
                   >
                     <page.icon size={16} />
                     {page.label}
+                    {page.to === '/todos' && (
+                      <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
+                        Alt T
+                      </kbd>
+                    )}
                   </Autocomplete.Item>
                 )}
               </Autocomplete.List>
