@@ -1,4 +1,5 @@
-import { Circle, CircleCheck, CircleDashed, CircleX, OctagonAlert } from 'lucide-react'
+import { providerNames } from '../lib/connectors'
+import { LockKeyhole, Circle, CircleCheck, CircleDashed, CircleX, OctagonAlert } from 'lucide-react'
 import { priorities } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Issue } from './issue-form'
@@ -56,6 +57,17 @@ export function Labels({ issue }: { issue: Issue }) {
   const { view } = useProject()
   return (
     <>
+      {issue.external?.labels.map((label, i) => (
+        <span
+          key={'source' + i}
+          title={providerNames[issue.external!.provider] + ' · Read-only'}
+          className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] leading-4 text-secondary-foreground max-w-full"
+        >
+          <span className="size-1.5 shrink-0 rounded-full" style={{ background: label.color }} />
+          <span className="truncate">{label.name}</span>
+          <LockKeyhole size={10} aria-label="Source label" />
+        </span>
+      ))}
       {view?.labels
         .filter((l) => issue.labelIds.includes(l.id))
         .map((l) => (

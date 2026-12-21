@@ -1,3 +1,4 @@
+import { providerNames } from '../lib/connectors'
 import { Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
@@ -32,6 +33,7 @@ export function IssueForm({
 }) {
   const { view, send, account } = useProject()
   const [issue] = useState(initial)
+  const source = issue?.external
   const [selected, setSelected] = useState(issue?.labelIds ?? [])
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
@@ -51,7 +53,7 @@ export function IssueForm({
             body: data.get('body'),
             priority: data.get('priority'),
             effort: data.get('effort') || null,
-            statusId: data.get('statusId'),
+            statusId: source ? issue?.statusId : data.get('statusId'),
             assigneeId: data.get('assigneeId') || null,
             labelIds: selected,
           })
@@ -75,7 +77,14 @@ export function IssueForm({
           }
         }}
       >
+        {source && (
+          <p className="text-sm text-muted-foreground">
+            Title, description, status and source labels are managed by{' '}
+            {providerNames[source.provider]}.
+          </p>
+        )}
         <Input
+          readOnly={!!source}
           name="title"
           aria-label="Issue title"
           className="font-semibold"
@@ -85,6 +94,7 @@ export function IssueForm({
         />
         <textarea
           name="body"
+          readOnly={!!source}
           aria-label="Description"
           defaultValue={issue?.body}
           rows={5}
@@ -98,6 +108,7 @@ export function IssueForm({
             <select
               className={fieldClass}
               name="statusId"
+              disabled={!!source}
               defaultValue={
                 issue?.statusId ??
                 initialStatus ??

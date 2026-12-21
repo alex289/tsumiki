@@ -1,3 +1,4 @@
+import { providerNames } from '../lib/connectors'
 import { Backlinks } from './backlinks'
 import { dueLabel } from '../lib/dates'
 import { Link } from '@tanstack/react-router'
@@ -18,20 +19,24 @@ function Property({
 }: {
   name: string
   children: ReactNode
-  edit: () => void
+  edit?: () => void
 }) {
   return (
     <div className="grid grid-cols-[96px_1fr] items-center py-0.5">
       <dt className="text-muted-foreground">{name}</dt>
       <dd>
-        <Button
-          aria-label={'Edit ' + name.toLowerCase()}
-          variant="ghost"
-          className="h-auto min-h-8 whitespace-normal text-left text-[13px] justify-start flex-wrap font-normal max-w-full"
-          onClick={edit}
-        >
-          {children}
-        </Button>
+        {!edit ? (
+          <span className="inline-flex gap-2 items-center px-2.5 min-h-8">{children}</span>
+        ) : (
+          <Button
+            aria-label={'Edit ' + name.toLowerCase()}
+            variant="ghost"
+            className="h-auto min-h-8 whitespace-normal text-left text-[13px] justify-start flex-wrap font-normal max-w-full"
+            onClick={edit}
+          >
+            {children}
+          </Button>
+        )}
       </dd>
     </div>
   )
@@ -107,7 +112,7 @@ export function IssueDetail({ issueId }: { issueId: string }) {
             <div className="text-[15px]">
               {item.body ? (
                 <MarkdownText targets={view?.targets}>{item.body}</MarkdownText>
-              ) : (
+              ) : item.external ? null : (
                 <Button variant="ghost" onClick={edit}>
                   Add a description…
                 </Button>
@@ -125,8 +130,29 @@ export function IssueDetail({ issueId }: { issueId: string }) {
           aria-label="Issue properties"
           className="border-t lg:border-t-0 lg:border-l px-5 py-7 lg:min-h-[calc(100dvh-63px)] text-[13px]"
         >
+          {item.external && (
+            <section aria-label="Source" className="mb-4 rounded-lg border p-3 space-y-1">
+              <a
+                className="text-brand font-medium hover:underline wrap-anywhere"
+                href={item.external.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {providerNames[item.external.provider]} · {item.external.remote} #
+                {item.external.number} ↗
+              </a>
+              <p>
+                {item.external.state}
+                {(!item.external.connected || item.external.missing) && ' · No longer syncing'}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Last sync{' '}
+                {item.external.lastSyncAt.toLocaleString('en-US', { timeZone: account.timeZone })}
+              </p>
+            </section>
+          )}
           <dl>
-            <Property name="Status" edit={edit}>
+            <Property name="Status" edit={item.external ? undefined : edit}>
               <StatusIcon status={status} />
               {status.name}
             </Property>
@@ -152,7 +178,11 @@ export function IssueDetail({ issueId }: { issueId: string }) {
               {name(item.assigneeId) ?? 'Unassigned'}
             </Property>
             <Property name="Labels" edit={edit}>
-              {item.labelIds.length ? <Labels issue={item} /> : 'None'}
+              {item.labelIds.length || item.external?.labels.length ? (
+                <Labels issue={item} />
+              ) : (
+                'None'
+              )}
             </Property>
             <div className="grid grid-cols-[96px_1fr] items-center py-2">
               <dt className="text-muted-foreground">Project</dt>

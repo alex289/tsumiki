@@ -8,7 +8,7 @@ import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray, desc } from 'drizzle-orm'
-import { project, status, issue } from '../db/schema'
+import { project, status, issue, externalReference } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
 import {
   accessibleIds,
@@ -160,6 +160,30 @@ function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {
         !existing.some((s) => s.id !== statusId && s.category === previous.category)
       )
         throw new WorkspaceError('Keep at least one status in each category.')
+      if (
+        category !== previous.category &&
+        tx
+          .select({ id: issue.id })
+          .from(issue)
+          .innerJoin(
+            externalReference,
+            and(
+              eq(externalReference.workspaceId, workspaceId),
+              eq(externalReference.issueId, issue.id),
+            ),
+          )
+          .where(
+            and(
+              eq(issue.workspaceId, workspaceId),
+              eq(issue.projectId, projectId),
+              eq(issue.statusId, statusId),
+            ),
+          )
+          .get()
+      )
+        throw new WorkspaceError(
+          'Change the connector mapping before moving this status to another category.',
+        )
       tx.update(status)
         .set({ name, color, category })
         .where(and(scope, eq(status.id, statusId)))

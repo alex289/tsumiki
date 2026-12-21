@@ -1,3 +1,5 @@
+import { runTool, type Agent } from './agents'
+import { docAction } from './docs'
 import { createHmac } from 'node:crypto'
 import { expect, test, vi, afterEach } from 'vitest'
 import { eq } from 'drizzle-orm'
@@ -191,4 +193,56 @@ test('only signed events for the bound repository can accelerate the next poll',
   expect((await hook(webhookKey!, 42)).status).toBe(202)
   await pollConnectors(ctx.db, ctx.env)
   expect((await view()).issues[0].title).toBe('From API')
+})
+test('source fields resist edits from the UI, board, MCP and automatic doc renames', async () => {
+  const { ctx, workspaceId, projectId, view, remote, sync } = await setup()
+  const {
+    issues: [item],
+    statuses,
+  } = await view()
+  const issueId = item.id
+  const agent: Agent = {
+    workspaceId,
+    projectId,
+    userId: (await accountView(ctx)).account!.id,
+    scopes: ['read', 'write'],
+    origin: { source: 'mcp', clientName: 'agent' },
+  }
+  const update = { action: 'update', issueId, projectId } as const
+  for (const fields of [{ title: 'changed' }, { body: 'changed' }, { statusId: statuses[2].id }]) {
+    await expect(projectAction(ctx, workspaceId, { ...update, fields })).rejects.toThrow(
+      'read-only',
+    )
+    expect(() => runTool(ctx.db, agent, 'update_issue', { issueId, ...fields })).toThrow(
+      'read-only',
+    )
+  }
+  const doc = await docAction(ctx, {
+    workspaceId,
+    projectId,
+    command: { action: 'create', kind: 'doc', parentId: null, title: 'Design' },
+  })
+  const id = await projectAction(ctx, workspaceId, {
+    action: 'label',
+    projectId,
+    name: 'feature',
+    color: '#abcdef',
+  })
+  await projectAction(ctx, workspaceId, { ...update, fields: { labelIds: [id], effort: '5' } })
+  runTool(ctx.db, agent, 'add_comment', { issueId, body: 'See [[Design]]' })
+  remote.items[0].body = '[[Design]]'
+  await sync()
+  await docAction(ctx, {
+    workspaceId,
+    projectId,
+    command: { ...doc, action: 'organize', title: 'Specs', parentId: null },
+  })
+  const after = await view(issueId)
+  expect(after.detail?.comments[0].body).toBe('See [[Specs]]')
+  expect(after.issues[0]).toMatchObject({
+    body: '[[Design]]',
+    labelIds: [id],
+    effort: '5',
+    external: { labels: [{ name: 'feature', color: '#aa22bb' }] },
+  })
 })

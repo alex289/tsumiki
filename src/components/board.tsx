@@ -39,7 +39,7 @@ export function Card({ issue }: { issue: Issue }) {
 }
 const cardClass = 'block w-full text-left rounded-lg border p-3 bg-card shadow-xs'
 function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
-  const drag = useDraggable({ id: issue.id })
+  const drag = useDraggable({ id: issue.id, disabled: !!issue.external })
   const drop = useDroppable({ id: issue.id, data: { card: true } })
   return (
     <div
@@ -51,11 +51,12 @@ function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
         type="button"
         className={cn(
           cardClass,
-          'touch-none cursor-grab! hover:border-brand focus-visible:border-brand',
+          !issue.external && 'touch-none cursor-grab!',
+          'hover:border-brand focus-visible:border-brand',
           drag.isDragging && 'opacity-35',
         )}
         onClick={open}
-        {...drag.attributes}
+        {...(!issue.external && drag.attributes)}
         {...drag.listeners}
       >
         <Card issue={issue} />
@@ -138,7 +139,7 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
     const target = issues.find((i) => i.id === over.id)
     const statusId = target?.statusId ?? String(over.id)
     const source = issues.find((i) => i.id === active.id)
-    if (!source?.projectId) return
+    if (!source?.projectId || source.external) return
     const column = issues.filter((i) => i.statusId === statusId && i.id !== source.id)
     const translated = active.rect.current.translated
     const below =

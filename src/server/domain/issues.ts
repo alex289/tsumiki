@@ -1,3 +1,4 @@
+import { references } from './external'
 import { personalRules, syncReminders } from './reminders'
 import type { ProjectAccess } from './projects'
 import { randomUUID } from 'node:crypto'
@@ -6,7 +7,16 @@ import { generateKeyBetween } from 'fractional-indexing'
 import { z } from 'zod'
 import { sizes, type Command } from '../../lib/project'
 import type { Database } from '../auth/registration'
-import { project, status, member, issue, label, issueLabel, user } from '../db/schema'
+import {
+  externalReference,
+  project,
+  status,
+  member,
+  issue,
+  label,
+  issueLabel,
+  user,
+} from '../db/schema'
 import { WorkspaceError } from './workspaces'
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -56,10 +66,12 @@ export function issueView(db: Database, grant: ProjectAccess, projectId?: string
     labels.push(row.labelId)
     byIssue.set(row.issueId, labels)
   }
+  const refs = projectId ? references(db, grant, projectId) : undefined
   const rules = personalRules(db, grant, issues)
   return {
     issues: issues.map((i) => ({
       ...i,
+      external: refs?.get(i.id) ?? null,
       reminders: rules.get(i.id) ?? [],
       labelIds: byIssue.get(i.id) ?? [],
     })),
@@ -67,7 +79,7 @@ export function issueView(db: Database, grant: ProjectAccess, projectId?: string
   }
 }
 
-export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand) {
+export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand, syncId?: string) {
   const { workspaceId, actor } = grant
   const { projectId } = command
   const current = projectId
@@ -143,6 +155,24 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand)
       : undefined
   if (command.action === 'update' && !previous) throw new WorkspaceError('Issue not found.')
   const { labelIds, reminders, ...values } = command.fields
+  if (previous) {
+    const ref = tx
+      .select()
+      .from(externalReference)
+      .where(
+        and(
+          eq(externalReference.workspaceId, workspaceId),
+          eq(externalReference.issueId, previous.id),
+        ),
+      )
+      .get()
+    if (
+      ref &&
+      ref.connectorId !== syncId &&
+      ('title' in values || 'body' in values || 'statusId' in values)
+    )
+      throw new WorkspaceError('Fields managed by the source are read-only.')
+  }
   normalizeDue(values)
   const { effort, statusId, assigneeId } = values
   if (

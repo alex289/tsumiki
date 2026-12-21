@@ -80,7 +80,7 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
           },
         }
     recordChange(tx, grant, command, origin, () => {
-      const issueId = issueAction(tx, grant, command)
+      const issueId = issueAction(tx, grant, command, connectorId)
       if (prior) tx.update(externalReference).set(ref).where(match).run()
       else
         tx.insert(externalReference)

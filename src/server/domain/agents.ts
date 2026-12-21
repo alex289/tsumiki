@@ -158,7 +158,7 @@ export function runTool(db: Database, agent: Agent, name: Tool, input: unknown) 
         .flatMap((p) => issueView(db, grant, p.id).issues)
       if (!limit && !f.projectId)
         for (const t of todoView(db, grant))
-          rows.push({ ...t, labelIds: t.labels.map((l) => l.id) })
+          rows.push({ ...t, external: null, labelIds: t.labels.map((l) => l.id) })
       return rows.filter(
         (r) =>
           (!f.statusId || f.statusId === r.statusId) &&

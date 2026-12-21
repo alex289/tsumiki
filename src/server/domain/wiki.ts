@@ -4,7 +4,16 @@ import { titleKey } from '../../lib/docs'
 import type { Tx } from './issues'
 import type { Origin } from './activity'
 import { and, eq, isNotNull, like, notExists, or, sql } from 'drizzle-orm'
-import { doc, issue, status, comment, wikiLink, activity, organization } from '../db/schema'
+import {
+  externalReference,
+  doc,
+  issue,
+  status,
+  comment,
+  wikiLink,
+  activity,
+  organization,
+} from '../db/schema'
 import type { Database } from '../auth/registration'
 import type { ProjectAccess } from './workspaces'
 import type { WikiTarget } from '../../lib/wiki'
@@ -202,6 +211,20 @@ export function renameLinks(
   const { projectId, titleKey: old } = previous
   if (isIssueKey(tx, workspaceId, previous.title)) return
   for (const ref of sources(tx, workspaceId, old, projectId)) {
+    if (
+      ref.kind === 'issue' &&
+      tx
+        .select({ id: externalReference.issueId })
+        .from(externalReference)
+        .where(
+          and(
+            eq(externalReference.workspaceId, workspaceId),
+            eq(externalReference.issueId, ref.sourceId),
+          ),
+        )
+        .get()
+    )
+      continue
     const table = ref.kind === 'doc' ? doc : ref.kind === 'issue' ? issue : comment
     const scope = and(eq(table.workspaceId, workspaceId), eq(table.id, ref.sourceId))
     const row = tx.select({ body: table.body }).from(table).where(scope).get()
