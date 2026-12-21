@@ -113,7 +113,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] GitHub mit PAT: Issues eines Repos in ein Projekt übernehmen, Polling, optional Webhook
 - [x] Feld-Ownership: Titel, Beschreibung, Status und Quell-Labels schreibgeschützt
 - [x] Azure DevOps mit PAT: Work Items, Mapping je Prozessvorlage
-- [ ] Connector-Karten in den Einstellungen nach Mockup
+- [x] Connector-Karten in den Einstellungen nach Mockup
 
 **Fertig, wenn:** ein Issue, das auf GitHub geschlossen wird, nach dem nächsten Poll in Tsumiki in der Kategorie Done steht.
 

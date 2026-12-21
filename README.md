@@ -46,11 +46,28 @@ All members can create and edit issues, add labels, link issues, and post Markdo
 
 Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path.
 
+## GitHub and Azure DevOps
+
+Workspace owners and admins can connect a source in **Settings → Integrations → Connectors**. Create a Tsumiki project first. Each connection imports issues into one project and never writes to the source. Everyone in the workspace can read the imported content, including content from private repositories.
+
+- For **GitHub.com**, enter `owner/repository` and a fine-grained personal access token with read access to Issues and repository metadata. Pull requests are skipped. The default mapping sends open issues to Todo and closed issues to Done.
+- For **Azure DevOps Services**, enter `organization/project` and a personal access token with read access to projects and work items. Choose Agile, Scrum, CMMI or Basic. Add custom states with their exact source spelling. An unmapped state stops the sync and leaves the previous import intact.
+
+Review the mapping before connecting. Each category uses its first status in project order. New imports skip closed GitHub issues and Azure work items mapped to Done or Cancelled. Once imported, an issue follows closures and reopenings. Change the title, description, workflow state or source labels at the source. Manage priority, effort, local labels, links and comments in Tsumiki.
+
+Under **Assignee mapping**, map a GitHub login or Azure unique name to a workspace member. Explicit mappings override exact email matches. Tsumiki assigns the first matching member and shows all source names in issue details.
+
+GitHub milestone deadlines and Azure work-item due dates appear in your time zone. You can edit the assignee or due date locally whenever the source leaves it empty. If a source value is added and later cleared, the previous local value returns.
+
+Polling runs every five minutes by default. Change the interval in **Edit** or choose **Sync now**. For faster GitHub updates on publicly reachable instances, enable the signed webhook. In the repository’s webhook settings, enter the displayed payload URL and one-time signing secret, choose `application/json`, and subscribe to Issues and Milestones. Tsumiki verifies the signature and fetches fresh data from GitHub. To rotate the signing secret, save with the webhook disabled, then enable it again.
+
+**Disconnect** removes the saved credentials. Disconnected issues and items missing from a successful poll stay in the project with a **No longer syncing** marker. Reconnect with a new token to resume by external ID and keep local work. Provider failures leave existing issues intact. Check the connector card for errors and replace expired tokens in **Edit**.
+
 ## Docs and search
 
 Open **Docs** in a project to create a document or folder. All workspace members can organize and edit docs. The editor saves automatically, and Ctrl+S or ⌘S saves immediately. Select **Preview** to read the rendered Markdown.
 
-Type `[[` to choose a doc from the current project or an issue from the active workspace. For example, `[[Release plan]]` links to a doc and `[[WEB-42]]` shows the issue title and status. Doc titles are unique per project. Renaming a doc updates its wikilinks in docs, issue descriptions, and comments. Inline and fenced code examples stay unchanged.
+Type `[[` to choose a doc from the current project or an issue from the active workspace. For example, `[[Release plan]]` links to a doc and `[[WEB-42]]` shows the issue title and status. Doc titles are unique per project. Renaming a doc updates its wikilinks in docs, editable issue descriptions, and comments. Inline and fenced code examples stay unchanged.
 
 Use **Ctrl+K** or **⌘K** to find pages, projects, docs, issues, and comments in the active workspace. Type the start of one or more words or an issue key. Use the arrow keys to select a result and press Enter to open it.
 

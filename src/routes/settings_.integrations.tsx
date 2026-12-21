@@ -1,3 +1,4 @@
+import { Connectors } from '../components/connectors'
 import { Destinations } from '../components/destinations'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Page } from '../components/page'
@@ -16,6 +17,7 @@ function Integrations() {
       <div className="grid max-w-4xl gap-6 p-4 md:p-8 text-sm">
         <AgentAccess />
         <Destinations />
+        <Connectors />
       </div>
     </Page>
   )
