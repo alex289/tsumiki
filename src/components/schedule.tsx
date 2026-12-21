@@ -11,6 +11,17 @@ function absolute(at: string, zone: string) {
   const { date, time } = dueFields({ dueAt: new Date(at), dueDate: null }, zone)
   return date + 'T' + time
 }
+// A deliberate opt-out has to survive a diff against an empty reminder list.
+export function changedFields<T extends object>(initial: object, fields: T, data: FormData) {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key, value]) =>
+        (key === 'reminders' && data.has('custom')) ||
+        JSON.stringify(value) !== JSON.stringify(initial[key as keyof typeof initial]),
+    ),
+  )
+}
+
 export function readSchedule(data: FormData, zone: string) {
   const date = String(data.get('date') ?? '')
   const time = String(data.get('time') ?? '')

@@ -1,3 +1,4 @@
+import { useHydrated } from '@tanstack/react-router'
 import { useState, useRef, useEffect } from 'react'
 import { quickDate } from '../lib/quick-date'
 import { dueLabel } from '../lib/dates'
@@ -7,6 +8,7 @@ import { Button } from './ui/button'
 
 export function QuickTodo({ close }: { close?: () => void }) {
   const { send, account } = useProject()
+  const hydrated = useHydrated()
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (close) input.current?.focus()
@@ -50,6 +52,7 @@ export function QuickTodo({ close }: { close?: () => void }) {
             setIgnore(false)
           }}
           readOnly={pending}
+          disabled={!hydrated}
         />
         <Button
           type="submit"
@@ -57,7 +60,7 @@ export function QuickTodo({ close }: { close?: () => void }) {
           size="sm"
           className="font-mono text-xs"
           aria-label="Add todo"
-          disabled={pending}
+          disabled={!hydrated || pending}
         >
           Enter
         </Button>

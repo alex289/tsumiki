@@ -1,3 +1,4 @@
+import { useHydrated } from '@tanstack/react-router'
 import { useNow } from '../components/use-now'
 import { Menu } from '@base-ui/react/menu'
 import { Bell, ArrowRight } from 'lucide-react'
@@ -14,6 +15,7 @@ import { updateAccount } from '../lib/account'
 
 export const Route = createFileRoute('/todos')({ component: Todos })
 function Todos() {
+  const hydrated = useHydrated()
   const { account, view, send } = useProject()
   const [all, setAll] = useState(false)
   const [mine, setMine] = useState(false)
@@ -58,6 +60,7 @@ function Todos() {
             <button
               key={name}
               aria-pressed={all === !!i}
+              disabled={!hydrated}
               onClick={() => setAll(!!i)}
               className="rounded-md px-3 py-1 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
             >
@@ -71,6 +74,7 @@ function Todos() {
           variant={mine ? 'secondary' : 'outline'}
           size="sm"
           aria-pressed={mine}
+          disabled={!hydrated}
           onClick={() => setMine(!mine)}
         >
           Only mine

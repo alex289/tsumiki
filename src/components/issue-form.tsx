@@ -1,4 +1,4 @@
-import { Schedule, readSchedule } from './schedule'
+import { Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from './ui/button'
@@ -53,12 +53,7 @@ export function IssueForm({ issue: initial, close }: { issue?: Issue; close: () 
             const fields = parsed.data
             if (issue) {
               // A live update may have changed other fields since the dialog opened.
-              const changed = Object.fromEntries(
-                Object.entries(fields).filter(
-                  ([key, value]) =>
-                    JSON.stringify(value) !== JSON.stringify(issue[key as keyof typeof fields]),
-                ),
-              )
+              const changed = changedFields(issue, fields, data)
               if (Object.keys(changed).length)
                 await send({ action: 'update', issueId: issue.id, projectId, fields: changed })
             } else {

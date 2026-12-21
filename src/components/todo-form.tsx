@@ -1,4 +1,4 @@
-import { Schedule, readSchedule } from './schedule'
+import { Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
 import { useProject } from './projects'
 import { Button } from './ui/button'
@@ -30,11 +30,7 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
           })
           if (!parsed.success) return setError('Check the title and due date.')
           const initial = { ...todo, labelIds: todo.labels.map((l) => l.id) }
-          const fields = Object.fromEntries(
-            Object.entries(parsed.data).filter(
-              ([k, v]) => JSON.stringify(v) !== JSON.stringify(initial[k as keyof typeof initial]),
-            ),
-          )
+          const fields = changedFields(initial, parsed.data, data)
           setPending(true)
           try {
             if (Object.keys(fields).length)
