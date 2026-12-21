@@ -8,3 +8,4 @@
 !docs/brand/*.svg
 !public/**
 !scripts/database.mjs
+!LICENSE

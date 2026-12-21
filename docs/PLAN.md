@@ -1,6 +1,6 @@
 # Tsumiki – Umsetzungsplan
 
-Der Plan folgt den vier Phasen der Spec. Phase 1 ist auf die Meilensteine M0 bis M5 aufgeteilt und endet mit dem MVP-Release `v0.1.0`. Jeder Meilenstein endet mit einem lauffähigen Stand.
+Der Plan folgt den vier Phasen der Spec. Phase 1 ist auf die Meilensteine M0 bis M5 aufgeteilt und endet mit der Vorbereitung des MVP-Releases `v0.1.0`. Jeder Meilenstein endet mit einem lauffähigen Stand.
 
 Erledigte Aufgaben werden hier abgehakt.
 
@@ -85,7 +85,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Tastenkürzel (C für neues Issue, ⌘K, Escape)
 - [x] Leere Zustände und Fehlerseiten
 - [x] README mit Installation per Docker Compose, Konfiguration und Backup
-- [ ] Release `v0.1.0` mit Docker-Image in der GitHub Container Registry
+- [x] Release `v0.1.0` mit Changesets vorbereiten. GitHub-Release und GHCR-Image erst bei manueller Freigabe veröffentlichen
 
 **Fertig, wenn:** eine frische Installation mit den Schritten aus dem README in unter fünf Minuten läuft.
 

@@ -44,6 +44,8 @@ pnpm format:check   # oxfmt --check
 pnpm typecheck      # tsc --noEmit
 pnpm test           # vitest run
 pnpm test:e2e       # playwright test
+pnpm changeset      # record a release note
+pnpm release:prepare # apply pending changesets locally
 pnpm db:generate    # drizzle-kit generate
 pnpm db:migrate     # apply migrations (also runs automatically on server start)
 docker compose up --build

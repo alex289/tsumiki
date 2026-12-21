@@ -1,5 +1,5 @@
 name: CI
-on: [push, pull_request]
+on: [push, pull_request, workflow_call]
 
 permissions:
   contents: read
@@ -39,3 +39,6 @@ jobs:
           test "$(docker compose exec -T tsumiki id -u)" != 0
           curl --fail --silent --show-error http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -q 'Set up Tsumiki'
+          curl --fail --silent --show-error http://127.0.0.1:3000/manifest.webmanifest | grep -q 'standalone'
+          docker compose exec -T tsumiki node .output/server/database.mjs backup > "$RUNNER_TEMP/backup.sqlite"
+          docker compose -p restore-test run --rm -T --no-deps --build tsumiki node .output/server/database.mjs restore < "$RUNNER_TEMP/backup.sqlite"

@@ -12,6 +12,8 @@ RUN pnpm build && mkdir /data && \
     test -f .output/server/node_modules/better-sqlite3/prebuilds/linux-x64.node
 
 FROM node:26-bookworm-slim
+LABEL org.opencontainers.image.licenses="MIT"
+COPY LICENSE /app/LICENSE
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 TSUMIKI_DATA_DIR=/data
 COPY --from=build /app/.output ./.output

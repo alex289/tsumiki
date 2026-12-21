@@ -14,10 +14,11 @@ Der Name kommt vom japanischen 積み木 (Bauklötze): Projekte entstehen aus vi
 
 ## Entscheidungen
 
-Die Grundsatzfragen sind geklärt. Offen sind nur noch die Lizenz und der Speicherort für Anhänge (siehe Offene Fragen).
+Die Grundsatzfragen sind geklärt. Offene Punkte stehen am Ende der Spec.
 
 | Thema | Entscheidung |
 | --- | --- |
+| Lizenz | MIT |
 | Betrieb | Open Source, self-hosted, ein Container pro Instanz |
 | Sprache der Oberfläche | Nur Englisch, ohne Übersetzungsschicht |
 | Workspaces | Mehrere pro Instanz über das Organization-Plugin von Better Auth. Jeder User bekommt einen persönlichen Workspace. Rechte gelten pro Workspace |
@@ -250,7 +251,6 @@ Phase 1 reicht für den eigenen Alltag. Die Agents kommen vor den Connectors, we
 
 ## Offene Fragen
 
-- [ ] Lizenz: AGPL-3.0 (Anbieter, die Tsumiki als SaaS betreiben, müssen Änderungen offenlegen) oder MIT (offener, ohne diesen Schutz)?
 - [ ] Anhänge: Nur lokales Volume in v1, oder direkt S3-kompatiblen Speicher anbieten?
 - [ ] Domain und GitHub-Organisation für Tsumiki sichern
 

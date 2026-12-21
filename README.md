@@ -121,3 +121,19 @@ pnpm test:e2e
 For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.
 
 See the [specification](docs/SPEC.md) and [design guide](docs/DESIGN.md) for product decisions and mockups. Work through [the plan](docs/PLAN.md) one milestone per session.
+
+## Releases
+
+Tsumiki uses Changesets to version the app and write its changelog. Run `pnpm changeset` with a user-facing change and commit the generated Markdown file. The pending initial minor change takes the private package from `0.0.0` to `0.1.0`.
+
+Publishing is manual. When ready to release, follow these steps.
+
+1. Run `pnpm release:prepare` locally. Review the version, generated changelog, and consumed changeset files. Run `pnpm format:check` and commit the release preparation to `main`.
+2. On GitHub, open **Actions → Release → Run workflow** on `main` and enter the prepared version, for example `0.1.0`.
+3. The workflow checks the version, runs CI, pushes the amd64 and arm64 image to GHCR, then creates the Git tag and GitHub release. Ordinary pushes and version preparation never publish. The app is private in npm and is never published there.
+
+After publication, replace `build: .` in the Compose service with `image: ghcr.io/alex289/tsumiki:v0.1.0` for a pinned install. Use `docker compose pull && docker compose up --wait`. The workflow also updates `latest`. For a private package, sign in with `docker login ghcr.io` using an account with package read access.
+
+## License
+
+[MIT](LICENSE)

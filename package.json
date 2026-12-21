@@ -1,11 +1,15 @@
 {
   "name": "tsumiki",
+  "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "imports": {
     "#/*": "./src/*"
   },
   "scripts": {
+    "changeset": "changeset",
+    "release:prepare": "changeset version",
     "dev": "node --env-file-if-exists=.env node_modules/vite/bin/vite.js dev --port 3000",
     "build": "vite build",
     "start": "node --env-file-if-exists=.env .output/server/index.mjs",
@@ -58,6 +62,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@levischuck/tiny-cbor": "0.2.13",
     "@playwright/test": "1.66.1",
     "@types/better-sqlite3": "^9.6.0",
