@@ -11,3 +11,5 @@ data/
 playwright-report/
 test-results/
 coverage/
+backups/
+restore.sqlite

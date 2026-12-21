@@ -6,17 +6,19 @@ The English interface supports email and passkey sign-in, optional OIDC, and per
 
 ## Run with Docker Compose
 
-From the repository root, create a local configuration on the first run. Keep the generated secret across upgrades.
+Install Git, Docker with the Compose plugin, and OpenSSL. Run these commands in a POSIX shell. If you already have the repository, start in its root directory and skip the first two lines.
 
 ```sh
+git clone https://github.com/alex289/tsumiki.git
+cd tsumiki
 if [ ! -e .env ]; then
   (umask 077 && sed "s/^TSUMIKI_SECRET=$/TSUMIKI_SECRET=$(openssl rand -hex 32)/;s/^TSUMIKI_SETUP_TOKEN=$/TSUMIKI_SETUP_TOKEN=$(openssl rand -hex 32)/" .env.example > .env)
 fi
-docker compose up --build --wait
+docker compose up --build --wait --wait-timeout 90
 curl --fail http://127.0.0.1:3000/api/health
 ```
 
-Open [Tsumiki](http://localhost:3000) and press Ctrl+K or ⌘K to jump to a page. Compose binds to loopback and keeps SQLite in the named volume mounted at `/data`. Use `docker compose down` to stop the app and preserve the volume.
+Wait for `{"status":"ok"}`, then open [Tsumiki](http://localhost:3000). Find the generated `TSUMIKI_SETUP_TOKEN` in your local `.env` file for the first sign-in. Compose binds to loopback and keeps SQLite in the named volume mounted at `/data`. Use `docker compose down` to stop the app and preserve the volume.
 
 ## First sign-in
 
@@ -27,6 +29,14 @@ Enter your name and email address, select **Create passkey**, and follow the dev
 By default, the first account requires the one-time setup token from `.env` and becomes the instance administrator. Keep the token private. After setup, remove `TSUMIKI_SETUP_TOKEN` from the configuration. The server rejects it for all subsequent signups.
 
 To share a workspace, open **Settings**, create a shared workspace, and generate an invitation for the recipient’s email address. Send the link privately. The recipient signs in or registers with that address and accepts the invitation. Tsumiki does not send email.
+
+## Navigation and appearance
+
+Use **Settings → Profile → Theme** to choose System, Light, or Dark. System follows device changes. The moon or sun button switches to an explicit theme. The preference follows your account across devices.
+
+On phones, tap a status chip or swipe across the board to change columns. Tap **+** to add an issue in the visible column. The header switches projects and workspaces. **More** opens My issues, the issue list, Settings, and status management for admins and owners. Use the browser’s install or home screen action to launch Tsumiki in its own window. You still need a connection to your server.
+
+Press **C** outside a text field to create an issue in the current project. **Ctrl+K** or **⌘K** opens search. **Escape** closes the current dialog.
 
 ## Projects and issues
 
@@ -53,6 +63,29 @@ Select a todo to edit its deadline, assignee, priority, effort, labels, or remin
 Set your time zone in **Settings**. A date without a time stays current through the end of that local day. Automatic reminders start off. Enable them separately for timed and all-day deadlines in **Default reminders**. You can also add several private reminders to an issue or todo, either for a specific time or relative to the deadline.
 
 **Inbox** includes reminders, overdue assignments, mentions, and updates to issues you watch. Mention a member with `@name` when their display name is unique or use `@person@example.org`. Snooze reminders for an hour, until 8 PM today, or until 8 AM tomorrow. The server checks for due reminders at startup and every minute.
+
+## Backup and restore
+
+Run this from the Compose directory while Tsumiki is running. The bundled tool takes a consistent SQLite snapshot, including committed changes in the write-ahead log. It checks the snapshot before streaming it to the host. Allow space for a temporary database copy on the volume. Keep the snapshot and the original `.env` in protected storage off the host.
+
+```sh
+umask 077
+mkdir -p backups
+file="backups/tsumiki-$(date -u +%Y%m%dT%H%M%SZ).sqlite"
+docker compose exec -T tsumiki node .output/server/database.mjs backup > "$file.partial" &&
+  mv "$file.partial" "$file"
+```
+
+To restore, use a fresh Compose project with the same configuration, including `TSUMIKI_SECRET` and the public hostname. Copy the backup into the project directory as `restore.sqlite`. Stop any instance using the same port first. The restore command checks the database and refuses to overwrite an existing one. The example uses a separate volume under the project name `tsumiki-restored`.
+
+```sh
+docker compose -p tsumiki-restored build &&
+  docker compose -p tsumiki-restored run --rm -T --no-deps tsumiki node .output/server/database.mjs restore < restore.sqlite &&
+  docker compose -p tsumiki-restored up --wait &&
+  curl --fail http://127.0.0.1:3000/api/health
+```
+
+Sign in and verify your workspaces and docs before retiring the old volume. Keep using `-p tsumiki-restored` for this project. Back up before upgrades. Running the new image applies migrations automatically.
 
 ## Local development
 

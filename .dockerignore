@@ -7,3 +7,4 @@
 !src/**
 !docs/brand/*.svg
 !public/**
+!scripts/database.mjs

@@ -15,6 +15,7 @@ FROM node:26-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 TSUMIKI_DATA_DIR=/data
 COPY --from=build /app/.output ./.output
+COPY scripts/database.mjs ./.output/server/database.mjs
 COPY --from=build /app/src/server/db/migrations ./src/server/db/migrations
 COPY --from=build --chown=node:node /data /data
 USER node
