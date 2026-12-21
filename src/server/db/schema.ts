@@ -1,3 +1,4 @@
+import { providers, processes, type Mapping, type ExternalLabel } from '../../lib/connectors.ts'
 import type { Rule } from '../../lib/reminders.ts'
 import { categories, priorities } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
@@ -701,4 +702,56 @@ export const docWatcher = sqliteTable(
     userId: userId(),
   },
   (t) => [uniqueIndex('doc_subscriber').on(t.workspaceId, t.docId, t.userId)],
+)
+
+export const connector = sqliteTable(
+  'connector',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    userId: userId(),
+    provider: text('provider', { enum: providers }).notNull(),
+    remote: text('remote').notNull(),
+    remoteId: text('remote_id').notNull(),
+    process: text('process', { enum: processes }),
+    mapping: text('mapping', { mode: 'json' }).$type<Mapping>().notNull(),
+    intervalMinutes: integer('interval_minutes').notNull(),
+    token: text('token'),
+    webhookSecret: text('webhook_secret'),
+    createdAt: createdAt(),
+    lastSyncAt: timestamp('last_sync_at'),
+    nextSyncAt: timestamp('next_sync_at'),
+    lastError: text('last_error'),
+    runId: text('run_id'),
+    leaseUntil: timestamp('lease_until'),
+  },
+  (t) => [
+    uniqueIndex('connector_source').on(t.workspaceId, t.projectId, t.provider, t.remoteId),
+    index('connector_schedule').on(t.workspaceId, t.nextSyncAt),
+  ],
+)
+
+export const externalReference = sqliteTable(
+  'external_reference',
+  {
+    workspaceId: workspaceId(),
+    connectorId: text('connector_id')
+      .notNull()
+      .references(() => connector.id, { onDelete: 'restrict' }),
+    issueId: issueId(),
+    externalId: text('external_id').notNull(),
+    number: integer('number').notNull(),
+    url: text('url').notNull(),
+    state: text('state').notNull(),
+    labels: text('labels', { mode: 'json' }).$type<ExternalLabel[]>().notNull(),
+    lastSyncAt: timestamp('last_sync_at').notNull(),
+    missing: integer('missing', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex('external_source').on(t.workspaceId, t.connectorId, t.externalId),
+    uniqueIndex('external_issue').on(t.workspaceId, t.issueId),
+  ],
 )

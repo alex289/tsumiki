@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
+import { unseal } from '../secrets'
 import { lookup } from 'node:dns/promises'
 import { request as https } from 'node:https'
 import { request as http } from 'node:http'
@@ -8,31 +8,6 @@ import type { Environment } from '../auth/registration'
 import type { destination } from '../db/schema'
 
 export type Target = typeof destination.$inferSelect
-type Binding = Pick<Target, 'id' | 'workspaceId' | 'channel'>
-function key(env: Environment, binding: Binding) {
-  return Buffer.from(
-    hkdfSync(
-      'sha256',
-      env.TSUMIKI_SECRET,
-      binding.workspaceId,
-      'tsumiki:webhook:' + binding.channel + ':' + binding.id,
-      32,
-    ),
-  )
-}
-export function seal(env: Environment, binding: Binding, url: string) {
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key(env, binding), iv)
-  const data = Buffer.concat([cipher.update(url, 'utf8'), cipher.final()])
-  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64')
-}
-function open(env: Environment, target: Target) {
-  const data = Buffer.from(target.secret, 'base64')
-  const cipher = createDecipheriv('aes-256-gcm', key(env, target), data.subarray(0, 12))
-  cipher.setAuthTag(data.subarray(12, 28))
-  return new URL(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'))
-}
-
 export async function resolveWebhook(url: URL, hosts: readonly string[]) {
   const allowed = hosts.includes(url.hostname)
   if (
@@ -82,7 +57,7 @@ export async function post(url: URL, payload: object, hosts: readonly string[] =
 
 export type Message = { title: string; url: string; description: string; color: number }
 export async function send(env: Environment, target: Target, message: Message, transport = post) {
-  const url = open(env, target)
+  const url = new URL(unseal(env, target))
   if (target.channel === 'webhook')
     return transport(
       url,

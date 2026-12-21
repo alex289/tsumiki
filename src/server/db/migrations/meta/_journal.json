@@ -148,6 +148,13 @@
       "when": 1797870125967,
       "tag": "0020_notification_details",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797872146883,
+      "tag": "0021_connectors",
+      "breakpoints": true
     }
   ]
 }
