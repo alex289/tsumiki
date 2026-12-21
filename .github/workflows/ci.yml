@@ -38,4 +38,4 @@ jobs:
           docker compose up --build --wait --wait-timeout 90
           test "$(docker compose exec -T tsumiki id -u)" != 0
           curl --fail --silent --show-error http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'
-          curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -q 'Board'
+          curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -q 'Set up Tsumiki'

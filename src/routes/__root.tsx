@@ -1,9 +1,12 @@
 import { HeadContent, Scripts, createRootRoute, Outlet } from '@tanstack/react-router'
+import { AccountAccess } from '../components/account-access'
+import { loadAccount } from '../lib/account'
 import { Navigation } from '../components/navigation'
 import appCss from '../styles.css?url'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
 
 export const Route = createRootRoute({
+  loader: () => loadAccount(),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -20,13 +23,18 @@ export const Route = createRootRoute({
 })
 
 function App() {
+  const view = Route.useLoaderData()
   return (
-    <div className="min-h-dvh md:flex">
-      <Navigation />
-      <main className="min-w-0 flex-1 pb-20 md:pb-0">
-        <Outlet />
-      </main>
-    </div>
+    <AccountAccess view={view}>
+      {view.account && (
+        <div className="min-h-dvh md:flex">
+          <Navigation />
+          <main className="min-w-0 flex-1 pb-20 md:pb-0">
+            <Outlet />
+          </main>
+        </div>
+      )}
+    </AccountAccess>
   )
 }
 

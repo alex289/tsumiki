@@ -1,4 +1,14 @@
 import { expect, test } from '@playwright/test'
+test.beforeEach(async ({ page }) => {
+  const result = await page.request.post('/api/auth/sign-up/email', {
+    data: {
+      name: 'Tester',
+      email: crypto.randomUUID() + '@example.org',
+      password: 'test-password',
+    },
+  })
+  expect(result.ok()).toBe(true)
+})
 
 test('renders Tsumiki with the bundled UI font', async ({ page }) => {
   await page.goto('/')

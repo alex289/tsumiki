@@ -1,0 +1,231 @@
+import { useEffect, useState } from 'react'
+import { useHydrated } from '@tanstack/react-router'
+import { z } from 'zod'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { inviteSchema, type Invite } from '../lib/workspace'
+import { updateAccount, type loadAccount } from '../lib/account'
+import icon from '../../docs/brand/tsumiki-app-icon.svg'
+
+type View = Awaited<ReturnType<typeof loadAccount>>
+
+export async function authRequest(path: string, body: object = {}) {
+  return fetch('/api/auth/' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export function AccountAccess({ view, children }: { view: View; children: React.ReactNode }) {
+  const [invite, setInvite] = useState<Invite>()
+  useEffect(() => {
+    function readInvite() {
+      const parsed = inviteSchema.safeParse(
+        Object.fromEntries(new URLSearchParams(location.hash.slice(1))),
+      )
+      setInvite(parsed.success ? parsed.data : undefined)
+    }
+    readInvite()
+    window.addEventListener('hashchange', readInvite)
+    return () => window.removeEventListener('hashchange', readInvite)
+  }, [])
+  if (view.account && !invite) return children
+  return (
+    <main className="grid min-h-dvh place-items-center bg-muted p-5">
+      <div className="w-full max-w-[390px]">
+        <div className="mb-7 flex items-center justify-center gap-2.5 text-[22px] font-semibold tracking-[-0.03em]">
+          <img alt="" src={icon} width={34} height={34} />
+          tsumiki
+        </div>
+        <div className="rounded-xl border bg-card p-7 shadow-xs">
+          {view.account && invite ? (
+            <AcceptInvite email={view.account.email} invite={invite} />
+          ) : (
+            <Login key={invite?.invitationId} policy={view.policy} invite={invite} />
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}
+
+function AcceptInvite({ email, invite }: { email: string; invite: Invite }) {
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  async function accept() {
+    setPending(true)
+    try {
+      const result = await updateAccount({ data: { action: 'accept', ...invite } })
+      if (result.error) setError(result.error)
+      else location.replace('/settings')
+    } catch {
+      setError('Unable to accept this invitation.')
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <div className="grid gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Workspace invitation</h1>
+      <p className="text-subtle">Join this workspace as {email}?</p>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <Button disabled={pending} onClick={accept}>
+        Accept invitation
+      </Button>
+      <Button
+        variant="outline"
+        onClick={async () => {
+          if ((await authRequest('sign-out')).ok) location.reload()
+        }}
+      >
+        Use another account
+      </Button>
+      <Button
+        variant="ghost"
+        onClick={() => {
+          location.hash = ''
+        }}
+      >
+        Cancel
+      </Button>
+    </div>
+  )
+}
+
+function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) {
+  const setup = policy.first && policy.mode === 'invite'
+  const canCreate = policy.mode === 'open' || setup || (!!invite && policy.mode === 'invite')
+  const [create, setCreate] = useState(canCreate && (!!invite || policy.first))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const hydrated = useHydrated()
+  const title = setup ? 'Set up Tsumiki' : create ? 'Create account' : 'Sign in'
+
+  async function submit(method: 'email' | 'social', data?: FormData) {
+    setBusy(true)
+    setError('')
+    try {
+      if (method === 'social') {
+        const response = await authRequest('sign-in/social', {
+          provider: 'oidc',
+          callbackURL: location.href,
+          disableRedirect: true,
+          additionalData: invite,
+        })
+        const result = z
+          .object({ url: z.url({ protocol: /^https?$/ }) })
+          .safeParse(await response.json())
+        if (!response.ok || !result.success) throw new Error()
+        location.assign(result.data.url)
+        return
+      }
+      const response = await authRequest(create ? 'sign-up/email' : 'sign-in/email', {
+        ...Object.fromEntries(data!),
+        ...invite,
+      })
+      if (!response.ok) {
+        setError(
+          create
+            ? 'Check your registration details and try again.'
+            : 'Check your email and password and try again.',
+        )
+        return
+      }
+      location.reload()
+    } catch {
+      setError('Unable to sign in. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
+      {setup && (
+        <p className="mt-2 text-subtle">
+          {policy.setupConfigured
+            ? 'Create the first administrator account with your one-time setup token.'
+            : 'Set TSUMIKI_SETUP_TOKEN on the server and restart Tsumiki to create the first administrator.'}
+        </p>
+      )}
+      {invite && (
+        <p className="mt-2 text-subtle">Use the email address that received this invitation.</p>
+      )}
+      {!setup && policy.oidc && (
+        <Button
+          disabled={busy || !hydrated}
+          className="mt-5 h-9 w-full"
+          variant="outline"
+          onClick={() => submit('social')}
+        >
+          Continue with OIDC
+        </Button>
+      )}
+      <form
+        className="mt-5 grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit('email', new FormData(event.currentTarget))
+        }}
+      >
+        {create && (
+          <label htmlFor="name" className="grid gap-1.5 font-medium">
+            Name
+            <Input id="name" name="name" autoComplete="name" required maxLength={100} />
+          </label>
+        )}
+        <label htmlFor="email" className="grid gap-1.5 font-medium">
+          Email
+          <Input id="email" name="email" type="email" autoComplete="email" required />
+        </label>
+        <label htmlFor="password" className="grid gap-1.5 font-medium">
+          Password
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete={create ? 'new-password' : 'current-password'}
+            minLength={8}
+            maxLength={128}
+            required
+          />
+        </label>
+        {setup && (
+          <label htmlFor="setupToken" className="grid gap-1.5 font-medium">
+            Setup token
+            <Input id="setupToken" name="setupToken" type="password" autoComplete="off" required />
+          </label>
+        )}
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+        <Button
+          className="mt-1 h-9"
+          type="submit"
+          disabled={!hydrated || busy || (setup && !policy.setupConfigured)}
+        >
+          {setup ? 'Create administrator' : title}
+        </Button>
+      </form>
+      {canCreate && !setup && (
+        <Button
+          variant="link"
+          className="mt-3 w-full text-subtle"
+          onClick={() => {
+            setError('')
+            setCreate(!create)
+          }}
+        >
+          {create ? 'Already have an account? Sign in' : 'Create account'}
+        </Button>
+      )}
+    </>
+  )
+}
