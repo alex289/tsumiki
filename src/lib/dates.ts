@@ -40,3 +40,11 @@ export function todoGroup(item: Due & { completedAt: Date | null }, now: Date, z
   if (date === today.toString()) return 'Today'
   return date <= today.add({ days: 7 - today.dayOfWeek }).toString() ? 'This week' : 'Later'
 }
+
+export function snoozeTime(choice: 'hour' | 'evening' | 'morning', now: Date, zone: string) {
+  if (choice === 'hour') return new Date(now.getTime() + 3600000)
+  const today = local(now, zone).toPlainDate()
+  if (choice === 'morning') return instant(today.add({ days: 1 }).toString(), '08:00', zone)
+  const evening = instant(today.toString(), '20:00', zone)
+  return evening > now ? evening : null
+}

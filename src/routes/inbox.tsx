@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Button } from '../components/ui/button'
 import { EmptyState, Page } from '../components/page'
 import { useProject } from '../components/projects'
-import { dueLabel, local } from '../lib/dates'
+import { dueLabel, local, snoozeTime } from '../lib/dates'
 import { updateAccount } from '../lib/account'
 import type { ProjectView } from '../server/domain/projects'
 
@@ -187,25 +187,68 @@ function Inbox() {
                     </div>
                     {alarm &&
                       !entry.completedAt &&
-                      !entry.projectId &&
-                      event.workspaceId === account.active.id && (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          className="mt-1 ml-14"
-                          onClick={() =>
-                            act(async () => {
-                              await send({
-                                action: 'editTodo',
-                                issueId: event.issueId,
-                                fields: { done: true },
-                              })
-                              await notify({ action: 'read', id: event.id })
-                            })
-                          }
-                        >
-                          Mark complete
-                        </Button>
+                      entry.category !== 'Done' &&
+                      entry.category !== 'Cancelled' && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1 pl-3 sm:pl-14">
+                          {entry.snoozedUntil ? (
+                            <span className="text-xs text-subtle">
+                              {entry.snoozedUntil > now
+                                ? 'Snoozed until ' +
+                                  dueLabel(
+                                    { dueDate: null, dueAt: entry.snoozedUntil },
+                                    zone,
+                                    today.toString(),
+                                  )
+                                : 'Snoozed'}
+                            </span>
+                          ) : (
+                            <>
+                              <span className="mr-1 text-xs text-subtle">Remind me</span>
+                              {(
+                                [
+                                  ['hour', 'In 1 hour'],
+                                  ['evening', 'This evening'],
+                                  ['morning', 'Tomorrow morning'],
+                                ] as const
+                              ).map(
+                                ([choice, label]) =>
+                                  snoozeTime(choice, now, zone) && (
+                                    <Button
+                                      key={choice}
+                                      size="xs"
+                                      variant="outline"
+                                      onClick={() =>
+                                        act(() =>
+                                          notify({ action: 'snooze', id: event.id, choice }),
+                                        )
+                                      }
+                                    >
+                                      {label}
+                                    </Button>
+                                  ),
+                              )}
+                            </>
+                          )}
+                          {!entry.projectId && event.workspaceId === account.active.id && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              className="ml-1"
+                              onClick={() =>
+                                act(async () => {
+                                  await send({
+                                    action: 'editTodo',
+                                    issueId: event.issueId,
+                                    fields: { done: true },
+                                  })
+                                  await notify({ action: 'read', id: event.id })
+                                })
+                              }
+                            >
+                              Mark complete
+                            </Button>
+                          )}
+                        </div>
                       )}
                   </article>
                 )

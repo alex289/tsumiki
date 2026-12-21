@@ -98,6 +98,11 @@ export type Command = z.infer<typeof projectCommand>
 export type ProjectQuery = z.infer<typeof projectQuery>
 
 export const inboxCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('snooze'),
+    id,
+    choice: z.enum(['hour', 'evening', 'morning']),
+  }),
   z.strictObject({ action: z.literal('read'), id }),
   z.strictObject({ action: z.literal('readAll') }),
 ])

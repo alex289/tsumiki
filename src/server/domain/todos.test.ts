@@ -1,3 +1,4 @@
+import { inboxAction } from './inbox'
 import { deliverDue } from '../jobs/reminders'
 import { notification } from '../db/schema'
 import { and, eq } from 'drizzle-orm'
@@ -144,4 +145,27 @@ test('a late scheduler run delivers once, skips finished items and respects the 
       .sort(),
   ).toEqual(['overdue', 'reminder'])
   expect(feed(b.workspaceId)).toEqual([])
+})
+
+test('snoozing is private, marks read and schedules just one new notification', async () => {
+  const { a, b } = await setup()
+  await a.run({
+    action: 'todo',
+    fields: { title: 'Snooze me', reminders: [{ kind: 'absolute', at: '2025-01-01T10:00:00Z' }] },
+  })
+  const inbox = () => projectView(a.ctx, { workspaceId: a.workspaceId, inbox: true })
+  deliverDue(a.ctx.db)
+  const first = (await inbox()).entries[0].event
+  const snooze = { action: 'snooze', id: first.id, choice: 'hour' } as const
+  await expect(inboxAction(b.ctx, b.workspaceId, snooze)).rejects.toThrow(WorkspaceError)
+  await inboxAction(a.ctx, a.workspaceId, snooze)
+  await inboxAction(a.ctx, a.workspaceId, snooze)
+  const result = await inbox()
+  expect(result.unread).toBe(0)
+  const fire = result.entries[0].snoozedUntil!
+  deliverDue(a.ctx.db, new Date(fire.getTime() - 1))
+  expect((await inbox()).entries).toHaveLength(1)
+  deliverDue(a.ctx.db, fire)
+  expect((await inbox()).entries).toHaveLength(2)
+  expect((await inbox()).unread).toBe(1)
 })
