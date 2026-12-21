@@ -1,6 +1,6 @@
 import type { ProjectAccess } from './projects'
 import { randomUUID } from 'node:crypto'
-import { and, eq, or, isNull, desc, inArray } from 'drizzle-orm'
+import { and, eq, or, isNull, desc, inArray, lt, ne } from 'drizzle-orm'
 import { generateKeyBetween } from 'fractional-indexing'
 import { z } from 'zod'
 import { sizes, type Command } from '../../lib/project'
@@ -142,14 +142,27 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
   const id = previous?.id ?? randomUUID()
   const now = new Date()
   let rank = previous?.rank
-  if (statusId && statusId !== previous?.statusId) {
-    const last = tx
+  // Read neighbors in the same transaction, excluding the moving card itself.
+  const beforeId = command.action === 'update' ? command.beforeId : undefined
+  if (beforeId !== undefined && !statusId) throw new WorkspaceError('Choose a target status.')
+  if (statusId && (statusId !== previous?.statusId || beforeId !== undefined)) {
+    const destination = and(scope, eq(issue.statusId, statusId), ne(issue.id, id))
+    const right = beforeId
+      ? tx
+          .select({ rank: issue.rank })
+          .from(issue)
+          .where(and(destination, eq(issue.id, beforeId)))
+          .get()
+      : undefined
+    if (beforeId && !right)
+      throw new WorkspaceError('The destination changed. Try moving the issue again.')
+    const left = tx
       .select({ rank: issue.rank })
       .from(issue)
-      .where(and(scope, eq(issue.statusId, statusId)))
+      .where(and(destination, right ? lt(issue.rank, right.rank) : undefined))
       .orderBy(desc(issue.rank))
       .get()
-    rank = generateKeyBetween(last?.rank ?? null, null)
+    rank = generateKeyBetween(left?.rank ?? null, right?.rank ?? null)
   }
   if (command.action === 'issue') {
     const { title, body, statusId, priority, effort, assigneeId } = command.fields

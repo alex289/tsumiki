@@ -59,6 +59,7 @@ export const projectCommand = z.discriminatedUnion('action', [
     projectId: id,
     issueId: id,
     fields: issueFields.partial(),
+    beforeId: id.nullable().optional(),
   }),
   z.strictObject({
     action: z.literal('status'),

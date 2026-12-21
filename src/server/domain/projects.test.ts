@@ -212,3 +212,24 @@ test('activity records only committed changes with a server-supplied source', as
       .detail,
   ).toBeNull()
 })
+
+test('moving an issue ranks it between its neighbors without rewriting other ranks', async () => {
+  const { a, b } = await projects()
+  const [first, second, third] = await Promise.all(['One', 'Two', 'Three'].map(a.add))
+  const original = (await a.view()).issues
+  const move = {
+    action: 'update',
+    projectId: a.projectId,
+    issueId: third,
+    fields: { statusId: a.fields.statusId },
+    beforeId: second,
+  } as const
+  await a.run(move)
+  const ordered = (await a.view()).issues
+  expect(ordered.map((i) => i.id)).toEqual([first, third, second])
+  expect(ordered[0].rank).toBe(original[0].rank)
+  expect(ordered[2].rank).toBe(original[1].rank)
+  await expect(a.run({ ...move, beforeId: await b.add('Hidden') })).rejects.toThrow(WorkspaceError)
+  await a.run({ ...move, fields: { statusId: a.statuses[4].id }, beforeId: null })
+  expect((await a.view()).issues.find((i) => i.id === third)?.statusId).toBe(a.statuses[4].id)
+})

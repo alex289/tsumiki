@@ -1,29 +1,27 @@
-import { BasicIssues } from '../components/issue-form'
-import { StatusSettings } from '../components/status-settings'
 import { createFileRoute } from '@tanstack/react-router'
+import { BoardColumns } from '../components/board'
+import { StatusSettings } from '../components/status-settings'
+import { NewIssue } from '../components/issue-form'
 import { Page } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
 export const Route = createFileRoute('/')({ component: Board })
 function Board() {
   const { view } = useProject()
   return (
-    <Page title="Board" project issueViews>
-      {view?.current ? (
-        <>
-          <div className="flex items-center gap-4 p-5 overflow-auto">
+    <Page
+      title="Board"
+      project
+      issueViews
+      actions={
+        view?.current && (
+          <>
             <StatusSettings />
-            {view.statuses.map((s) => (
-              <span key={s.id} className="flex gap-2 items-center whitespace-nowrap">
-                <span className="size-3 rounded-full" style={{ background: s.color }} />
-                {s.name}
-              </span>
-            ))}
-          </div>
-          <BasicIssues />
-        </>
-      ) : (
-        <ProjectStart />
-      )}
+            <NewIssue />
+          </>
+        )
+      }
+    >
+      {view?.current ? <BoardColumns issues={view.issues} /> : <ProjectStart />}
     </Page>
   )
 }

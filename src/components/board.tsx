@@ -1,0 +1,207 @@
+import { useState } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  KeyboardSensor,
+  closestCenter,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensors,
+  useSensor,
+  type DragEndEvent,
+  type CollisionDetection,
+} from '@dnd-kit/core'
+import { useProject } from './projects'
+import { IssueForm, type Issue } from './issue-form'
+import { Avatar, Labels, Priority, StatusIcon, type Status } from './issue-badges'
+import { cn } from '../lib/utils'
+
+function Card({ issue }: { issue: Issue }) {
+  return (
+    <span className="block">
+      <span className="flex items-center justify-between">
+        <span className="text-xs font-mono text-muted-foreground">{issue.key}</span>
+        <Priority value={issue.priority} />
+      </span>
+      <span className="block my-2.5 font-medium text-sm leading-5 wrap-anywhere">
+        {issue.title}
+      </span>
+      <span className="flex flex-wrap gap-1.5 items-center min-h-[22px]">
+        <Labels issue={issue} />
+        <span className="ml-auto text-xs text-subtle">{issue.effort}</span>
+        <Avatar id={issue.assigneeId} />
+      </span>
+    </span>
+  )
+}
+const cardClass = 'block w-full text-left rounded-lg border p-3 bg-card shadow-xs'
+function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
+  const drag = useDraggable({ id: issue.id })
+  const drop = useDroppable({ id: issue.id, data: { card: true } })
+  return (
+    <div
+      ref={drop.setNodeRef}
+      className={cn('rounded-lg', drop.isOver && !drag.isDragging && 'ring-2 ring-brand')}
+    >
+      <button
+        ref={drag.setNodeRef}
+        type="button"
+        className={cn(
+          cardClass,
+          'touch-none cursor-grab! hover:border-brand focus-visible:border-brand',
+          drag.isDragging && 'opacity-35',
+        )}
+        onClick={open}
+        {...drag.attributes}
+        {...drag.listeners}
+      >
+        <Card issue={issue} />
+      </button>
+    </div>
+  )
+}
+
+function Column({
+  status,
+  items,
+  open,
+}: {
+  status: Status
+  items: Issue[]
+  open: (i: Issue) => void
+}) {
+  const [collapsed, setCollapsed] = useState(
+    status.category === 'Done' || status.category === 'Cancelled',
+  )
+  const drop = useDroppable({ id: status.id })
+  return (
+    <section
+      ref={drop.setNodeRef}
+      aria-label={status.name}
+      className={cn(
+        'rounded-lg',
+        collapsed ? 'w-11 shrink-0' : 'flex-1 min-w-52',
+        drop.isOver && 'bg-brand/5 ring-2 ring-brand/40',
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        onClick={() => setCollapsed(!collapsed)}
+        className={cn(
+          'flex items-center gap-2 font-semibold text-[13px]',
+          collapsed
+            ? 'flex-col w-full h-full rounded-lg border border-dashed bg-muted/60 py-3 hover:bg-accent'
+            : 'w-full py-1 px-0.5 mb-2 text-left rounded-md hover:bg-muted',
+        )}
+      >
+        <StatusIcon status={status} />
+        <span className={collapsed ? '[writing-mode:vertical-rl]' : ''}>{status.name}</span>
+        <span className="font-normal text-muted-foreground">{items.length}</span>
+      </button>
+      {!collapsed && (
+        <div className="grid gap-2.5">
+          {items.map((i) => (
+            <DraggableCard key={i.id} issue={i} open={() => open(i)} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+const collisions: CollisionDetection = (args) => {
+  if (!args.pointerCoordinates) return closestCenter(args)
+  const hits = pointerWithin(args)
+  const card = hits.find((hit) => hit.data?.droppableContainer.data.current?.card)
+  return card ? [card] : hits
+}
+
+export function BoardColumns({ issues }: { issues: Issue[] }) {
+  const { view, send } = useProject()
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor),
+  )
+  const [active, setActive] = useState<Issue>()
+  const [editing, setEditing] = useState<Issue>()
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  async function move({ active, over }: DragEndEvent) {
+    setActive(undefined)
+    if (!over || active.id === over.id || saving) return
+    const target = issues.find((i) => i.id === over.id)
+    const statusId = target?.statusId ?? String(over.id)
+    const source = issues.find((i) => i.id === active.id)
+    if (!source?.projectId) return
+    const column = issues.filter((i) => i.statusId === statusId && i.id !== source.id)
+    const translated = active.rect.current.translated
+    const below =
+      translated && translated.top + translated.height / 2 > over.rect.top + over.rect.height / 2
+    const beforeId = target
+      ? below
+        ? (column[column.indexOf(target) + 1]?.id ?? null)
+        : target.id
+      : null
+    if (
+      source.statusId === statusId &&
+      beforeId === (column.find((i) => i.rank > source.rank)?.id ?? null)
+    )
+      return
+    setSaving(true)
+    setError('')
+    try {
+      await send({
+        action: 'update',
+        issueId: source.id,
+        projectId: source.projectId,
+        fields: { statusId },
+        beforeId,
+      })
+    } catch {
+      setError('Could not move this issue. Check the board and try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      {error && (
+        <p role="alert" className="p-3 text-destructive">
+          {error}
+        </p>
+      )}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisions}
+        onDragStart={(e) => setActive(issues.find((i) => i.id === e.active.id))}
+        onDragEnd={move}
+        onDragCancel={() => setActive(undefined)}
+      >
+        <div
+          aria-busy={saving}
+          className="flex items-stretch gap-4 min-h-[55vh] overflow-x-auto px-4 py-5 md:px-6"
+        >
+          {view?.statuses.map((status) => (
+            <Column
+              key={status.id}
+              status={status}
+              items={issues.filter((i) => i.statusId === status.id)}
+              open={setEditing}
+            />
+          ))}
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {active ? (
+            <div className={cn(cardClass, 'border-brand shadow-lg ring-2 ring-brand/20')}>
+              <Card issue={active} />
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+      {editing && <IssueForm issue={editing} close={() => setEditing(undefined)} />}
+    </>
+  )
+}

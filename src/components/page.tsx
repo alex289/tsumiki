@@ -8,11 +8,13 @@ export function Page({
   title,
   project = false,
   issueViews = false,
+  actions,
   children,
 }: {
   title: string
   project?: boolean
   issueViews?: boolean
+  actions?: ReactNode
   children: ReactNode
 }) {
   const { view } = useProject()
@@ -63,6 +65,7 @@ export function Page({
             ))}
           </nav>
         )}
+        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </header>
       {children}
     </>
