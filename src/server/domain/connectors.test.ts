@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { cookies, testInstance } from '../auth/test-support'
 import { accountView, WorkspaceError, workspaceAction } from './workspaces'
 import { inviteSchema } from '../../lib/workspace'
-import { githubMapping } from '../../lib/connectors'
+import { azureMappings, githubMapping } from '../../lib/connectors'
 import { projectAction, projectView } from './projects'
 import { connectors } from './connectors'
 import { syncConnector } from './sync'
@@ -245,4 +245,44 @@ test('source fields resist edits from the UI, board, MCP and automatic doc renam
     effort: '5',
     external: { labels: [{ name: 'feature', color: '#aa22bb' }] },
   })
+})
+
+test('Azure processes map work item states and allow custom mappings without losing local changes', async () => {
+  const { ctx, workspaceId, view, add } = await setup()
+  let state = 'Committed'
+  const fields = { 'System.Title': 'Build', 'System.TeamProject': 'repo' }
+  vi.stubGlobal('fetch', async (url: URL) => {
+    if (url.pathname.endsWith('/wiql')) return Response.json({ workItems: [{ id: 5 }, { id: 6 }] })
+    if (url.pathname.endsWith('/workitemsbatch'))
+      return Response.json({
+        value: [
+          { id: 5, fields: { ...fields, 'System.State': state } },
+          { id: 6, fields: { ...fields, 'System.State': 'Done' } },
+        ],
+      })
+    return Response.json({ name: 'repo', id: '8847d451-4ed8-4430-b031-6cb3a02c27a2' })
+  })
+  const settings = { webhook: false, process: 'Scrum', mapping: azureMappings.Scrum } as const
+  const result = await connectors(ctx, { ...add, ...settings, provider: 'azure' })
+  const id = result.changedId!
+  const current = async () => {
+    const { issues, statuses } = await view()
+    const azure = issues.filter((item) => item.external?.provider === 'azure')
+    expect(azure).toHaveLength(1)
+    return statuses.find((s) => s.id === azure[0].statusId)?.category
+  }
+  expect(await current()).toBe('In Progress')
+  state = 'Verified'
+  const sync = await connectors(ctx, { action: 'sync', workspaceId, id })
+  expect(sync.entries.find((e) => e.id === id)?.lastError).toContain('Map all')
+  expect(await current()).toBe('In Progress')
+  await connectors(ctx, {
+    action: 'edit',
+    workspaceId,
+    id,
+    ...settings,
+    intervalMinutes: 5,
+    mapping: { ...settings.mapping, Verified: 'Done' },
+  })
+  expect(await current()).toBe('Done')
 })

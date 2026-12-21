@@ -53,6 +53,9 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
       checkProject(db, workspaceId, projectId)
       if (provider === 'github' && (!input.mapping.open || !input.mapping.closed))
         throw new WorkspaceError('Map both open and closed issues.')
+      if (provider === 'azure' && !input.process)
+        throw new WorkspaceError('Choose an Azure DevOps process.')
+      if (!Object.keys(input.mapping).length) throw new WorkspaceError('Provide a status mapping.')
       if (provider !== 'github' && input.webhook)
         throw new WorkspaceError('Webhooks are available for GitHub.')
       if (input.action === 'edit' && !existing?.token && !input.token)
@@ -103,7 +106,7 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
         remote: remote!,
         remoteId: remoteId!,
         mapping: input.mapping,
-        process: input.process ?? null,
+        process: provider === 'github' ? null : (input.process ?? null),
         intervalMinutes: input.intervalMinutes,
         token: input.token
           ? seal(env, { ...binding, purpose: 'token' }, input.token)

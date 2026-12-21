@@ -1,0 +1,73 @@
+import { afterEach, test, expect, vi } from 'vitest'
+import { azure } from './azure'
+import { SyncError } from './interface'
+const remote = { name: 'org/Web App', id: '8847d451-4ed8-4430-b031-6cb3a02c27a2' }
+const signal = AbortSignal.timeout(60000)
+const fields = {
+  'System.TeamProject': 'Web App',
+  'System.Title': 'Write guide',
+  'System.State': 'Active',
+  'System.Tags': 'design; manual',
+  'System.Description': '<h2>Guide</h2><p>Some <strong>text</strong></p><script>hidden</script>',
+  'System.AssignedTo': { uniqueName: 'dev@example.com', displayName: 'Developer' },
+  'Microsoft.VSTS.Scheduling.DueDate': '2027-02-01T00:00:00Z',
+}
+afterEach(() => vi.unstubAllGlobals())
+test('Services uses project WIQL, encodes the project path and reads complete batches of at most 200', async () => {
+  const workItems = Array.from({ length: 200 }, (_, i) => ({ id: i + 1 }))
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ id: remote.id, name: 'Web App' }))
+    .mockResolvedValueOnce(Response.json({ workItems }))
+    .mockResolvedValueOnce(Response.json({ value: workItems.map(({ id }) => ({ id, fields })) }))
+    .mockResolvedValueOnce(Response.json({ workItems: [{ id: 234 }] }))
+    .mockResolvedValueOnce(
+      Response.json({
+        value: [
+          {
+            id: 234,
+            fields: { ...fields, 'System.Description': '*MD*' },
+            multilineFieldsFormat: { 'System.Description': 'Markdown' },
+          },
+        ],
+      }),
+    )
+  vi.stubGlobal('fetch', fetch)
+  expect(await azure.connect(remote.name, 'pat', signal)).toEqual(remote)
+  const items = await azure.fetch(remote, 'pat', signal)
+  expect(items).toHaveLength(201)
+  expect(items[0]).toMatchObject({
+    externalId: '1',
+    url: 'https://dev.azure.com/org/Web%20App/_workitems/edit/1',
+    body: '## Guide\n\nSome **text**',
+    state: 'Active',
+    labels: [{ name: 'design' }, { name: 'manual' }],
+    assignees: [{ email: 'dev@example.com', name: 'Developer' }],
+    dueAt: '2027-02-01T00:00:00Z',
+  })
+  expect(items[200].body).toBe('*MD*')
+  expect(fetch.mock.calls[0][0].pathname).toBe('/org/_apis/projects/Web%20App')
+  expect(fetch.mock.calls[1][0].searchParams.get('$top')).toBe('200')
+  expect(JSON.parse(fetch.mock.calls[2][1].body).ids).toHaveLength(200)
+  expect(JSON.parse(fetch.mock.calls[3][1].body).query).toContain('[System.Id] > 200')
+  for (const [url, init] of fetch.mock.calls) {
+    expect(url.origin).toBe('https://dev.azure.com')
+    expect(init).toMatchObject({
+      redirect: 'error',
+      headers: { Authorization: 'Basic ' + Buffer.from(':pat').toString('base64') },
+    })
+  }
+})
+test('invalid paths, partial batches and items moved outside the project fail closed', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  for (const path of ['org/..', 'org/%2e%2e', 'https://server.example/repo', 'org/repo#x'])
+    await expect(azure.connect(path, 'pat', signal)).rejects.toThrow(SyncError)
+  expect(fetch).not.toHaveBeenCalled()
+  for (const value of [[], [{ id: 1, fields: { ...fields, 'System.TeamProject': 'Elsewhere' } }]]) {
+    fetch
+      .mockResolvedValueOnce(Response.json({ workItems: [{ id: 1 }] }))
+      .mockResolvedValueOnce(Response.json({ value }))
+    await expect(azure.fetch(remote, 'pat', signal)).rejects.toThrow(SyncError)
+  }
+})

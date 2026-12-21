@@ -49,3 +49,24 @@ export const connectorCommand = z.discriminatedUnion('action', [
   z.strictObject({ ...existing, action: z.literal('disconnect') }),
 ])
 export type ConnectorCommand = z.infer<typeof connectorCommand>
+
+const activeStates = {
+  Active: 'In Progress',
+  Resolved: 'In Progress',
+  Closed: 'Done',
+  Removed: 'Cancelled',
+} satisfies Mapping
+export const azureMappings = {
+  Agile: { New: 'Todo', ...activeStates },
+  Scrum: {
+    New: 'Todo',
+    Approved: 'Todo',
+    'To Do': 'Todo',
+    Committed: 'In Progress',
+    'In Progress': 'In Progress',
+    Done: 'Done',
+    Removed: 'Cancelled',
+  },
+  CMMI: { Proposed: 'Todo', New: 'Todo', ...activeStates },
+  Basic: { 'To Do': 'Todo', Doing: 'In Progress', Done: 'Done' },
+} satisfies Record<Process, Mapping>
