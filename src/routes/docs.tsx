@@ -1,6 +1,7 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { DocEditor } from '../components/doc-editor'
+import { createFileRoute } from '@tanstack/react-router'
 import { FileText } from 'lucide-react'
-import { DocActions, DocTree, folderPath } from '../components/doc-tree'
+import { DocActions, DocTree } from '../components/doc-tree'
 import { Page, EmptyState } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
 
@@ -34,29 +35,14 @@ function Docs() {
               {!library.nodes.length
                 ? 'No documents yet'
                 : doc
-                  ? 'Opening document…'
+                  ? library.requestedId === doc
+                    ? 'Document unavailable'
+                    : 'Opening document…'
                   : 'Select a document or create one'}
             </EmptyState>
           </>
         )}
       </Page>
     )
-  const path = folderPath(library.nodes, item.parentId)
-  return (
-    <>
-      <header className="flex min-h-[63px] flex-wrap gap-2 border-b px-4 py-3.5 md:px-6 items-center text-[13px]">
-        <Link
-          to="/docs"
-          search={{ project: view.current.id }}
-          className="text-subtle hover:underline"
-        >
-          {view.current.name}
-        </Link>
-        {path && <span className="truncate text-subtle">/ {path}</span>}
-        <span className="text-divider">/</span>
-        <h1 className="truncate font-semibold">{item.title}</h1>
-      </header>
-      <pre className="p-8">{item.body}</pre>
-    </>
-  )
+  return <DocEditor key={item.id} item={item} project={view.current} nodes={library.nodes} />
 }

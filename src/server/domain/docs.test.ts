@@ -55,3 +55,17 @@ test('nested folders and unique doc titles are project scoped and cannot escape 
   await a.write(move)
   expect((await a.view(doc.id)).library?.selected).toMatchObject({ title: 'Specs', parentId: null })
 })
+
+test('saving Markdown compares revisions and rejects foreign documents and folders', async () => {
+  const { a, b } = await setup()
+  const doc = await a.write(page)
+  const save = { action: 'save', ...doc, body: '# Title\n\n- [x] **Ship**' } as const
+  await expect(b.write(save)).rejects.toThrow(WorkspaceError)
+  await expect(a.write({ ...save, ...(await a.write(folder)) })).rejects.toThrow(
+    'Document not found',
+  )
+  const result = await a.write(save)
+  expect(result.revision).toBe(2)
+  await expect(a.write({ ...save, body: 'stale' })).rejects.toThrow('changed')
+  expect((await a.view(doc.id)).library?.selected?.body).toBe(save.body)
+})

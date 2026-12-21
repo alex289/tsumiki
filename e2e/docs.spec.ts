@@ -1,0 +1,35 @@
+import { expect, test, type Page } from '@playwright/test'
+import { register } from './passkey'
+
+async function project(page: Page) {
+  await register(page, crypto.randomUUID() + '@example.org')
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByLabel('Project name').fill('Website')
+  await page.getByLabel('Project key').fill('WEB')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
+}
+async function createDoc(page: Page, title: string, folder?: string) {
+  await page.getByRole('button', { name: 'New doc', exact: true }).click()
+  await page.getByLabel('Doc title').fill(title)
+  if (folder) await page.getByLabel('Parent folder').selectOption({ label: folder })
+  await page.getByRole('button', { name: 'Create doc', exact: true }).click()
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+  return page.getByRole('textbox', { name: 'Document Markdown' })
+}
+test('docs autosave in folders and flush before navigation', async ({ page }) => {
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await page.getByRole('button', { name: 'New folder' }).click()
+  await page.getByLabel('Folder name').fill('Architecture')
+  await page.getByRole('button', { name: 'Create folder' }).click()
+  const editor = await createDoc(page, 'Roadmap', 'Architecture')
+  await editor.click()
+  await page.keyboard.type('# First draft')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.keyboard.type(' updated')
+  await page.getByRole('link', { name: 'Issues', exact: true }).click()
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await page.getByRole('link', { name: 'Roadmap' }).click()
+  await expect(editor).toContainText('First draft updated')
+})

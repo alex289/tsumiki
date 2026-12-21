@@ -52,7 +52,7 @@ export function docView(
         )
         .get()
     : undefined
-  return { nodes, selected }
+  return { nodes, selected, requestedId: id }
 }
 
 export async function docAction(
@@ -83,6 +83,27 @@ export async function docAction(
     }
     const now = new Date()
     const revision = (previous?.revision ?? 0) + 1
+    if (command.action === 'save') {
+      if (!previous || previous.kind !== 'doc') throw new WorkspaceError('Document not found.')
+      tx.update(doc)
+        .set({ body: command.body, revision, updatedAt: now, updatedBy: grant.actor })
+        .where(and(scope, eq(doc.id, id)))
+        .run()
+      tx.insert(activity)
+        .values({
+          id: randomUUID(),
+          workspaceId,
+          entityId: id,
+          actorId: grant.actor,
+          createdAt: now,
+          action: 'save_doc',
+          before: { revision: String(previous.revision) },
+          after: { revision: String(revision) },
+          ...origin,
+        })
+        .run()
+      return { id, revision }
+    }
     const kind = command.action === 'create' ? command.kind : previous!.kind
     const { title, parentId } = command
     const nodes = tree(tx, workspaceId, projectId)

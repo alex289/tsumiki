@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useBlocker } from '@tanstack/react-router'
+import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view'
+import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { markdown } from '@codemirror/lang-markdown'
+import { Check } from 'lucide-react'
+import type { ProjectView } from '../server/domain/projects'
+import { changeDoc } from '../lib/doc-api'
+import { folderPath } from './doc-tree'
+import { useProject } from './projects'
+import { Button } from './ui/button'
+
+type Library = NonNullable<ProjectView['library']>
+type Item = NonNullable<Library['selected']>
+type Props = { item: Item; project: ProjectView['projects'][number]; nodes: Library['nodes'] }
+
+function useDocument(item: Item, projectId: string, workspaceId: string) {
+  const [body, setBody] = useState(item.body)
+  const [state, setState] = useState('Saved')
+  const [error, setError] = useState('')
+  const draft = useRef(item.body)
+  const saved = useRef(item)
+  const timer = useRef<number | undefined>(undefined)
+  const writing = useRef<Promise<boolean> | null>(null)
+  const dirty = useCallback(() => !!writing.current || draft.current !== saved.current.body, [])
+  // Serialize writes. Keystrokes during a request belong to the next revision.
+  const flush = useCallback(async () => {
+    window.clearTimeout(timer.current)
+    if (writing.current) return writing.current
+    async function write() {
+      while (draft.current !== saved.current.body) {
+        const body = draft.current
+        const { id, revision } = saved.current
+        setState('Saving…')
+        const result = await changeDoc({
+          data: { workspaceId, projectId, command: { action: 'save', body, id, revision } },
+        })
+        if ('error' in result) throw new Error(result.error)
+        saved.current = { ...saved.current, body, revision: result.revision }
+      }
+      setState('Saved')
+      setError('')
+      return true
+    }
+    writing.current = write()
+      .catch((err: unknown) => {
+        setState('Not saved')
+        setError(err instanceof Error ? err.message : 'Could not save your changes.')
+        return false
+      })
+      .finally(() => {
+        writing.current = null
+      })
+    return writing.current
+  }, [projectId, workspaceId])
+  const change = useCallback(
+    (text: string) => {
+      draft.current = text
+      setBody(text)
+      setState('Unsaved')
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(flush, 500)
+    },
+    [flush],
+  )
+  useBlocker({ shouldBlockFn: async () => dirty() && !(await flush()), enableBeforeUnload: dirty })
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (item.revision > saved.current.revision && !dirty()) {
+      saved.current = item
+      draft.current = item.body
+      setBody(item.body)
+    }
+  }, [item, dirty])
+  return { body, change, flush, error, state }
+}
+
+function MarkdownEditor({
+  body,
+  change,
+  flush,
+}: Pick<ReturnType<typeof useDocument>, 'body' | 'change' | 'flush'>) {
+  const mount = useRef<HTMLDivElement>(null)
+  const editor = useRef<EditorView | null>(null)
+  const [initial] = useState(body)
+  useEffect(() => {
+    const view = new EditorView({
+      parent: mount.current!,
+      doc: initial,
+      extensions: [
+        EditorView.contentAttributes.of({ 'aria-label': 'Document Markdown' }),
+        lineNumbers(),
+        highlightActiveLine(),
+        history(),
+        markdown(),
+        syntaxHighlighting(defaultHighlightStyle),
+        EditorView.lineWrapping,
+        keymap.of([
+          {
+            key: 'Mod-s',
+            run: () => {
+              void flush()
+              return true
+            },
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
+        EditorView.updateListener.of((update) => {
+          if (
+            update.docChanged &&
+            update.transactions.some(
+              (tr) =>
+                tr.isUserEvent('input') ||
+                tr.isUserEvent('delete') ||
+                tr.isUserEvent('undo') ||
+                tr.isUserEvent('redo') ||
+                tr.isUserEvent('move'),
+            )
+          )
+            change(update.state.doc.toString())
+        }),
+      ],
+    })
+    editor.current = view
+    return () => {
+      view.destroy()
+      editor.current = null
+    }
+  }, [initial, change, flush])
+  useEffect(() => {
+    const view = editor.current
+    if (view && body !== view.state.doc.toString())
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: body } })
+  }, [body])
+  return <div ref={mount} className="doc-editor min-w-0" />
+}
+
+export function DocEditor({ item, project, nodes }: Props) {
+  const { account } = useProject()
+  const doc = useDocument(item, project.id, account.active.id)
+  const path = folderPath(nodes, item.parentId)
+  return (
+    <>
+      <header className="flex min-h-[63px] flex-wrap gap-2 border-b px-4 py-3.5 md:px-6 items-center text-[13px]">
+        <Link to="/docs" search={{ project: project.id }} className="text-subtle hover:underline">
+          {project.name}
+        </Link>
+        {path && <span className="truncate text-subtle">/ {path}</span>}
+        <span className="text-divider">/</span>
+        <h1 className="truncate font-semibold">{item.title}</h1>
+        <output className="ml-auto flex gap-1 items-center text-xs text-subtle">
+          {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
+          {doc.state}
+        </output>
+      </header>
+      {doc.error && (
+        <div role="alert" className="flex flex-wrap gap-3 items-center p-4 text-destructive">
+          {doc.error} Copy your changes before reloading.
+          <Button size="sm" onClick={() => doc.flush()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_246px]">
+        <MarkdownEditor body={doc.body} change={doc.change} flush={doc.flush} />
+        <aside
+          aria-label="Document details"
+          className="p-5 border-t lg:border-l lg:border-t-0 text-[13px]"
+        >
+          <p className="text-xs text-subtle">
+            Last edited by {item.editor} ·{' '}
+            {new Intl.DateTimeFormat('en', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+              timeZone: account.timeZone,
+            }).format(item.updatedAt)}
+          </p>
+        </aside>
+      </div>
+    </>
+  )
+}

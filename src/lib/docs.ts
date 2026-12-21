@@ -9,6 +9,7 @@ const fields = {
   parentId: id.nullable(),
 }
 export const docCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('save'), id, revision: z.int().positive(), body: z.string() }),
   z.strictObject({ action: z.literal('create'), kind: z.enum(['doc', 'folder']), ...fields }),
   z.strictObject({ action: z.literal('organize'), id, revision: z.int().positive(), ...fields }),
 ])

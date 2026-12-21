@@ -141,3 +141,31 @@
   display: block;
   overflow-x: auto;
 }
+
+.doc-editor .cm-editor {
+  min-height: calc(100dvh - 64px);
+  outline: none;
+  font-size: 14px;
+}
+.doc-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.7;
+  padding: 1.5rem 1rem;
+}
+.doc-editor .cm-content {
+  padding-inline: 0.5rem;
+}
+.doc-editor .cm-gutters {
+  border: none;
+  background: transparent;
+  color: var(--z500);
+}
+.doc-editor .cm-activeLine {
+  background: var(--z50);
+}
+.doc-editor .cm-cursor {
+  border-left-color: currentColor;
+}
+.doc-editor .cm-content {
+  caret-color: var(--foreground);
+}
