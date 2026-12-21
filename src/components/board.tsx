@@ -19,14 +19,14 @@ import type { Issue } from './issue-form'
 import { Avatar, Labels, Priority, StatusIcon, type Status } from './issue-badges'
 import { cn } from '../lib/utils'
 
-function Card({ issue }: { issue: Issue }) {
+export function Card({ issue }: { issue: Issue }) {
   return (
     <span className="block">
       <span className="flex items-center justify-between">
         <span className="text-xs font-mono text-muted-foreground">{issue.key}</span>
         <Priority value={issue.priority} />
       </span>
-      <span className="block my-2.5 font-medium text-sm leading-5 wrap-anywhere">
+      <span className="block my-2.5 font-medium text-base leading-snug md:text-sm md:leading-5 wrap-anywhere">
         {issue.title}
       </span>
       <span className="flex flex-wrap gap-1.5 items-center min-h-[22px]">

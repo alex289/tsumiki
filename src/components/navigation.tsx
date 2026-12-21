@@ -1,3 +1,4 @@
+import { StatusSettings } from './status-settings'
 import { updateAccount } from '../lib/account'
 import { searchContent } from '../lib/search-api'
 import type { SearchHit } from '../server/domain/search'
@@ -7,6 +8,7 @@ import { WorkspaceMenu } from './workspace-menu'
 import type { Account } from '../server/domain/workspaces'
 import { Link, useHydrated, useRouter } from '@tanstack/react-router'
 import {
+  Ellipsis,
   MessageSquare,
   Folder,
   CircleDot,
@@ -41,7 +43,7 @@ const project = [
 ] as const
 const settings = { to: '/settings', label: 'Settings', icon: Settings } as const
 const pages = [...general, ...project, settings]
-const mobile = [project[0], general[1], general[2], project[2], settings]
+const mobile = [project[0], general[1], general[2], project[2]]
 type Page = (typeof pages)[number]
 
 function Unread() {
@@ -88,6 +90,7 @@ function ThemeButton() {
         disabled={!hydrated || pending}
         variant="outline"
         size="icon-sm"
+        className="max-md:size-11 max-md:border-0 max-md:bg-transparent"
         aria-label="Toggle dark mode"
         title="Toggle dark mode"
         onClick={async () => {
@@ -121,6 +124,7 @@ export function Navigation({ account }: { account: Account }) {
   const { view } = useProject()
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
+  const [more, setMore] = useState(false)
   const [quick, setQuick] = useState(false)
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -197,9 +201,10 @@ export function Navigation({ account }: { account: Account }) {
           </div>
         </div>
       </aside>
-      <div className="flex items-center gap-2 border-b px-4 py-2 md:hidden">
-        <WorkspaceMenu account={account} />
+      <div className="flex items-center pl-4 pr-2 h-16 md:hidden">
+        <WorkspaceMenu account={account} mobile />
         <Button
+          className="size-11"
           disabled={!hydrated}
           variant="ghost"
           size="icon"
@@ -212,7 +217,7 @@ export function Navigation({ account }: { account: Account }) {
       </div>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-background pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-background h-[calc(68px+env(safe-area-inset-bottom))] pt-1 pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
       >
         {mobile.map(({ to, label, icon: Icon }) => (
           <Link
@@ -220,16 +225,59 @@ export function Navigation({ account }: { account: Account }) {
             search={view?.current ? { project: view.current.id } : {}}
             to={to}
             activeOptions={{ exact: true, includeSearch: false }}
-            className="flex flex-1 flex-col items-center gap-1 text-[11px] text-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand dark:aria-[current=page]:text-agent"
+            className="flex flex-1 flex-col items-center justify-center gap-1 text-[11px] text-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand dark:aria-[current=page]:text-agent"
           >
-            <Icon size={19} />
-            <span className="flex items-center gap-1">
-              {label}
-              {to === '/inbox' && <Unread />}
+            <span className="relative">
+              <Icon size={21} />
+              {to === '/inbox' && (
+                <span className="absolute -top-1 -right-3">
+                  <Unread />
+                </span>
+              )}
             </span>
+            {label}
           </Link>
         ))}
+        <button
+          className="flex flex-1 flex-col justify-center items-center gap-1 text-[11px] text-subtle"
+          onClick={() => setMore(true)}
+          aria-expanded={more}
+        >
+          <Ellipsis size={21} />
+          More
+        </button>
       </nav>
+      {more && (
+        <Dialog.Root open onOpenChange={setMore}>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-20 bg-black/35" />
+            <Dialog.Popup className="fixed inset-x-0 bottom-0 z-30 rounded-t-xl border-t bg-background p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg">
+              <div className="flex justify-between items-center mb-2 px-2">
+                <Dialog.Title className="font-semibold">More</Dialog.Title>
+                <Dialog.Close className="min-h-10 px-2 text-subtle">Close</Dialog.Close>
+              </div>
+              {[general[0], project[1], settings].map(({ to, icon: Icon, label }) => (
+                <Link
+                  className="flex items-center px-2 h-12 gap-3 hover:bg-accent rounded-md"
+                  key={to}
+                  to={to}
+                  search={view?.current ? { project: view.current.id } : {}}
+                  onClick={() => setMore(false)}
+                >
+                  <Icon size={18} />
+                  {label}
+                </Link>
+              ))}
+              {view?.current && view.canManage && (
+                <div className="px-2 flex items-center justify-between border-t mt-2 pt-3">
+                  Project statuses
+                  <StatusSettings />
+                </div>
+              )}
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
       {open && <CommandPalette close={() => setOpen(false)} />}
     </>
   )

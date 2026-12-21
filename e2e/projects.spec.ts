@@ -145,3 +145,35 @@ test('moving a todo carries its deadline and private reminder into the first Tod
   await expect(page.getByRole('button', { name: 'Edit due date' })).toContainText('09:00')
   await expect(page.getByRole('button', { name: 'Edit reminders' })).toContainText('1 · Only you')
 })
+
+test('mobile board switches status by tap and swipe and creates in the active column', async ({
+  page,
+}) => {
+  await createProject(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const chips = page.getByRole('navigation', { name: 'Status' })
+  await expect(chips.getByRole('button', { name: /In Progress/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await chips.getByRole('button', { name: /Todo/ }).click()
+  await createIssue(page, 'Prepare release')
+  const todo = page.getByRole('region', { name: 'Todo' })
+  await expect(todo.getByRole('link', { name: /Prepare release/ })).toBeVisible()
+  await todo.dispatchEvent('touchstart', {
+    touches: [{ identifier: 1, clientX: 240, clientY: 302 }],
+  })
+  await todo.dispatchEvent('touchend', {
+    changedTouches: [{ identifier: 1, clientX: 92, clientY: 300 }],
+  })
+  await expect(page.getByRole('heading', { name: 'In Progress' })).toBeVisible()
+  await page.getByRole('button', { name: 'Issue in In Progress' }).click()
+  await expect(
+    page.getByRole('dialog').getByRole('combobox', { name: 'Status' }).locator('option:checked'),
+  ).toHaveText('In Progress')
+  await page.keyboard.press('Escape')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+})

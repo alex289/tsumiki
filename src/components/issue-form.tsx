@@ -21,7 +21,15 @@ export function NewIssue() {
     </>
   )
 }
-export function IssueForm({ issue: initial, close }: { issue?: Issue; close: () => void }) {
+export function IssueForm({
+  issue: initial,
+  close,
+  initialStatus,
+}: {
+  issue?: Issue
+  initialStatus?: string
+  close: () => void
+}) {
   const { view, send, account } = useProject()
   const [issue] = useState(initial)
   const [selected, setSelected] = useState(issue?.labelIds ?? [])
@@ -90,7 +98,11 @@ export function IssueForm({ issue: initial, close }: { issue?: Issue; close: () 
             <select
               className={fieldClass}
               name="statusId"
-              defaultValue={issue?.statusId ?? view.statuses.find((s) => s.category === 'Todo')?.id}
+              defaultValue={
+                issue?.statusId ??
+                initialStatus ??
+                view.statuses.find((s) => s.category === 'Todo')?.id
+              }
             >
               {view.statuses.map((s) => (
                 <option key={s.id} value={s.id}>

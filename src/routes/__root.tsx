@@ -14,7 +14,7 @@ export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+      { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
       { title: 'Tsumiki' },
     ],
     links: [
@@ -35,7 +35,10 @@ function App() {
         <ProjectProvider account={view.account} key={view.account.active.id + project}>
           <div className="min-h-dvh md:flex">
             <Navigation account={view.account} />
-            <main key={view.account.active.id} className="min-w-0 flex-1 pb-20 md:pb-0">
+            <main
+              key={view.account.active.id}
+              className="min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0"
+            >
               <Outlet />
             </main>
           </div>
