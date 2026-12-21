@@ -55,6 +55,8 @@ export function Sketch({
   const current = item?.id === id ? item : undefined
   const nodes = view?.library?.nodes ?? []
   const show = () => {
+    // Fetch the latest revision on every open, keeping in-progress edits stable during SSE updates.
+    if (name) setItem(undefined)
     setError('')
     setOpen(true)
   }
