@@ -82,7 +82,8 @@ Docs werden als rohes Markdown in CodeMirror 6 geschrieben und in SQLite gespeic
 - **Backlinks:** Jedes Doc und jedes Issue zeigt, wo es erwähnt wird. Die Links werden beim Speichern geparst und in der Link-Tabelle abgelegt.
 - **Vorschau:** Issue-Links rendern als Chip mit Status und Titel.
 - **Suche:** FTS5 über Docs, Issues und Kommentare, erreichbar über die Command Palette.
-- **Ordner:** Docs lassen sich pro Projekt in Ordnern ablegen.
+- **Ordner:** Alle Workspace-Mitglieder dürfen Docs und Ordner anlegen, bearbeiten, umbenennen und verschieben.
+- **Link-Ziele:** Doc-Titel sind pro Projekt eindeutig. Doc-Links beziehen sich auf das aktuelle Projekt, Issue-Keys auf den aktiven Workspace. Beim Umbenennen eines Docs werden passende Wikilinks in Docs, Issue-Beschreibungen und Kommentaren automatisch aktualisiert.
 - **Vault-Export und -Import:** Ein Projekt lässt sich als Obsidian-kompatibler Ordner mit `.md`-Dateien exportieren und wieder importieren.
 - **Später:** Graph-Ansicht, Daily Notes, Vorlagen für Docs und Issues.
 

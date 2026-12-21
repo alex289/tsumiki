@@ -1,3 +1,4 @@
+import { docView } from './docs'
 import { inboxView } from './inbox'
 import { publishChange } from './events'
 import { recordChange, type Origin } from './activity'
@@ -19,7 +20,7 @@ import {
 export type { ProjectAccess } from './workspaces'
 export async function projectView(
   ctx: Context,
-  { workspaceId, projectId, issueId, todos, inbox }: ProjectQuery,
+  { workspaceId, projectId, issueId, todos, inbox, docs, docId }: ProjectQuery,
 ) {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
@@ -42,6 +43,7 @@ export async function projectView(
   const detail =
     issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
   return {
+    library: docs && current ? docView(db, grant, current.id, docId) : null,
     ...inboxView(db, grant, inbox),
     todos: todos
       ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))

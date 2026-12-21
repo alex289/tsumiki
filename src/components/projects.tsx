@@ -20,6 +20,7 @@ import { Modal, fieldClass } from './ui/modal'
 type ProjectContextValue = {
   account: Account
   view: ProjectView | null
+  reload: () => Promise<void>
   notify: (command: InboxCommand) => Promise<void>
   send: (command: Command) => Promise<string>
   createProject: () => void
@@ -31,7 +32,8 @@ export function useProject() {
   return value
 }
 export function ProjectProvider({ account, children }: { account: Account; children: ReactNode }) {
-  const { project: projectId, issue: issueId } = useSearch({ from: '__root__' })
+  const { project: projectId, issue: issueId, doc: docId } = useSearch({ from: '__root__' })
+  const docs = useRouterState({ select: (s) => s.location.pathname === '/docs' })
   const inbox = useRouterState({ select: (s) => s.location.pathname === '/inbox' })
   const todos = useRouterState({ select: (s) => s.location.pathname === '/todos' })
   const workspaceId = account.active.id
@@ -42,7 +44,9 @@ export function ProjectProvider({ account, children }: { account: Account; child
   const reload = useCallback(async () => {
     const n = ++revision.current
     try {
-      const result = await getProject({ data: { workspaceId, projectId, issueId, todos, inbox } })
+      const result = await getProject({
+        data: { workspaceId, projectId, issueId, todos, inbox, docs, docId },
+      })
       if (n === revision.current) {
         setView(result)
         setFailed(false)
@@ -50,7 +54,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     } catch {
       if (n === revision.current) setFailed(true)
     }
-  }, [workspaceId, projectId, issueId, todos, inbox])
+  }, [workspaceId, projectId, issueId, todos, inbox, docs, docId])
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(reload, 250)
@@ -75,7 +79,9 @@ export function ProjectProvider({ account, children }: { account: Account; child
     return result.id
   }
   return (
-    <ProjectContext value={{ account, view, send, notify, createProject: () => setCreate(true) }}>
+    <ProjectContext
+      value={{ account, view, send, notify, reload, createProject: () => setCreate(true) }}
+    >
       {failed && (
         <div role="alert" className="fixed top-2 right-2 z-50 border bg-background p-3 rounded-lg">
           Unable to load project. <Button onClick={reload}>Retry</Button>

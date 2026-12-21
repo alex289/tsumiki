@@ -1,7 +1,15 @@
 import type { Rule } from '../../lib/reminders.ts'
 import { categories, priorities } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
-import { check, integer, index, uniqueIndex, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import {
+  type AnySQLiteColumn,
+  check,
+  integer,
+  index,
+  uniqueIndex,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core'
 import { registrationModes } from '../../lib/workspace.ts'
 
 // Instance-wide registration override. Workspace content lives in separate tables.
@@ -364,4 +372,38 @@ export const watcher = sqliteTable(
     userId: userId(),
   },
   (t) => [uniqueIndex('issue_watcher').on(t.workspaceId, t.issueId, t.userId)],
+)
+
+export const doc = sqliteTable(
+  'doc',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['doc', 'folder'] }).notNull(),
+    title: text('title').notNull(),
+    titleKey: text('title_key').notNull(),
+    parentId: text('parent_id').references((): AnySQLiteColumn => doc.id),
+    body: text('body').notNull().default(''),
+    revision: integer('revision').notNull().default(1),
+    updatedBy: text('updated_by')
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('project_doc_title')
+      .on(t.workspaceId, t.projectId, t.titleKey)
+      .where(sql`${t.kind}='doc'`),
+    uniqueIndex('sibling_folder_name')
+      .on(t.workspaceId, t.projectId, t.parentId, t.titleKey)
+      .where(sql`${t.kind}='folder'`),
+    uniqueIndex('root_folder_name')
+      .on(t.workspaceId, t.projectId, t.titleKey)
+      .where(sql`${t.kind}='folder' and ${t.parentId} is null`),
+    index('project_tree').on(t.workspaceId, t.projectId, t.parentId),
+  ],
 )

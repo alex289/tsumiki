@@ -1,3 +1,4 @@
+import { DocTree } from './doc-tree'
 import { ProjectNav, useProject } from './projects'
 import { WorkspaceMenu } from './workspace-menu'
 import type { Account } from '../server/domain/workspaces'
@@ -157,6 +158,11 @@ export function Navigation({ account }: { account: Account }) {
             ))}
           </div>
         </ProjectNav>
+        {view?.library && (
+          <div className="min-h-24 overflow-auto">
+            <DocTree />
+          </div>
+        )}
         <div className="mt-auto grid gap-1">
           <NavLink page={settings} />
           <div className="flex items-center gap-2.5 px-2.5 py-1">

@@ -67,7 +67,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M4 · Docs
 
-- [ ] Doc-Baum mit Ordnern pro Projekt
+- [x] Doc-Baum mit Ordnern pro Projekt
 - [ ] Editor mit CodeMirror 6, Speichern mit Debounce, Anzeige „Gespeichert“
 - [ ] Vorschau-Modus mit bereinigtem Markdown-Rendering
 - [ ] Wikilinks `[[Doc]]` und `[[ABC-42]]` mit Autocomplete (Mockup Doc-Editor), Issue-Links als Chip mit Status

@@ -2,6 +2,8 @@ import { ruleSchema } from './reminders.ts'
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
 export const projectQuery = z.object({
+  docs: z.boolean().optional(),
+  docId: id.optional(),
   inbox: z.boolean().optional(),
   todos: z.boolean().optional(),
   workspaceId: id,
@@ -9,6 +11,7 @@ export const projectQuery = z.object({
   issueId: id.optional(),
 })
 export const projectSearch = z.object({
+  doc: id.optional().catch(undefined),
   todo: id.optional().catch(undefined),
   project: id.optional().catch(undefined),
   issue: id.optional().catch(undefined),
