@@ -6,6 +6,7 @@ import { Button } from './ui/button'
 import { Avatar } from './issue-badges'
 import type { ProjectView } from '../server/domain/projects'
 type Entry = NonNullable<ProjectView['detail']>['history'][number]
+const sources = { mcp: 'MCP', api_key: 'API key', connector: 'Connector' }
 export function Activity() {
   const { view, send, account } = useProject()
   const [error, setError] = useState('')
@@ -73,10 +74,13 @@ export function Activity() {
                 <Avatar id={entry.actorId} />
                 <div className={'flex-1 min-w-0 ' + (comment ? 'rounded-lg border p-3' : '')}>
                   <div className="flex flex-wrap gap-1 items-baseline text-subtle wrap-anywhere">
-                    <strong className="text-foreground font-medium">{names(entry.actorId)}</strong>
+                    <strong className="text-foreground font-medium">
+                      {names(entry.actorId)}
+                      {entry.source !== 'ui' && entry.clientName && ' via ' + entry.clientName}
+                    </strong>
                     {entry.source !== 'ui' && (
                       <span className="px-1.5 rounded-full bg-brand/10 text-xs text-agent">
-                        via {entry.clientName} · {entry.source.toUpperCase()}
+                        {sources[entry.source]}
                       </span>
                     )}
                     {!comment && <span>{describe(entry)}</span>}
