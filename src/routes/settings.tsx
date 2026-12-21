@@ -1,3 +1,4 @@
+import { Calendar } from '../components/calendar'
 import { NotificationSettings } from '../components/notification-settings'
 import {
   Link,
@@ -210,6 +211,9 @@ function Settings() {
             </Button>
           </form>
           {feedback('defaults')}
+        </Section>
+        <Section title="Calendar subscription">
+          <Calendar workspaceId={active.id} enabled={account.calendarEnabled} />
         </Section>
         <Section title="Notifications" id="notifications">
           <NotificationSettings workspaceId={active.id} />

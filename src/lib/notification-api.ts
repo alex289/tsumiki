@@ -22,3 +22,8 @@ export const manageDestinations = createServerFn({ method: 'POST' })
 export const preferences = createServerFn({ method: 'POST' })
   .validator(z.strictObject({ workspaceId: id, settings: notificationSettings.optional() }))
   .handler(({ data }) => notificationPreferences(context(), data.workspaceId, data.settings))
+
+import { calendarLink } from '../server/domain/calendar'
+export const manageCalendar = createServerFn({ method: 'POST' })
+  .validator(z.strictObject({ workspaceId: id, action: z.enum(['create', 'revoke']) }))
+  .handler(({ data }) => calendarLink(context(), data.workspaceId, data.action))

@@ -124,7 +124,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Mermaid-Codeblöcke in der Vorschau, nur bei Bedarf geladen, Theme folgt Hell/Dunkel
 - [x] Excalidraw-Skizzen: anlegen, bearbeiten, einbetten per `![[name.excalidraw]]`, SVG-Vorschau
 - [x] Vault-Export und -Import (Skizzen als `.excalidraw.md`)
-- [ ] ICS-Kalender-Feed pro User mit geheimem Token
+- [x] ICS-Kalender-Feed pro User mit geheimem Token
 - [ ] Gespeicherte Ansichten und Filter
 - [ ] Graph-Ansicht für Docs
 - [ ] Wiederkehrende Todos

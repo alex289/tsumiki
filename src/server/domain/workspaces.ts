@@ -62,8 +62,13 @@ export async function accountView({ auth, db, env, headers }: Context) {
   if (!session) return { policy, account: null }
   const { id, name, email, timeZone, instanceAdmin } = session.user
   const active = requireWorkspace(db, session)
-  const { theme, ...defaults } = db
-    .select({ theme: user.theme, timedMinutes: user.timedMinutes, allDayTime: user.allDayTime })
+  const { calendarEnabled, theme, ...defaults } = db
+    .select({
+      calendarEnabled: sql<boolean>`${user.calendarHash} is not null`.mapWith(Boolean),
+      theme: user.theme,
+      timedMinutes: user.timedMinutes,
+      allDayTime: user.allDayTime,
+    })
     .from(user)
     .where(eq(user.id, id))
     .get()!
@@ -97,6 +102,7 @@ export async function accountView({ auth, db, env, headers }: Context) {
     account: {
       theme,
       defaults,
+      calendarEnabled,
       id,
       name,
       email,

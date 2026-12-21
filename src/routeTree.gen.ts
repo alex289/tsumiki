@@ -19,6 +19,7 @@ import { Route as MyIssuesRouteImport } from './routes/my-issues'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TodosRouteImport } from './routes/todos'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
+import { Route as ApiCalendarDoticsRouteImport } from './routes/api/calendar[.]ics'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
 import { Route as ApiGithubRouteImport } from './routes/api/github'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -75,6 +76,11 @@ const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
   path: '/.well-known/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCalendarDoticsRoute = ApiCalendarDoticsRouteImport.update({
+  id: '/api/calendar.ics',
+  path: '/api/calendar.ics',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiEventsRoute = ApiEventsRouteImport.update({
   id: '/api/events',
   path: '/api/events',
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/api/calendar.ics': typeof ApiCalendarDoticsRoute
   '/api/events': typeof ApiEventsRoute
   '/api/github': typeof ApiGithubRoute
   '/api/health': typeof ApiHealthRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/api/calendar.ics': typeof ApiCalendarDoticsRoute
   '/api/events': typeof ApiEventsRoute
   '/api/github': typeof ApiGithubRoute
   '/api/health': typeof ApiHealthRoute
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/api/calendar.ics': typeof ApiCalendarDoticsRoute
   '/api/events': typeof ApiEventsRoute
   '/api/github': typeof ApiGithubRoute
   '/api/health': typeof ApiHealthRoute
@@ -166,6 +175,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/todos'
     | '/.well-known/$'
+    | '/api/calendar.ics'
     | '/api/events'
     | '/api/github'
     | '/api/health'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/todos'
     | '/.well-known/$'
+    | '/api/calendar.ics'
     | '/api/events'
     | '/api/github'
     | '/api/health'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/todos'
     | '/.well-known/$'
+    | '/api/calendar.ics'
     | '/api/events'
     | '/api/github'
     | '/api/health'
@@ -218,6 +230,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   TodosRoute: typeof TodosRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
+  ApiCalendarDoticsRoute: typeof ApiCalendarDoticsRoute
   ApiEventsRoute: typeof ApiEventsRoute
   ApiGithubRoute: typeof ApiGithubRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -297,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotwellKnownSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/calendar.ics': {
+      id: '/api/calendar.ics'
+      path: '/api/calendar.ics'
+      fullPath: '/api/calendar.ics'
+      preLoaderRoute: typeof ApiCalendarDoticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/events': {
       id: '/api/events'
       path: '/api/events'
@@ -346,6 +366,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   TodosRoute: TodosRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
+  ApiCalendarDoticsRoute: ApiCalendarDoticsRoute,
   ApiEventsRoute: ApiEventsRoute,
   ApiGithubRoute: ApiGithubRoute,
   ApiHealthRoute: ApiHealthRoute,

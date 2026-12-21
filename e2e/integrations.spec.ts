@@ -73,3 +73,22 @@ test('notification preferences persist independently and unconfigured channels s
   await expect(page.getByLabel('Reminders · Inbox')).toBeChecked()
   await expect(inbox).not.toBeChecked()
 })
+
+test('private calendar works without a browser session until revoked', async ({
+  page,
+  request,
+}) => {
+  await register(page, crypto.randomUUID() + '@example.org')
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Create calendar link' }).click()
+  const url = await page.getByLabel('Private calendar URL').inputValue()
+  const feed = await request.get(url)
+  expect(feed.headers()['content-type']).toContain('text/calendar')
+  expect(await feed.text()).toContain('BEGIN:VCALENDAR')
+  await page.reload()
+  await expect(page.getByLabel('Private calendar URL')).toHaveCount(0)
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Revoke calendar link' }).click()
+  await expect(page.getByRole('button', { name: 'Create calendar link' })).toBeVisible()
+  expect((await request.get(url)).status()).toBe(404)
+})

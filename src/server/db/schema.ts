@@ -54,6 +54,7 @@ export const user = sqliteTable(
     image: text('image'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    calendarHash: text('calendar_hash'),
     timedMinutes: integer('timed_minutes'),
     allDayTime: text('all_day_time'),
     theme: text('theme', { enum: themes }).notNull().default('system'),
@@ -66,6 +67,7 @@ export const user = sqliteTable(
     initialUser: integer('initial_user', { mode: 'boolean' }),
   },
   (table) => [
+    uniqueIndex('calendar_user').on(table.calendarHash),
     uniqueIndex('initial_user_once')
       .on(table.initialUser)
       .where(sql`${table.initialUser} = 1`),
