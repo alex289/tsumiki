@@ -29,4 +29,6 @@ export async function register(page: Page, email: string, url = '/') {
   await expect(
     page.getByRole('heading', { name: url === '/' ? 'Board' : 'Workspace invitation' }),
   ).toBeVisible({ timeout: 15000 })
+  if (url === '/')
+    await expect(page.getByRole('button', { name: 'Toggle dark mode' })).toBeEnabled()
 }

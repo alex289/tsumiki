@@ -18,7 +18,6 @@ test('add, edit, complete and reopen a todo', async ({ page }) => {
 })
 test('quick entry from the board previews and removes the date phrase', async ({ page }) => {
   await register(page, crypto.randomUUID() + '@example.org')
-  await expect(page.getByRole('button', { name: 'Toggle dark mode' }).first()).toBeEnabled()
   await page.keyboard.press('Alt+t')
   const box = page.getByRole('textbox', { name: 'New todo' })
   await box.fill('Read notes morgen 9 Uhr')

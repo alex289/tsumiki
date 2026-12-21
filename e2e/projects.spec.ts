@@ -125,3 +125,23 @@ test('issue detail links, comments, edits and activity survive reloads', async (
   await page.getByRole('button', { name: 'Remove relation to WEB-1' }).click()
   await expect(page.getByText('Blocked by', { exact: true })).toHaveCount(0)
 })
+
+test('moving a todo carries its deadline and private reminder into the first Todo status', async ({
+  page,
+}) => {
+  await createProject(page)
+  await page.getByRole('link', { name: 'Todos', exact: true }).click()
+  const box = page.getByRole('textbox', { name: 'New todo' })
+  await box.fill('Publish site tomorrow at 9am')
+  await box.press('Enter')
+  await page.getByRole('button', { name: 'Publish site', exact: true }).click()
+  await page.getByRole('button', { name: 'Add reminder' }).click()
+  await page.getByRole('button', { name: 'Save todo' }).click()
+  await page.getByRole('button', { name: 'Move Publish site to project' }).click()
+  await page.getByRole('menuitem', { name: /Website/ }).click()
+  await expect(page.getByText('No todos yet')).toBeVisible()
+  await page.getByRole('link', { name: 'Board', exact: true }).click()
+  await page.getByRole('region', { name: 'Todo' }).getByRole('button', { name: /WEB-1/ }).click()
+  await expect(page.getByRole('button', { name: 'Edit due date' })).toContainText('09:00')
+  await expect(page.getByRole('button', { name: 'Edit reminders' })).toContainText('1 · Only you')
+})
