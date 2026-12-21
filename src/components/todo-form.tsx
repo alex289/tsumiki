@@ -1,4 +1,4 @@
-import { Schedule, readSchedule, changedFields } from './schedule'
+import { RepeatSelect, Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
 import { useProject } from './projects'
 import { Button } from './ui/button'
@@ -22,6 +22,7 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
           const data = new FormData(e.currentTarget)
           const parsed = todoFields.safeParse({
             ...readSchedule(data, account.timeZone),
+            recurrence: data.get('repeat') || null,
             title: data.get('title'),
             assigneeId: data.get('assigneeId') || null,
             priority: data.get('priority'),
@@ -48,6 +49,10 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
           <Input id="todo-title" name="title" defaultValue={todo.title} required />
         </label>
         <Schedule item={todo} />
+        <label htmlFor="todo-repeat">
+          Repeat
+          <RepeatSelect value={todo.recurrence} />
+        </label>
         <div className="grid grid-cols-2 gap-3">
           <label>
             Assignee

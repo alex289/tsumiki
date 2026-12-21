@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { docCommand } from '../../lib/docs'
-import { id, priorities, issueFields, projectCommand } from '../../lib/project'
+import { id, priorities, issueFields, projectCommand, todoFields } from '../../lib/project'
 import { project, status, issue } from '../db/schema'
 import type { Database } from '../auth/registration'
 import { memberAccess, WorkspaceError } from './workspaces'
@@ -22,9 +22,13 @@ export type Agent = {
 
 const projectId = id.optional()
 const issueId = id.describe('Issue ID or key such as WEB-12')
-const fields = issueFields
-  .partial()
-  .extend({ dueAt: z.iso.datetime().nullable().optional(), done: z.boolean().optional() })
+const fields = issueFields.partial().extend({
+  dueAt: z.iso.datetime().nullable().optional(),
+  done: z.boolean().optional(),
+  recurrence: todoFields.shape.recurrence.describe(
+    'Todos only. Repeat daily, weekly or monthly from the due date. Use null to stop.',
+  ),
+})
 const createFields = fields.required({ title: true })
 const docId = id
 export const tools = {

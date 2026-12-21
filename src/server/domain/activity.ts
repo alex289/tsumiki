@@ -77,6 +77,7 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         labelIds,
         dueDate: row.dueDate,
         dueAt: row.dueAt?.toISOString() ?? null,
+        recurrence: row.recurrence,
         completedAt: row.completedAt?.toISOString() ?? null,
       }
     }

@@ -1,7 +1,7 @@
 import { useHydrated } from '@tanstack/react-router'
 import { useNow } from '../components/use-now'
 import { Menu } from '@base-ui/react/menu'
-import { Bell, ArrowRight } from 'lucide-react'
+import { Repeat2, Bell, ArrowRight } from 'lucide-react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Page } from '../components/page'
@@ -153,6 +153,12 @@ function Todos() {
                     {all && (
                       <span className="truncate">
                         {account.workspaces.find((w) => w.id === todo.workspaceId)?.name}
+                      </span>
+                    )}
+                    {todo.recurrence && (
+                      <span className="flex items-center gap-1">
+                        <Repeat2 size={13} />
+                        {todo.recurrence}
                       </span>
                     )}
                     {!!todo.reminders.length && <Bell aria-label="Reminder set" size={13} />}

@@ -1,3 +1,4 @@
+import { frequencies, type Anchor } from '../../lib/recurrence.ts'
 import type { Filters } from '../../lib/views.ts'
 import {
   providers,
@@ -249,6 +250,9 @@ export const issue = sqliteTable(
     projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
     key: text('key'),
     completedAt: timestamp('completed_at'),
+    recurrence: text('recurrence', { enum: frequencies }),
+    repeatAnchor: text('repeat_anchor', { mode: 'json' }).$type<Anchor>(),
+    nextTodoId: text('next_todo_id'),
     dueDate: text('due_date'),
     dueAt: timestamp('due_at'),
     title: text('title').notNull(),

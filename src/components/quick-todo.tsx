@@ -1,3 +1,5 @@
+import { RepeatSelect } from './schedule'
+import { todoFields } from '../lib/project'
 import { useHydrated } from '@tanstack/react-router'
 import { useState, useRef, useEffect } from 'react'
 import { quickDate } from '../lib/quick-date'
@@ -28,7 +30,13 @@ export function QuickTodo({ close }: { close?: () => void }) {
         setPending(true)
         setError('')
         try {
-          await send({ action: 'todo', fields: parsed ?? { title } })
+          const recurrence = new FormData(e.currentTarget).get('repeat')
+          await send({
+            action: 'todo',
+            fields: parsed
+              ? { ...parsed, recurrence: todoFields.shape.recurrence.parse(recurrence || null) }
+              : { title },
+          })
           setValue('')
           setIgnore(false)
           close?.()
@@ -79,6 +87,7 @@ export function QuickTodo({ close }: { close?: () => void }) {
           <X />
         </Button>
       )}
+      {parsed && <RepeatSelect compact />}
       {error && (
         <p role="alert" className="p-2 text-destructive">
           {error}

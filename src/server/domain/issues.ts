@@ -1,3 +1,4 @@
+import { anchor, type Anchor } from '../../lib/recurrence'
 import { references } from './external'
 import { personalRules, syncReminders } from './reminders'
 import type { ProjectAccess } from './projects'
@@ -138,6 +139,9 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
         key: allocateKey(tx, current),
         statusId: first.id,
         completedAt: null,
+        recurrence: null,
+        repeatAnchor: null,
+        nextTodoId: null,
         rank: generateKeyBetween(last?.rank ?? null, null),
         updatedAt: new Date(),
       })
@@ -305,14 +309,40 @@ function replaceLabels(tx: Tx, workspaceId: string, id: string, labelIds?: strin
 }
 
 type TodoCommand = Extract<Command, { action: 'todo' | 'editTodo' }>
-export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand) {
+export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand, original?: Anchor) {
   const { workspaceId, actor } = grant
-  const { done, labelIds, reminders, ...values } = command.fields
+  const { done, labelIds, reminders, ...changes } = command.fields
+  const values: { repeatAnchor?: Anchor | null } & typeof changes = { ...changes }
   normalizeDue(values)
   validateAssignment(tx, workspaceId, null, values.assigneeId, labelIds)
   const now = new Date()
   const completedAt = done === undefined ? undefined : done ? now : null
   const id = command.action === 'todo' ? randomUUID() : command.issueId
+  const current =
+    command.action === 'editTodo'
+      ? tx
+          .select()
+          .from(issue)
+          .where(and(eq(issue.workspaceId, workspaceId), isNull(issue.projectId), eq(issue.id, id)))
+          .get()
+      : undefined
+  if (command.action === 'editTodo' && !current) throw new WorkspaceError('Todo not found.')
+  const repeat = values.recurrence === undefined ? current?.recurrence : values.recurrence
+  if (repeat) {
+    const dueAt = values.dueAt === undefined ? (current?.dueAt ?? null) : values.dueAt
+    const dueDate = values.dueDate === undefined ? (current?.dueDate ?? null) : values.dueDate
+    if (!dueAt && !dueDate) throw new WorkspaceError('Set a due date for a repeating todo.')
+    if (original) values.repeatAnchor = original
+    else if (
+      !current?.repeatAnchor ||
+      current.dueAt?.getTime() !== dueAt?.getTime() ||
+      current.dueDate !== dueDate ||
+      repeat !== current.recurrence
+    ) {
+      const owner = tx.select({ zone: user.timeZone }).from(user).where(eq(user.id, actor)).get()!
+      values.repeatAnchor = anchor({ dueAt, dueDate }, owner.zone)
+    }
+  } else if (values.recurrence === null) values.repeatAnchor = null
   if (command.action === 'todo') {
     tx.insert(issue)
       .values({

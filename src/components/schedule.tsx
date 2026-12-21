@@ -1,3 +1,4 @@
+import { frequencies, type Frequency } from '../lib/recurrence'
 import { useState } from 'react'
 import { BellPlus, X } from 'lucide-react'
 import { dueFields, instant, type Due } from '../lib/dates'
@@ -179,5 +180,30 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
         )
       })}
     </fieldset>
+  )
+}
+
+export function RepeatSelect({
+  value,
+  compact = false,
+}: {
+  value?: Frequency | null
+  compact?: boolean
+}) {
+  return (
+    <select
+      id={compact ? undefined : 'todo-repeat'}
+      name="repeat"
+      aria-label="Repeat"
+      defaultValue={value ?? ''}
+      className={compact ? 'bg-background text-xs ml-2 mb-2 p-1 rounded-md border' : fieldClass}
+    >
+      <option value="">Does not repeat</option>
+      {frequencies.map((f) => (
+        <option key={f} value={f}>
+          {f[0].toUpperCase() + f.slice(1)}
+        </option>
+      ))}
+    </select>
   )
 }

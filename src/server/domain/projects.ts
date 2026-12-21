@@ -1,3 +1,4 @@
+import { repeatTodo } from './repeat'
 import { projectViews } from './views'
 import { wikiTargets, backlinks, indexLinks } from './wiki'
 import { docView } from './docs'
@@ -138,6 +139,8 @@ export function applyProjectAction(
     const entityId = recordChange(tx, grant, command, origin, () =>
       applyCommand(tx, grant, command),
     )
+    if ((command.action === 'editTodo' || command.action === 'todo') && command.fields.done)
+      repeatTodo(tx, grant, entityId, origin)
     if (command.action === 'comment')
       indexLinks(tx, workspaceId, command.projectId, 'comment', entityId, command.body)
     if (

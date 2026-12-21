@@ -127,4 +127,4 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] ICS-Kalender-Feed pro User mit geheimem Token
 - [x] Gespeicherte Ansichten und Filter
 - [x] Graph-Ansicht für Docs
-- [ ] Wiederkehrende Todos
+- [x] Wiederkehrende Todos

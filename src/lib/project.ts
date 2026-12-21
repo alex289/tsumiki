@@ -1,3 +1,4 @@
+import { frequencies } from './recurrence.ts'
 import { ruleSchema } from './reminders.ts'
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
@@ -43,9 +44,13 @@ export const issueFields = z.strictObject({
   reminders: z.array(ruleSchema).optional(),
 })
 export type IssueFields = z.infer<typeof issueFields>
-export const todoFields = issueFields.omit({ statusId: true, body: true }).partial().extend({
-  done: z.boolean().optional(),
-})
+export const todoFields = issueFields
+  .omit({ statusId: true, body: true })
+  .partial()
+  .extend({
+    done: z.boolean().optional(),
+    recurrence: z.enum(frequencies).nullable().optional(),
+  })
 export const projectCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('moveTodo'), issueId: id, projectId: id }),
   z.strictObject({ action: z.literal('todo'), fields: todoFields.required({ title: true }) }),
