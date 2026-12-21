@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, or, isNotNull } from 'drizzle-orm'
-import { issue, relation, status } from '../db/schema'
+import { issue, relation, status, comment } from '../db/schema'
 import type { Command } from '../../lib/project'
 import type { ProjectAccess } from './projects'
 import type { Database } from '../auth/registration'
@@ -47,7 +47,13 @@ export function issueDetails(db: Database, { workspaceId }: ProjectAccess, issue
             : 'Blocked by'
     return target ? [{ id: link.id, label, target }] : []
   })
-  return { targets, relations }
+  const comments = db
+    .select()
+    .from(comment)
+    .where(and(eq(comment.workspaceId, workspaceId), eq(comment.issueId, issueId)))
+    .orderBy(comment.createdAt)
+    .all()
+  return { issueId, targets, relations, comments }
 }
 
 export function linkIssues(
@@ -129,5 +135,32 @@ export function linkIssues(
   }
   const id = randomUUID()
   tx.insert(relation).values({ workspaceId, id, sourceId, targetId, type }).run()
+  return id
+}
+
+export function addComment(
+  tx: Tx,
+  { workspaceId, actor }: ProjectAccess,
+  command: Extract<Command, { action: 'comment' }>,
+) {
+  const { issueId, projectId, body } = command
+  const now = new Date()
+  const updated = tx
+    .update(issue)
+    .set({ updatedAt: now })
+    .where(
+      and(
+        eq(issue.workspaceId, workspaceId),
+        eq(issue.projectId, projectId),
+        eq(issue.id, issueId),
+      ),
+    )
+    .returning({ id: issue.id })
+    .get()
+  if (!updated) throw new WorkspaceError('Issue not found.')
+  const id = randomUUID()
+  tx.insert(comment)
+    .values({ id, workspaceId, issueId, authorId: actor, body, createdAt: now })
+    .run()
   return id
 }

@@ -265,3 +265,19 @@ export const relation = sqliteTable(
     index('relation_target').on(t.workspaceId, t.targetId),
   ],
 )
+export const comment = sqliteTable(
+  'comment',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => user.id),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('comments_by_issue').on(t.workspaceId, t.issueId, t.createdAt)],
+)

@@ -1,4 +1,4 @@
-import { issueDetails, linkIssues } from './relations'
+import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction } from './issues'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
@@ -53,6 +53,7 @@ export async function projectAction(
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
   return db.transaction((tx) => {
+    if (command.action === 'comment') return addComment(tx, grant, command)
     if (command.action === 'link' || command.action === 'unlink')
       return linkIssues(tx, grant, command)
     if (command.action !== 'project' && command.action !== 'status')

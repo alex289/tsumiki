@@ -33,6 +33,12 @@ export const issueFields = z.strictObject({
 export type IssueFields = z.infer<typeof issueFields>
 export const projectCommand = z.discriminatedUnion('action', [
   z.strictObject({
+    action: z.literal('comment'),
+    issueId: id,
+    projectId: id,
+    body: z.string().trim().min(1),
+  }),
+  z.strictObject({
     action: z.literal('link'),
     issueId: id,
     projectId: id,

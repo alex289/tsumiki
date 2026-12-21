@@ -50,6 +50,13 @@
       "when": 1797855467133,
       "tag": "0006_issue_relations",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797855522383,
+      "tag": "0007_issue_comments",
+      "breakpoints": true
     }
   ]
 }

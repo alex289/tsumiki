@@ -43,7 +43,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Status pro Projekt mit fester Kategorie (Backlog, Todo, In Progress, Done, Cancelled), Standard-Set beim Anlegen
 - [x] Issues: Key fortlaufend pro Projekt, Titel, Markdown-Body, Status, Priorität, Effort, Assignee, Labels (pro Workspace)
 - [x] Relationen: blocks/blocked by, parent/sub-issue, relates to
-- [ ] Kommentare mit Markdown
+- [x] Kommentare mit Markdown
 - [ ] Activity Log mit Quelle
 - [ ] Board nach Mockup: Drag and Drop (dnd-kit), Reihenfolge per Fractional Indexing, Spalten Done und Cancelled standardmäßig eingeklappt
 - [ ] Listenansicht mit Filtern (Status, Label, Priorität, Assignee)

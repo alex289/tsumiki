@@ -155,3 +155,24 @@ test('relations are bidirectional, workspace-scoped and acyclic for parent links
     'Relates to',
   ])
 })
+
+test('comments require issue membership and attribute the authenticated user', async () => {
+  const { a, b } = await projects()
+  const issueId = await a.add('Test')
+  const command = {
+    action: 'comment',
+    issueId,
+    projectId: a.projectId,
+    body: '**Updated**',
+  } as const
+  await expect(b.run(command)).rejects.toThrow(WorkspaceError)
+  await expect(b.run({ ...command, projectId: b.projectId })).rejects.toThrow(WorkspaceError)
+  await a.run(command)
+  const result = await projectView(a.ctx, {
+    workspaceId: a.workspaceId,
+    projectId: a.projectId,
+    issueId,
+  })
+  expect(result.detail?.comments).toMatchObject([{ body: command.body, authorId: a.userId }])
+  expect(projectCommand.safeParse({ ...command, authorId: b.userId }).success).toBe(false)
+})
