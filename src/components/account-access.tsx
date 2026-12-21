@@ -176,16 +176,31 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         {create && (
           <label htmlFor="name" className="grid gap-1.5 font-medium">
             Name
-            <Input id="name" name="name" autoComplete="name" required maxLength={100} />
+            <Input
+              disabled={!hydrated}
+              id="name"
+              name="name"
+              autoComplete="name"
+              required
+              maxLength={100}
+            />
           </label>
         )}
         <label htmlFor="email" className="grid gap-1.5 font-medium">
           Email
-          <Input id="email" name="email" type="email" autoComplete="email" required />
+          <Input
+            disabled={!hydrated}
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+          />
         </label>
         <label htmlFor="password" className="grid gap-1.5 font-medium">
           Password
           <Input
+            disabled={!hydrated}
             id="password"
             name="password"
             type="password"
@@ -198,7 +213,14 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         {setup && (
           <label htmlFor="setupToken" className="grid gap-1.5 font-medium">
             Setup token
-            <Input id="setupToken" name="setupToken" type="password" autoComplete="off" required />
+            <Input
+              disabled={!hydrated}
+              id="setupToken"
+              name="setupToken"
+              type="password"
+              autoComplete="off"
+              required
+            />
           </label>
         )}
         {error && (
@@ -217,6 +239,7 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
       {canCreate && !setup && (
         <Button
           variant="link"
+          disabled={!hydrated}
           className="mt-3 w-full text-subtle"
           onClick={() => {
             setError('')

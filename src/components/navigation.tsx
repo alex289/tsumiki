@@ -1,3 +1,5 @@
+import { WorkspaceMenu } from './workspace-menu'
+import type { Account } from '../server/domain/workspaces'
 import { Link, useHydrated } from '@tanstack/react-router'
 import {
   CircleDot,
@@ -8,7 +10,6 @@ import {
   Search,
   Settings,
   SquareCheck,
-  UserRound,
   Moon,
   Sun,
 } from 'lucide-react'
@@ -68,7 +69,7 @@ function ThemeButton() {
   )
 }
 
-export function Navigation() {
+export function Navigation({ account }: { account: Account }) {
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -93,15 +94,7 @@ export function Navigation() {
           <img src={darkMark} width={22} height={22} className="hidden dark:block" alt="" />
           tsumiki
         </Link>
-        <div className="flex min-h-11 items-center gap-2.5 rounded-md border bg-background px-2.5">
-          <span className="flex size-[26px] items-center justify-center rounded-[7px] bg-border">
-            <UserRound size={15} />
-          </span>
-          <div className="leading-tight">
-            <div className="text-[13px] font-semibold">Personal</div>
-            <div className="text-[11px] text-muted-foreground">Only you</div>
-          </div>
-        </div>
+        <WorkspaceMenu account={account} />
         <Button
           disabled={!hydrated}
           variant="outline"
@@ -130,18 +123,19 @@ export function Navigation() {
             ))}
           </div>
         </nav>
-        <div className="mt-auto flex items-center justify-between pr-2.5">
+        <div className="mt-auto grid gap-1">
           <NavLink page={settings} />
-          <ThemeButton />
+          <div className="flex items-center gap-2.5 px-2.5 py-1">
+            <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-border text-[10px] font-semibold">
+              {account.name.slice(0, 2).toUpperCase()}
+            </span>
+            <span className="flex-1 truncate">{account.name}</span>
+            <ThemeButton />
+          </div>
         </div>
       </aside>
       <div className="flex items-center gap-2 border-b px-4 py-2 md:hidden">
-        <Link to="/" className="mr-auto flex items-center gap-2 text-base font-semibold">
-          <span className="grid size-7 place-items-center rounded-md bg-brand text-sm text-white">
-            T
-          </span>
-          Tsumiki
-        </Link>
+        <WorkspaceMenu account={account} />
         <Button
           disabled={!hydrated}
           variant="ghost"

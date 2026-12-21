@@ -2,7 +2,7 @@
 
 Self-hosted Markdown documentation and issue tracking for individuals and small teams.
 
-The foundation includes an English-only app shell, keyboard page navigation, light and dark themes, SQLite storage, and a health endpoint. The workspace and project names are placeholders. Authentication, editing and collaboration are on the [roadmap](docs/PLAN.md).
+The English interface supports email and password sign-in, optional OIDC, and personal and shared workspaces. The board, issue list, todos, inbox, and docs are empty views pending the next [milestones](docs/PLAN.md).
 
 ## Run with Docker Compose
 
@@ -17,6 +17,12 @@ curl --fail http://127.0.0.1:3000/api/health
 ```
 
 Open [Tsumiki](http://localhost:3000) and press Ctrl+K or ⌘K to jump to a page. Compose binds to loopback and keeps SQLite in the named volume mounted at `/data`. Use `docker compose down` to stop the app and preserve the volume.
+
+## First sign-in
+
+By default, the first account requires the one-time setup token from `.env` and becomes the instance administrator. Keep the token private. After setup, remove `TSUMIKI_SETUP_TOKEN` from the configuration. The server rejects it for all subsequent signups.
+
+To share a workspace, open **Settings**, create a shared workspace, and generate an invitation for the recipient’s email address. Send the link privately. The recipient signs in or registers with that address and accepts the invitation. Tsumiki does not send email.
 
 ## Local development
 
@@ -49,6 +55,6 @@ pnpm test:e2e
 | `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.                                                 |
 | `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                                                  |
 
-In invite mode, enter the setup token from `.env` when creating the first administrator. Remove the token from the environment after setup. Later registrations need a valid invitation. For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.
+For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.
 
 See the [specification](docs/SPEC.md) and [design guide](docs/DESIGN.md) for product decisions and mockups. Work through [the plan](docs/PLAN.md) one milestone per session.

@@ -28,8 +28,8 @@ function App() {
     <AccountAccess view={view}>
       {view.account && (
         <div className="min-h-dvh md:flex">
-          <Navigation />
-          <main className="min-w-0 flex-1 pb-20 md:pb-0">
+          <Navigation account={view.account} />
+          <main key={view.account.active.id} className="min-w-0 flex-1 pb-20 md:pb-0">
             <Outlet />
           </main>
         </div>
