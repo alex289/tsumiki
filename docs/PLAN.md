@@ -15,7 +15,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Drizzle mit better-sqlite3, WAL-Modus, Migrationen werden beim Serverstart automatisch angewendet
 - [x] Env-Variablen mit zod validieren (`TSUMIKI_URL`, `TSUMIKI_SECRET`, `TSUMIKI_DATA_DIR`, `TSUMIKI_REGISTRATION`, OIDC-Variablen), `.env.example`
 - [x] Oberfläche ausschließlich auf Englisch, ohne Übersetzungsschicht
-- [ ] App-Shell nach Mockup: Seitenleiste, Header, leere Seiten für Board, Todos, Inbox, Docs, Einstellungen
+- [x] App-Shell nach Mockup: Seitenleiste, Header, leere Seiten für Board, Todos, Inbox, Docs, Einstellungen
 - [ ] `GET /api/health`
 - [ ] Dockerfile (Multi-Stage, amd64 + arm64, läuft nicht als root), `docker-compose.yml` mit Volume `/data`
 - [ ] GitHub Actions: lint, format:check, typecheck, test, build, Docker-Image
