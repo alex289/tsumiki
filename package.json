@@ -17,11 +17,20 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-start": "1.170.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.94.0",
     "nitro": "3.0.260610-beta",
+    "radix-ui": "^1.9.1",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

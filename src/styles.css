@@ -1,13 +1,85 @@
-* {
-  box-sizing: border-box;
+@import 'tailwindcss' source('./');
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --z0: #ffffff;
+  --z50: #fafafa;
+  --z100: #f4f4f5;
+  --z200: #e4e4e7;
+  --z300: #d4d4d8;
+  --z500: #71717a;
+  --z600: #52525b;
+  --z700: #3f3f46;
+  --z900: #18181b;
+  --agent: #3730a3;
 }
 
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
+.dark {
+  color-scheme: dark;
+  --z0: #09090b;
+  --z50: #111113;
+  --z100: #1c1c1f;
+  --z200: #27272a;
+  --z300: #3f3f46;
+  --z500: #a1a1aa;
+  --z600: #a1a1aa;
+  --z700: #d4d4d8;
+  --z900: #fafafa;
+  --agent: #c7c7ff;
 }
 
-main {
-  width: min(42rem, calc(100% - 2rem));
-  margin: 4rem auto;
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', monospace;
+  --color-background: var(--z0);
+  --color-foreground: var(--z900);
+  --color-card: var(--z0);
+  --color-card-foreground: var(--z900);
+  --color-popover: var(--z0);
+  --color-popover-foreground: var(--z900);
+  --color-primary: var(--z900);
+  --color-primary-foreground: var(--z0);
+  --color-secondary: var(--z100);
+  --color-secondary-foreground: var(--z700);
+  --color-muted: var(--z50);
+  --color-muted-foreground: var(--z500);
+  --color-subtle: var(--z600);
+  --color-accent: var(--z100);
+  --color-accent-foreground: var(--z900);
+  --color-border: var(--z200);
+  --color-divider: var(--z300);
+  --color-input: var(--z200);
+  --color-agent: var(--agent);
+  --color-brand: #5b5bd6;
+  --color-ring: var(--color-brand);
+  --color-backlog: #a1a1aa;
+  --color-todo: #71717a;
+  --color-in-progress: #d97706;
+  --color-review: var(--color-brand);
+  --color-done: #16a34a;
+  --color-destructive: #dc2626;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+  button:enabled {
+    cursor: pointer;
+  }
 }

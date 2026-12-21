@@ -9,7 +9,7 @@ Erledigte Aufgaben werden hier abgehakt.
 ### M0 · Fundament
 
 - [x] TanStack-Start-Projekt mit React, Vite und TypeScript (strict) über die offizielle CLI anlegen
-- [ ] Tailwind CSS, shadcn/ui (Basisfarbe Zinc), Geist und Geist Mono einrichten, Tokens aus `DESIGN.md` übernehmen
+- [x] Tailwind CSS, shadcn/ui (Basisfarbe Zinc), Geist und Geist Mono einrichten, Tokens aus `DESIGN.md` übernehmen
 - [x] oxlint und oxfmt mit Skripten `lint`, `format`, `format:check` (oxfmt-Version pinnen)
 - [ ] Vitest und Playwright mit je einem Beispieltest
 - [ ] Drizzle mit better-sqlite3, WAL-Modus, Migrationen werden beim Serverstart automatisch angewendet
