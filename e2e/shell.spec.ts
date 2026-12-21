@@ -8,3 +8,8 @@ test('renders Tsumiki with the bundled UI font', async ({ page }) => {
     /Geist Variable/,
   )
 })
+
+test('negotiates the language before hydration', async ({ request }) => {
+  const response = await request.get('/', { headers: { 'accept-language': 'de-AT,en;q=0.5' } })
+  expect(await response.text()).toContain('lang="de"')
+})

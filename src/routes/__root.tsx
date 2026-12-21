@@ -1,8 +1,10 @@
+import { getPreferences } from '../lib/preferences'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
+  loader: () => getPreferences(),
   head: () => ({
     meta: [
       {
@@ -28,7 +30,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang={Route.useLoaderData().locale}>
       <head>
         <HeadContent />
       </head>
