@@ -1,3 +1,5 @@
+import { grantCommand } from './credentials'
+import { grants } from '../server/domain/grants'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { context } from '../server/context'
@@ -13,3 +15,6 @@ export const authorizeClient = createServerFn({ method: 'POST' })
     }),
   )
   .handler(({ data }) => consent(context(), data))
+export const manageGrants = createServerFn({ method: 'POST' })
+  .validator(grantCommand)
+  .handler(({ data }) => grants(context(), data))

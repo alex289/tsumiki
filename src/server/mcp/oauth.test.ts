@@ -5,7 +5,7 @@ import { handleAuth } from '../auth'
 import { cookies, testInstance } from '../auth/test-support'
 import { accountView } from '../domain/workspaces'
 import { projectAction } from '../domain/projects'
-import { consent } from '../domain/grants'
+import { grants, consent } from '../domain/grants'
 import { handleMcp } from './handler'
 const base = 'http://localhost:3000'
 const resource = base + '/mcp'
@@ -119,6 +119,20 @@ test('OAuth discovery, explicit signed consent and PKCE bind an MCP client to th
       (await client.callTool({ name: 'create_issue', arguments: { title: 'Forbidden' } })).isError,
     ).toBe(true)
     await authorize()
+    const [grant] = (await grants(ctx, { action: 'list', workspaceId })).entries
+    expect(grant.name).toBe('Test agent')
+    await grants(ctx, { action: 'revoke', workspaceId, id: grant.id })
+    expect(
+      (
+        await handleMcp(
+          new Request(resource, {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + access_token },
+          }),
+          ctx,
+        )
+      ).status,
+    ).toBe(401)
   } finally {
     await client.close()
   }

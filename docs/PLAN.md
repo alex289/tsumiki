@@ -95,7 +95,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 - [x] MCP-Server unter `/mcp` mit den Tools aus der Spec, als dünne Hülle um die Domain-Funktionen
 - [x] OAuth für MCP-Clients über das MCP-Plugin von Better Auth
-- [ ] API-Keys mit Scopes `read` und `write`, optional pro Projekt
+- [x] API-Keys mit Scopes `read` und `write`, optional pro Projekt
 - [ ] Einstellungen → Integrationen nach Mockup: Endpoint, Zugänge, Widerrufen
 - [ ] Activity Log zeigt „via MCP“ mit Client-Namen
 - [ ] Benachrichtigungs-Ereignisse aus der Spec vollständig, Bündeln innerhalb weniger Minuten

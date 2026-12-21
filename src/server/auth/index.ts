@@ -1,3 +1,4 @@
+import { apiKey } from '@better-auth/api-key'
 import { oauthPlugins } from './oauth'
 import { randomUUID } from 'node:crypto'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
@@ -55,6 +56,7 @@ export function createAuth(db: Database, env: Environment) {
     },
     plugins: [
       passkeys(db, env),
+      apiKey({ enableMetadata: true, defaultPrefix: 'tsk_', enableSessionForAPIKeys: false }),
       ...oauthPlugins(env.TSUMIKI_URL),
       organization({ requireEmailVerificationOnInvitation: false }),
       ...oidc,

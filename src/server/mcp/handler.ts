@@ -8,7 +8,7 @@ import { readEnv } from '../env'
 import { serveTools } from './server'
 
 const claims = z.object({ sub: z.string(), azp: z.string(), grant: z.string(), scope: z.string() })
-export function handleMcp(
+export async function handleMcp(
   request: Request,
   { auth, db, env }: Omit<Context, 'headers'> = {
     auth: getAuth(),
@@ -19,6 +19,30 @@ export function handleMcp(
   const origin = request.headers.get('origin')
   const resource = new URL('/mcp', env.TSUMIKI_URL)
   if (origin && origin !== resource.origin) return new Response(null, { status: 403 })
+  const key = request.headers.get('authorization')?.match(/^Bearer (tsk_\S{1,256})$/i)?.[1]
+  if (key) {
+    const result = await auth.api.verifyApiKey({ body: { key } })
+    const metadata = z.object({ grant: z.string() }).safeParse(result.key?.metadata)
+    if (result.valid && result.key && metadata.success) {
+      try {
+        const agent = resolveGrant(
+          db,
+          'api_key',
+          result.key.referenceId,
+          result.key.id,
+          metadata.data.grant,
+          ['read', 'write'],
+        )
+        if (agent) return serveTools(request, db, agent)
+      } catch {
+        /* Revoked membership or invalid binding. */
+      }
+    }
+    return new Response(null, {
+      status: 401,
+      headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' },
+    })
+  }
   return requireMcpAuth(
     auth,
     (req, token) => {

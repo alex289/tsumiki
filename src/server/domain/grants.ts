@@ -1,3 +1,5 @@
+import type { GrantCommand } from '../../lib/credentials'
+import { apikey, oauthConsent, oauthRefreshToken, oauthAccessToken } from '../db/schema'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -89,4 +91,75 @@ export function resolveGrant(
     scopes: grant.scopes.filter((s) => scopes.includes(s)),
     origin: { source, clientName: grant.name },
   }
+}
+
+export async function grants(ctx: Context, input: GrantCommand) {
+  const { db, auth } = ctx
+  const { workspaceId, actor } = await access(ctx, input.workspaceId)
+  const own = and(eq(agentGrant.workspaceId, workspaceId), eq(agentGrant.userId, actor))
+  let secret: string | undefined
+  if (input.action === 'create') {
+    const { name, projectId } = input
+    const scopes = [...new Set(input.scopes)]
+    checkProject(db, workspaceId, projectId)
+    const id = randomUUID()
+    const key = await auth.api.createApiKey({
+      body: { userId: actor, name, metadata: { grant: JSON.stringify([workspaceId, id]) } },
+    })
+    db.insert(agentGrant)
+      .values({
+        id,
+        workspaceId,
+        userId: actor,
+        credentialId: key.id,
+        source: 'api_key',
+        name,
+        projectId,
+        scopes,
+        createdAt: new Date(),
+      })
+      .run()
+    secret = key.key
+  } else if (input.action === 'revoke') {
+    db.transaction((tx) => {
+      const row = tx
+        .delete(agentGrant)
+        .where(and(own, eq(agentGrant.id, input.id)))
+        .returning()
+        .get()
+      if (!row) throw new WorkspaceError('Grant unavailable.')
+      if (row.source === 'api_key') {
+        tx.delete(apikey)
+          .where(and(eq(apikey.id, row.credentialId), eq(apikey.referenceId, actor)))
+          .run()
+      } else {
+        const ref = JSON.stringify([workspaceId, row.id])
+        for (const table of [oauthAccessToken, oauthRefreshToken, oauthConsent]) {
+          tx.delete(table)
+            .where(
+              and(
+                eq(table.userId, actor),
+                eq(table.referenceId, ref),
+                eq(table.clientId, row.credentialId),
+              ),
+            )
+            .run()
+        }
+      }
+    })
+  }
+  const entries = db
+    .select({
+      id: agentGrant.id,
+      name: agentGrant.name,
+      source: agentGrant.source,
+      scopes: agentGrant.scopes,
+      projectId: agentGrant.projectId,
+      createdAt: agentGrant.createdAt,
+      lastUsedAt: agentGrant.lastUsedAt,
+    })
+    .from(agentGrant)
+    .where(own)
+    .all()
+  return { endpoint: new URL('/mcp', ctx.env.TSUMIKI_URL).href, entries, secret }
 }

@@ -1,3 +1,6 @@
+import { grants } from '../domain/grants'
+import { handleMcp } from './handler'
+import { apikey } from '../db/schema'
 import { test, expect } from 'vitest'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { testInstance, cookies } from '../auth/test-support'
@@ -92,4 +95,59 @@ test('agents can work on issues, todos, comments and linked docs only inside the
   expect(() => run('get_doc', { projectId: other, docId }, limited)).toThrow(WorkspaceError)
   for (const name of Object.keys(tools) as (keyof typeof tools)[])
     expect(() => run(name, {}, { ...agent, workspaceId: foreign })).toThrow(WorkspaceError)
+})
+
+test('API keys grant independent scoped tools and only their owner can manage them', async () => {
+  const {
+    ctx,
+    agent: { workspaceId },
+    foreign,
+    projectId,
+    other,
+  } = await setup()
+  const create = { action: 'create', workspaceId, projectId, name: 'CI', scopes: ['read'] } as const
+  for (const action of ['list', 'create', 'revoke'] as const)
+    await expect(
+      grants(ctx, { ...create, action, scopes: ['read'], id: 'x', workspaceId: foreign }),
+    ).rejects.toThrow(WorkspaceError)
+  await expect(grants(ctx, { ...create, projectId: 'unknown', scopes: ['read'] })).rejects.toThrow(
+    WorkspaceError,
+  )
+  for (const scope of ['read', 'write'] as const) {
+    const { secret, entries } = await grants(ctx, { ...create, scopes: [scope] })
+    expect(secret).toMatch(/^tsk_/)
+    expect(ctx.db.select().from(apikey).get()?.key).not.toEqual(secret)
+    expect((await grants(ctx, { action: 'list', workspaceId })).secret).toBeUndefined()
+    const headers = { authorization: 'Bearer ' + secret }
+    const url = new URL('http://localhost:3000/mcp')
+    const client = new Client({ name: 'CI', version: '1' })
+    await client.connect(
+      new StreamableHTTPClientTransport(url, {
+        requestInit: { headers },
+        fetch: async (url, init) => handleMcp(new Request(url, init), ctx),
+      }),
+    )
+    try {
+      const names = (await client.listTools()).tools.map((t) => t.name)
+      expect(names.sort()).toEqual(
+        Object.entries(tools)
+          .filter(([, t]) => t[1] === scope)
+          .map(([k]) => k)
+          .sort(),
+      )
+      if (scope === 'write') {
+        for (const id of [projectId, other]) {
+          const result = await client.callTool({
+            name: 'create_issue',
+            arguments: { projectId: id, title: 'Build' },
+          })
+          expect(!!result.isError).toBe(id !== projectId)
+        }
+      }
+      await grants(ctx, { action: 'revoke', workspaceId, id: entries[0].id })
+      expect((await handleMcp(new Request(url, { method: 'POST', headers }), ctx)).status).toBe(401)
+    } finally {
+      await client.close()
+    }
+  }
 })
