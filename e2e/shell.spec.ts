@@ -67,3 +67,23 @@ test('keeps navigation in reach on a narrow screen', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }).click()
   await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible()
 })
+test('profile theme controls server HTML, refreshes the cookie and follows system changes', async ({
+  page,
+}) => {
+  await page.goto('/settings')
+  const theme = page.getByRole('group', { name: 'Theme' })
+  await theme.getByRole('button', { name: 'Dark', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.context().clearCookies({ name: 'tsumiki-theme' })
+  const response = await page.reload()
+  expect(await response!.text()).toMatch(/<html[^>]+class="dark"/)
+  expect((await page.context().cookies()).find((c) => c.name === 'tsumiki-theme')?.value).toBe(
+    'dark',
+  )
+  await theme.getByRole('button', { name: 'System' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('html')).toHaveClass('dark')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).not.toHaveClass('dark')
+})

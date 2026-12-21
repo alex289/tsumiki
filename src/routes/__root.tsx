@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { HeadContent, Scripts, createRootRoute, Outlet } from '@tanstack/react-router'
 import { ProjectProvider } from '../components/projects'
 import { projectSearch } from '../lib/project'
@@ -44,12 +45,28 @@ function App() {
   )
 }
 
-const themeScript = `const theme = document.cookie.match(/(?:^|; *)tsumiki-theme=(light|dark)(?:;|$)/)?.[1];
-if (theme === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');`
+const themeScript = `if (document.documentElement.dataset.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');`
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const theme = Route.useLoaderData()?.theme ?? 'system'
+  useEffect(() => {
+    const system = matchMedia('(prefers-color-scheme: dark)')
+    const sync = () =>
+      document.documentElement.classList.toggle(
+        'dark',
+        theme === 'dark' || (theme === 'system' && system.matches),
+      )
+    sync()
+    system.addEventListener('change', sync)
+    return () => system.removeEventListener('change', sync)
+  }, [theme])
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme={theme}
+      className={theme === 'dark' ? 'dark' : undefined}
+      suppressHydrationWarning
+    >
       <head>
         <script>{themeScript}</script>
         <HeadContent />

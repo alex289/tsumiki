@@ -10,7 +10,7 @@ import {
   sqliteTable,
   text,
 } from 'drizzle-orm/sqlite-core'
-import { registrationModes } from '../../lib/workspace.ts'
+import { registrationModes, themes } from '../../lib/workspace.ts'
 
 // Instance-wide registration override. Workspace content lives in separate tables.
 export const instanceSettings = sqliteTable(
@@ -41,6 +41,7 @@ export const user = sqliteTable(
     updatedAt: updatedAt(),
     timedMinutes: integer('timed_minutes'),
     allDayTime: text('all_day_time'),
+    theme: text('theme', { enum: themes }).notNull().default('system'),
     timeZone: text('time_zone').notNull().default('UTC'),
     instanceAdmin: integer('instance_admin', { mode: 'boolean' }).notNull().default(false),
     // Only the first registration can claim the setup slot, even under concurrent signups.

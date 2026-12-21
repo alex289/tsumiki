@@ -99,3 +99,18 @@ test('anonymous sessions cannot access workspace data or change settings', async
     actionSchema.safeParse({ action: 'profile', name: 'User', timeZone: 'not-a-zone' }).success,
   ).toBe(false)
 })
+
+test('theme changes belong to the authenticated user across workspaces', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const alice = { ...instance, headers: cookies(await instance.signup('alice@example.org')) }
+  const bob = { ...instance, headers: cookies(await instance.signup('bob@example.org')) }
+  expect((await accountView(alice)).account?.theme).toBe('system')
+  await workspaceAction(alice, { action: 'theme', theme: 'dark' })
+  await workspaceAction(alice, { action: 'create', name: 'Shared' })
+  expect((await accountView(alice)).account?.theme).toBe('dark')
+  expect((await accountView(bob)).account?.theme).toBe('system')
+  expect(actionSchema.safeParse({ action: 'theme', theme: 'invalid' }).success).toBe(false)
+  await expect(
+    workspaceAction({ ...instance, headers: new Headers() }, { action: 'theme', theme: 'light' }),
+  ).rejects.toThrow(WorkspaceError)
+})

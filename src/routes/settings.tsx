@@ -6,7 +6,7 @@ import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { updateAccount } from '../lib/account'
-import { actionSchema, registrationModes } from '../lib/workspace'
+import { actionSchema, themes, registrationModes } from '../lib/workspace'
 
 export const Route = createFileRoute('/settings')({ component: Settings })
 
@@ -130,6 +130,23 @@ function Settings() {
             </Button>
           </form>
           {feedback('profile')}
+          <fieldset disabled={pending}>
+            <legend className="mb-1.5">Theme</legend>
+            <div className="inline-flex rounded-lg bg-accent p-1">
+              {themes.map((theme) => (
+                <button
+                  key={theme[0].toUpperCase() + theme.slice(1)}
+                  type="button"
+                  aria-pressed={account.theme === theme}
+                  className="min-h-9 rounded-md px-4 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:shadow-xs aria-pressed:text-foreground"
+                  onClick={() => save({ action: 'theme', theme }, 'theme')}
+                >
+                  {theme[0].toUpperCase() + theme.slice(1)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {feedback('theme')}
         </Section>
         <Section title="Default reminders" id="reminders">
           <p className="text-sm text-subtle">

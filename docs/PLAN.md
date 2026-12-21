@@ -79,7 +79,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M5 · Theme, Mobil und MVP-Release
 
-- [ ] Hell, Dunkel und System, gespeichert im Profil und als Cookie, ohne Aufblitzen beim Laden
+- [x] Hell, Dunkel und System, gespeichert im Profil und als Cookie, ohne Aufblitzen beim Laden
 - [ ] Mobile Ansicht nach Mockup „Board mobil“: Status-Chips oben, Tab-Leiste unten
 - [ ] PWA-Manifest und Icons aus `docs/brand`
 - [ ] Tastenkürzel (C für neues Issue, ⌘K, Escape)

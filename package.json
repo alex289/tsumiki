@@ -32,6 +32,7 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@js-temporal/polyfill": "^0.5.1",
+    "@lezer/highlight": "^1.2.5",
     "@simplewebauthn/browser": "13.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "1.171.0",

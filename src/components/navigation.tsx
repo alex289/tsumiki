@@ -1,10 +1,11 @@
+import { updateAccount } from '../lib/account'
 import { searchContent } from '../lib/search-api'
 import type { SearchHit } from '../server/domain/search'
 import { DocTree } from './doc-tree'
 import { ProjectNav, useProject } from './projects'
 import { WorkspaceMenu } from './workspace-menu'
 import type { Account } from '../server/domain/workspaces'
-import { Link, useHydrated } from '@tanstack/react-router'
+import { Link, useHydrated, useRouter } from '@tanstack/react-router'
 import {
   MessageSquare,
   Folder,
@@ -78,22 +79,41 @@ function NavLink({ page, indented = false }: { page: Page; indented?: boolean })
 
 function ThemeButton() {
   const hydrated = useHydrated()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState(false)
   return (
-    <Button
-      disabled={!hydrated}
-      variant="outline"
-      size="icon-sm"
-      aria-label="Toggle dark mode"
-      title="Toggle dark mode"
-      onClick={() => {
-        const dark = document.documentElement.classList.toggle('dark')
-        document.cookie =
-          'tsumiki-theme=' + (dark ? 'dark' : 'light') + '; Path=/; Max-Age=31536000; SameSite=Lax'
-      }}
-    >
-      <Moon className="dark:hidden" />
-      <Sun className="hidden dark:block" />
-    </Button>
+    <>
+      <Button
+        disabled={!hydrated || pending}
+        variant="outline"
+        size="icon-sm"
+        aria-label="Toggle dark mode"
+        title="Toggle dark mode"
+        onClick={async () => {
+          setPending(true)
+          setError(false)
+          try {
+            const theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark'
+            const result = await updateAccount({ data: { action: 'theme', theme } })
+            if (result.error) setError(true)
+            else await router.invalidate()
+          } catch {
+            setError(true)
+          } finally {
+            setPending(false)
+          }
+        }}
+      >
+        <Moon className="dark:hidden" />
+        <Sun className="hidden dark:block" />
+      </Button>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          Could not save theme.
+        </p>
+      )}
+    </>
   )
 }
 

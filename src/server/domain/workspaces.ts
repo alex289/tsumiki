@@ -55,8 +55,8 @@ export async function accountView({ auth, db, env, headers }: Context) {
   if (!session) return { policy, account: null }
   const { id, name, email, timeZone, instanceAdmin } = session.user
   const active = requireWorkspace(db, session)
-  const defaults = db
-    .select({ timedMinutes: user.timedMinutes, allDayTime: user.allDayTime })
+  const { theme, ...defaults } = db
+    .select({ theme: user.theme, timedMinutes: user.timedMinutes, allDayTime: user.allDayTime })
     .from(user)
     .where(eq(user.id, id))
     .get()!
@@ -87,7 +87,18 @@ export async function accountView({ auth, db, env, headers }: Context) {
     .all()
   return {
     policy,
-    account: { defaults, id, name, email, timeZone, instanceAdmin, active, workspaces, members },
+    account: {
+      theme,
+      defaults,
+      id,
+      name,
+      email,
+      timeZone,
+      instanceAdmin,
+      active,
+      workspaces,
+      members,
+    },
   }
 }
 export type Account = NonNullable<Awaited<ReturnType<typeof accountView>>['account']>
@@ -133,6 +144,10 @@ export async function workspaceAction(
       await auth.api.acceptInvitation({ headers, body: { invitationId: target.id } })
       return {}
     }
+    case 'theme':
+      requireWorkspace(db, session)
+      db.update(user).set({ theme: input.theme }).where(eq(user.id, actor.id)).run()
+      return {}
     case 'defaults':
       requireWorkspace(db, session)
       db.update(user)

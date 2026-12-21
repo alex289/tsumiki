@@ -15,7 +15,8 @@ import {
 import { Link, useBlocker } from '@tanstack/react-router'
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { classHighlighter } from '@lezer/highlight'
+import { syntaxHighlighting } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown'
 import { Check } from 'lucide-react'
 import type { ProjectView } from '../server/domain/projects'
@@ -116,7 +117,7 @@ function MarkdownEditor({
         history(),
         markdown(),
         wikiCompletion(() => targets.current),
-        syntaxHighlighting(defaultHighlightStyle),
+        syntaxHighlighting(classHighlighter),
         EditorView.lineWrapping,
         keymap.of([
           {

@@ -222,3 +222,23 @@
   color: var(--agent);
   background: color-mix(in srgb, var(--color-brand) 12%, transparent);
 }
+
+.doc-editor .tok-heading,
+.doc-editor .tok-strong {
+  font-weight: 650;
+}
+.doc-editor .tok-emphasis {
+  font-style: italic;
+}
+.doc-editor :is(.tok-link, .tok-url, .tok-keyword, .tok-atom, .tok-string) {
+  color: var(--agent);
+}
+.doc-editor .tok-link {
+  text-decoration: underline;
+}
+.doc-editor :is(.tok-comment, .tok-meta, .tok-punctuation) {
+  color: var(--z600);
+}
+.doc-editor .tok-deleted {
+  text-decoration: line-through;
+}
