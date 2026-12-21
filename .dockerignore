@@ -6,3 +6,4 @@
 !vite.config.ts
 !src/**
 !docs/brand/*.svg
+!public/**

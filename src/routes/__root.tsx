@@ -16,9 +16,12 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
       { title: 'Tsumiki' },
+      { name: 'theme-color', content: '#5b5bd6' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
+      { rel: 'manifest', href: '/manifest.webmanifest' },
+      { rel: 'apple-touch-icon', sizes: '180x180', href: '/icons/tsumiki-180.png' },
       { rel: 'icon', type: 'image/svg+xml', href: icon },
     ],
   }),

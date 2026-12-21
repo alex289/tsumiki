@@ -81,7 +81,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 - [x] Hell, Dunkel und System, gespeichert im Profil und als Cookie, ohne Aufblitzen beim Laden
 - [x] Mobile Ansicht nach Mockup „Board mobil“: Status-Chips oben, Tab-Leiste unten
-- [ ] PWA-Manifest und Icons aus `docs/brand`
+- [x] PWA-Manifest und Icons aus `docs/brand`
 - [ ] Tastenkürzel (C für neues Issue, ⌘K, Escape)
 - [ ] Leere Zustände und Fehlerseiten
 - [ ] README mit Installation per Docker Compose, Konfiguration und Backup

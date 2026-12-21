@@ -4,6 +4,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install -g pnpm@12.22.0 && pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY public ./public
 COPY docs/brand ./docs/brand
 # Nitro traces better-sqlite3's prebuilt binaries for both target architectures.
 RUN pnpm build && mkdir /data && \
