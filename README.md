@@ -2,15 +2,15 @@
 
 Dieses Paket enthält alles, damit Claude Code Tsumiki umsetzen kann.
 
-| Datei | Inhalt |
-| --- | --- |
-| `CLAUDE.md` | Projektregeln für Claude Code: Stack, Befehle, Struktur, Regeln, Arbeitsweise. Claude Code liest sie automatisch. |
-| `docs/SPEC.md` | Die vollständige Spec |
-| `docs/PLAN.md` | Umsetzungsplan in Meilensteinen M0 bis M8 mit Aufgaben und Akzeptanzkriterien |
-| `docs/DESIGN.md` | Farben, Typografie, Komponenten, Screen-Übersicht |
-| `docs/mockups/` | Screenshots und Quellen der Mockups |
-| `docs/brand/` | Logo als SVG (hell, dunkel, App-Icon) |
-| `PROMPTS.md` | Prompts zum Starten und Abschließen von Meilensteinen |
+| Datei            | Inhalt                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE.md`      | Projektregeln für Claude Code: Stack, Befehle, Struktur, Regeln, Arbeitsweise. Claude Code liest sie automatisch. |
+| `docs/SPEC.md`   | Die vollständige Spec                                                                                             |
+| `docs/PLAN.md`   | Umsetzungsplan in Meilensteinen M0 bis M8 mit Aufgaben und Akzeptanzkriterien                                     |
+| `docs/DESIGN.md` | Farben, Typografie, Komponenten, Screen-Übersicht                                                                 |
+| `docs/mockups/`  | Screenshots und Quellen der Mockups                                                                               |
+| `docs/brand/`    | Logo als SVG (hell, dunkel, App-Icon)                                                                             |
+| `PROMPTS.md`     | Prompts zum Starten und Abschließen von Meilensteinen                                                             |
 
 ## So startest du
 

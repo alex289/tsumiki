@@ -1,0 +1,13 @@
+node_modules/
+.output/
+.nitro/
+.tanstack/
+dist/
+.env*
+!.env.example
+*.local
+.DS_Store
+data/
+playwright-report/
+test-results/
+coverage/

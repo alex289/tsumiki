@@ -1,0 +1,13 @@
+{
+  "singleQuote": true,
+  "semi": false,
+  "ignorePatterns": [
+    "src/routeTree.gen.ts",
+    "src/server/db/migrations/**",
+    "pnpm-lock.yaml",
+    "docs/**",
+    "AGENTS.md",
+    "PROMPTS.md",
+    "CLAUDE.md"
+  ]
+}
