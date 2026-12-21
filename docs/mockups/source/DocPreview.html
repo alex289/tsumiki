@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tsumiki Doc-Vorschau</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Caveat:wght@500;700&display=swap">
+<style>.t{--z0:#FFFFFF;--z50:#FAFAFA;--z100:#F4F4F5;--z200:#E4E4E7;--z300:#D4D4D8;--z400:#A1A1AA;--z500:#71717A;--z600:#52525B;--z700:#3F3F46;--z800:#27272A;--z900:#18181B;--ai:#3730A3;--ok:#15803D;color-scheme:light}
+.t.dark{--z0:#09090B;--z50:#111113;--z100:#1C1C1F;--z200:#27272A;--z300:#3F3F46;--z400:#71717A;--z500:#A1A1AA;--z600:#A1A1AA;--z700:#D4D4D8;--z800:#E4E4E7;--z900:#FAFAFA;--ai:#C7C7FF;--ok:#4ADE80;color-scheme:dark}
+
+body{margin:0}
+a{color:var(--z600)}a:hover{color:var(--z900)}
+.nav{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;font-size:14px;color:var(--z700);text-decoration:none}
+.nav:hover{background:var(--z100);color:var(--z900)}
+.key{font-family:'Geist Mono',monospace;font-size:12px;color:var(--z500)}
+.av{width:22px;height:22px;border-radius:999px;background:var(--z200);color:var(--z700);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ln{display:grid;grid-template-columns:40px minmax(0,1fr);min-height:24px}
+.ln>span:first-child{color:var(--z500);text-align:right;padding-right:16px;user-select:none}
+.c{color:#0F766E}
+.t.dark .c{color:#2DD4BF}
+.m{color:var(--z400)}
+.tree{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;font-size:13px;color:var(--z700);text-decoration:none}
+.tree:hover{background:var(--z100);color:var(--z900)}
+.mm{fill:var(--z50);stroke:var(--z400);stroke-width:1.25}
+.mt{fill:var(--z900);font-family:Geist,sans-serif;font-size:13px}
+.ml{stroke:var(--z500);stroke-width:1.5;fill:none}
+.sk{stroke:var(--z800);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hw{font-family:Caveat,cursive;fill:var(--z800)}
+</style>
+</helmet>
+<div class="t {{themeClass}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--z0); font-family: 'Geist', system-ui, sans-serif; color: var(--z900)">
+
+<aside style="flex: 1 1 240px; max-width: 100%; box-sizing: border-box; padding: 16px 12px; background: var(--z50); border-right: 1px solid var(--z200); display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 10px">
+<svg viewBox="0 0 100 100" width="22" height="22" aria-hidden="true"><rect x="5" y="21" width="26" height="26" rx="6" style="fill: var(--z900)"/><rect x="37" y="21" width="26" height="26" rx="6" style="fill: var(--z900)"/><rect x="69" y="21" width="26" height="26" rx="6" style="fill: var(--z900)"/><rect x="37" y="53" width="26" height="26" rx="6" fill="{{accent}}"/></svg>
+<span style="font-size: 18px; font-weight: 600; letter-spacing: -0.03em">tsumiki</span>
+</div>
+<button aria-label="Workspace wechseln" style="display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border: 1px solid var(--z200); border-radius: 8px; background: var(--z0); font: inherit; color: var(--z900); text-align: left"><span style="width: 26px; height: 26px; border-radius: 7px; background: var(--z200); color: var(--z700); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none">OS</span><span style="flex: 1; display: flex; flex-direction: column; line-height: 1.25"><span style="font-size: 13px; font-weight: 600">Open-Source-Team</span><span style="font-size: 11px; color: var(--z500)">3 Mitglieder</span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--z500)"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button>
+<button style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid var(--z200); border-radius: 8px; background: var(--z0); font: inherit; font-size: 14px; color: var(--z500); text-align: left">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<span style="flex: 1">Suchen …</span><span class="key">⌘K</span>
+</button>
+<nav style="display: flex; flex-direction: column; gap: 2px" aria-label="Allgemein">
+<a class="nav" href="Inbox.dc.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5 5h14l2 8v6H3v-6z"/></svg>Inbox<span style="margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; box-sizing: border-box; border-radius: 999px; background: {{accent}}; color: white; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center">3</span></a>
+<a class="nav" href="Todos.dc.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>Todos</a>
+</nav>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="padding: 0 10px 6px; font-size: 12px; font-weight: 500; color: var(--z500)">Projekte</div>
+<div class="nav" style="font-weight: 600; color: var(--z900)"><span style="width: 18px; height: 18px; border-radius: 5px; background: {{accent}}; color: white; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">T</span>Tsumiki</div>
+<div style="display: flex; flex-direction: column; gap: 2px; padding-left: 18px">
+<a class="nav" href="Main.dc.html">Board</a>
+<a class="nav" href="Issue.dc.html">Issues</a>
+<a class="nav" href="Doc.dc.html" style="background: var(--z100); color: var(--z900); font-weight: 500" aria-current="page">Docs</a>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--z200); padding-top: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 0 8px 6px"><span style="font-size: 12px; font-weight: 500; color: var(--z500)">Docs</span><button aria-label="Neues Doc" style="width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--z600); display: inline-flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
+<div class="tree" style="font-weight: 500; color: var(--z900)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Architektur</div>
+<div style="display: flex; flex-direction: column; gap: 1px; padding-left: 20px">
+<a class="tree" href="#">Auth-Konzept</a>
+<a class="tree" href="#">Datenmodell</a>
+<a class="tree" href="Doc.dc.html">MCP-Tools</a>
+<a class="tree" href="DocPreview.dc.html" style="background: {{accentSoft}}; color: var(--z900); font-weight: 500" aria-current="page">Status-Workflow</a>
+<a class="tree" href="#">Deployment</a>
+</div>
+<div class="tree"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Notizen</div>
+<a class="tree" href="#" style="padding-left: 28px">Roadmap</a>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 2px">
+<a class="nav" href="Settings.dc.html"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Einstellungen</a>
+<div class="nav"><span class="av">AK</span>Alex<button aria-label="Hell oder dunkel" onClick="{{toggleTheme}}" style="margin-left: auto; width: 30px; height: 30px; border: 1px solid var(--z200); border-radius: 8px; background: var(--z0); color: var(--z700); display: inline-flex; align-items: center; justify-content: center; cursor: pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button></div>
+</div>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--z200)">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 14px">
+<span style="color: var(--z500)">Tsumiki</span><span style="color: var(--z300)">/</span><span style="color: var(--z500)">Architektur</span><span style="color: var(--z300)">/</span><span style="font-weight: 600">Status-Workflow</span>
+</div>
+<div style="flex: 1"></div>
+<div style="display: inline-flex; padding: 3px; border-radius: 8px; background: var(--z100)">
+<a href="Doc.dc.html" style="height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; color: var(--z600); text-decoration: none; display: inline-flex; align-items: center">Bearbeiten</a>
+<button style="height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--z0); box-shadow: 0 1px 2px rgba(0,0,0,.12); font: inherit; font-size: 13px; font-weight: 500; color: var(--z900)">Vorschau</button>
+</div>
+</header>
+<div style="display: flex; flex-wrap: wrap; flex: 1">
+<article style="flex: 999 1 480px; min-width: 0; box-sizing: border-box; padding: 36px 40px 56px; display: flex; flex-direction: column; gap: 20px; max-width: 860px; font-size: 15px; line-height: 1.65; color: var(--z800)">
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; color: var(--z900)">Status-Workflow</h1>
+<p style="margin: 0">So wandert ein Issue durch die Status des Projekts. Agents dürfen über MCP nur Status aus dem eigenen Projekt setzen, Details in <a class="wl" href="Doc.dc.html" style="display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 5px; background: var(--z100); color: var(--z900); text-decoration: none; font-weight: 500"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/></svg>MCP-Tools</a>.</p>
+<figure style="margin: 0; border: 1px solid var(--z200); border-radius: 12px; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between"><span class="key">mermaid</span><button style="height: 26px; padding: 0 10px; border: 1px solid var(--z200); border-radius: 6px; background: var(--z0); font: inherit; font-size: 12px; color: var(--z700)">Quelltext</button></div>
+<svg viewBox="0 0 680 210" width="100%" role="img" aria-label="Flussdiagramm: Backlog, Todo, In Arbeit, Review, Erledigt; Review kann zurück zu In Arbeit; ein Agent über MCP setzt In Arbeit">
+<defs><marker id="mar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill: var(--z500)"/></marker></defs>
+<path class="ml" d="M116 80H140" marker-end="url(#mar)"/><path class="ml" d="M248 80H272" marker-end="url(#mar)"/><path class="ml" d="M380 80H404" marker-end="url(#mar)"/><path class="ml" d="M512 80H536" marker-end="url(#mar)"/>
+<path class="ml" d="M458 60V30H326V56" marker-end="url(#mar)"/>
+<text x="392" y="22" text-anchor="middle" class="mt" style="font-size: 12px; fill: var(--z500)">Änderungen nötig</text>
+<path class="ml" d="M326 160V104" marker-end="url(#mar)" stroke-dasharray="5 4"/>
+<text x="336" y="136" class="mt" style="font-size: 12px; fill: var(--z500)">setzt Status</text>
+<rect class="mm" x="12" y="60" width="104" height="40" rx="8"/><text x="64" y="85" text-anchor="middle" class="mt">Backlog</text>
+<rect class="mm" x="144" y="60" width="104" height="40" rx="8"/><text x="196" y="85" text-anchor="middle" class="mt">Todo</text>
+<rect class="mm" x="276" y="60" width="104" height="40" rx="8" style="stroke: #D97706"/><text x="328" y="85" text-anchor="middle" class="mt">In Arbeit</text>
+<rect class="mm" x="408" y="60" width="104" height="40" rx="8" style="stroke: #5B5BD6"/><text x="460" y="85" text-anchor="middle" class="mt">Review</text>
+<rect class="mm" x="540" y="60" width="104" height="40" rx="8" style="stroke: #16A34A"/><text x="592" y="85" text-anchor="middle" class="mt">Erledigt</text>
+<rect class="mm" x="262" y="160" width="132" height="36" rx="18" stroke-dasharray="4 3"/><text x="328" y="183" text-anchor="middle" class="mt">Agent über MCP</text>
+</svg>
+</figure>
+<h2 style="margin: 12px 0 0; font-size: 18px; font-weight: 600; color: var(--z900)">Mobilansicht</h2>
+<p style="margin: 0">Erste Skizze für das Board auf dem Handy. Noch offen ist, wo die Status sitzen.</p>
+<figure style="margin: 0; border: 1px solid var(--z200); border-radius: 12px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--z200)">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--z500)"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>
+<span class="key" style="flex: 1">skizze-board-mobil.excalidraw</span>
+<button style="height: 28px; padding: 0 12px; border: 1px solid var(--z200); border-radius: 6px; background: var(--z0); font: inherit; font-size: 12px; color: var(--z700)">Bearbeiten</button>
+</div>
+<svg viewBox="0 0 680 280" width="100%" role="img" aria-label="Handskizze: Handy mit Board-Spalten, Pfeil zum Wischen zwischen Spalten, Karte antippen öffnet Details" style="display: block; background: var(--z50)">
+<path class="sk" d="M62 22c40-2 90-1 128 1 3 70 2 160 0 236-42 2-88 1-128-1-2-80-3-160 0-236z"/>
+<path class="sk" d="M64 52c38 1 84 0 125 1"/>
+<path class="sk" d="M110 36c10 0 22 1 32 0" style="stroke-width: 3"/>
+<path class="sk" d="M78 68c30-1 66 0 96 1 1 16 0 28 0 40-30 1-66 0-96-1-1-12-1-26 0-40z" style="fill: #5B5BD626"/>
+<path class="sk" d="M86 82c20 0 46 1 64 0M86 96c14 0 28 0 40 1" style="stroke-width: 1.5"/>
+<path class="sk" d="M78 122c30-1 66 0 96 1 1 16 0 28 0 40-30 1-66 0-96-1-1-12-1-26 0-40z"/>
+<path class="sk" d="M86 136c22 1 44 0 62 0" style="stroke-width: 1.5"/>
+<path class="sk" d="M78 176c30-1 66 0 96 1 1 14 0 26 0 36-30 1-66 0-96-1-1-12-1-24 0-36z"/>
+<path class="sk" d="M110 236c8 2 24 2 32 0" style="stroke-width: 3"/>
+<path class="sk" d="M214 78c40-14 92-14 136 4"/><path class="sk" d="M338 70l14 13-18 6"/>
+<text x="226" y="62" class="hw" style="font-size: 24px; font-weight: 700">Spalten wischen</text>
+<path class="sk" d="M190 142c50 10 100 20 150 18"/><path class="sk" d="M328 150l14 10-16 8"/>
+<text x="204" y="196" class="hw" style="font-size: 22px">Karte antippen = Detail</text>
+<path class="sk" d="M442 40c66-2 150-1 222 1 2 64 1 130 0 196-66 2-150 1-222-1-2-66-3-132 0-196z" stroke-dasharray="7 6"/>
+<text x="460" y="76" class="hw" style="font-size: 26px; font-weight: 700">Offene Frage:</text>
+<text x="460" y="110" class="hw" style="font-size: 22px">Status-Leiste oben</text>
+<text x="460" y="138" class="hw" style="font-size: 22px">oder Tabs unten?</text>
+<path class="sk" d="M464 172c24 8 48 8 72 0M560 170c22 10 46 10 70 2" style="stroke-width: 1.5"/>
+</svg>
+</figure>
+</article>
+<aside aria-label="Verknüpfungen" style="flex: 1 1 260px; max-width: 100%; box-sizing: border-box; padding: 28px 20px; border-left: 1px solid var(--z200); display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 12px; font-weight: 600; color: var(--z600)">Backlinks · 2</h2>
+<a href="Main.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--z200); border-radius: 8px; text-decoration: none; color: var(--z900)"><span style="display: flex; gap: 8px; align-items: center"><span class="key">TSU-14</span><span style="font-size: 11px; color: var(--z500)">Review</span></span><span style="font-size: 13px; font-weight: 500">Eigene Status mit festen Kategorien</span></a>
+<a href="Doc.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--z200); border-radius: 8px; text-decoration: none; color: var(--z900)"><span style="font-size: 11px; color: var(--z500)">Doc</span><span style="font-size: 13px; font-weight: 500">MCP-Tools</span></a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--z600)">Gliederung</h2>
+<a href="#" style="font-size: 13px; text-decoration: none; color: var(--z900)">Status-Workflow</a>
+<a href="#" style="font-size: 13px; text-decoration: none; padding-left: 12px">Mobilansicht</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--z600)">Eingebettet</h2>
+<span style="font-size: 13px">1 Mermaid-Diagramm</span>
+<span style="font-size: 13px">1 Skizze</span>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":true},"accent":{"editor":"color","default":"#5B5BD6","options":["#5B5BD6","#0D9488","#E5484D","#D97706"]},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#5B5BD6';
+    const s = this.state || {};
+    const dark = s.dark !== undefined ? s.dark : (this.props.dark ?? true);
+    return { accent, accentSoft: accent + '1F', themeClass: dark ? 'dark' : '', toggleTheme: () => this.setState({ dark: !dark }) };
+  }
+}
+</script>
+</body>
+</html>
