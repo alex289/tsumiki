@@ -1,3 +1,5 @@
+import SQLite from 'better-sqlite3'
+import { readFileSync, readdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -60,4 +62,32 @@ test('online backup captures WAL writes and restore refuses existing or invalid 
   } finally {
     copy.$client.close()
   }
+})
+
+test('upgrading a populated M5 inbox retains read state, grouping defaults and delivery keys', ({
+  onTestFinished,
+}) => {
+  const db = new SQLite(':memory:')
+  onTestFinished(() => {
+    db.close()
+  })
+  const folder = 'src/server/db/migrations'
+  const migrations = readdirSync(folder)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+  const apply = (files: string[]) =>
+    db.transaction(() => {
+      for (const file of files) db.exec(readFileSync(join(folder, file), 'utf8'))
+    })()
+  apply(migrations.filter((file) => file < '0017'))
+  db.exec(`
+ INSERT INTO user(id,name,email,created_at,updated_at) VALUES('u','Tester','test@example.org',1,1);
+ INSERT INTO organization(id,name,slug,created_at) VALUES('w','Shared','shared',1);
+ INSERT INTO issue(id,workspace_id,title,body,priority,rank,created_by,created_at,updated_at) VALUES('i','w','Ship','','None','a0','u',1,1);
+ INSERT INTO notification(id,workspace_id,issue_id,user_id,kind,delivery_key,created_at,read_at) VALUES('n','w','i','u','reminder','r',1,2);`)
+  apply(migrations.filter((file) => file >= '0017'))
+  expect(
+    db.prepare("SELECT * FROM notification WHERE workspace_id='w' AND user_id='u'").get(),
+  ).toMatchObject({ id: 'n', delivery_key: 'r', read_at: 2, inbox: 1, count: 1 })
+  expect(db.pragma('foreign_key_check')).toEqual([])
 })
