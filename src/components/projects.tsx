@@ -30,7 +30,7 @@ export function useProject() {
   return value
 }
 export function ProjectProvider({ account, children }: { account: Account; children: ReactNode }) {
-  const { project: projectId } = useSearch({ from: '__root__' })
+  const { project: projectId, issue: issueId } = useSearch({ from: '__root__' })
   const workspaceId = account.active.id
   const [view, setView] = useState<ProjectView | null>(null)
   const [failed, setFailed] = useState(false)
@@ -39,7 +39,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
   const reload = useCallback(async () => {
     const n = ++revision.current
     try {
-      const result = await getProject({ data: { workspaceId, projectId } })
+      const result = await getProject({ data: { workspaceId, projectId, issueId } })
       if (n === revision.current) {
         setView(result)
         setFailed(false)
@@ -47,7 +47,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     } catch {
       if (n === revision.current) setFailed(true)
     }
-  }, [workspaceId, projectId])
+  }, [workspaceId, projectId, issueId])
   useEffect(() => {
     const start = window.setTimeout(reload, 0)
     return () => window.clearTimeout(start)

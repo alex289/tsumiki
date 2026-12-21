@@ -246,3 +246,22 @@ export const issueLabel = sqliteTable(
   },
   (t) => [uniqueIndex('issue_label_unique').on(t.workspaceId, t.issueId, t.labelId)],
 )
+
+export const relation = sqliteTable(
+  'relation',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    targetId: text('target_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['blocks', 'parent', 'relates'] }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('issue_relation').on(t.workspaceId, t.sourceId, t.type, t.targetId),
+    index('relation_target').on(t.workspaceId, t.targetId),
+  ],
+)

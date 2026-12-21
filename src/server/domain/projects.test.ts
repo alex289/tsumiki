@@ -119,3 +119,39 @@ test('issues get independent sequential keys, with validated status, labels, eff
   ).rejects.toThrow(WorkspaceError)
   expect((await b.view()).issues[0].title).toBe('Hidden')
 })
+test('relations are bidirectional, workspace-scoped and acyclic for parent links', async () => {
+  const { a, b } = await projects()
+  const issueId = await a.add('Parent')
+  const targetId = await a.add('Child')
+  const hidden = await b.add('Hidden')
+  const link = {
+    action: 'link',
+    projectId: a.projectId,
+    issueId,
+    targetId,
+    reverse: false,
+    type: 'parent',
+  } as const
+  const read = (id: string) =>
+    projectView(a.ctx, { workspaceId: a.workspaceId, projectId: a.projectId, issueId: id })
+  const relationId = await a.run(link)
+  expect((await read(issueId)).detail?.relations[0].label).toBe('Parent of')
+  expect((await read(targetId)).detail?.relations[0].label).toBe('Sub-issue of')
+  expect((await read(hidden)).detail).toBeNull()
+  await expect(a.run({ ...link, reverse: true })).rejects.toThrow(WorkspaceError)
+  await expect(a.run({ ...link, targetId: hidden })).rejects.toThrow(WorkspaceError)
+  await expect(
+    b.run({ action: 'unlink', projectId: b.projectId, issueId: hidden, relationId }),
+  ).rejects.toThrow(WorkspaceError)
+  await a.run({ action: 'unlink', projectId: a.projectId, issueId, relationId })
+  await a.run({ ...link, type: 'blocks', reverse: true })
+  await a.run({ ...link, type: 'relates' })
+  expect((await read(issueId)).detail?.relations.map((r) => r.label).sort()).toEqual([
+    'Blocked by',
+    'Relates to',
+  ])
+  expect((await read(targetId)).detail?.relations.map((r) => r.label).sort()).toEqual([
+    'Blocks',
+    'Relates to',
+  ])
+})

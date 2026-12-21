@@ -1,3 +1,4 @@
+import type { ProjectAccess } from './projects'
 import { randomUUID } from 'node:crypto'
 import { and, eq, or, isNull, desc, inArray } from 'drizzle-orm'
 import { generateKeyBetween } from 'fractional-indexing'
@@ -7,8 +8,8 @@ import type { Database } from '../auth/registration'
 import { project, status, member, issue, label, issueLabel } from '../db/schema'
 import { WorkspaceError } from './workspaces'
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-type IssueCommand = Exclude<Command, { action: 'project' | 'status' }>
+export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+type IssueCommand = Extract<Command, { action: 'issue' | 'update' | 'label' }>
 
 function visibleLabels(db: Database | Tx, workspaceId: string, projectId: string | null) {
   return db
@@ -24,7 +25,7 @@ function visibleLabels(db: Database | Tx, workspaceId: string, projectId: string
     .all()
 }
 
-export function issueView(db: Database, workspaceId: string, projectId?: string) {
+export function issueView(db: Database, { workspaceId }: ProjectAccess, projectId?: string) {
   const issues = projectId
     ? db
         .select()
@@ -59,7 +60,7 @@ export function issueView(db: Database, workspaceId: string, projectId?: string)
   }
 }
 
-export function issueAction(tx: Tx, workspaceId: string, actor: string, command: IssueCommand) {
+export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, command: IssueCommand) {
   const { projectId } = command
   const current = projectId
     ? tx

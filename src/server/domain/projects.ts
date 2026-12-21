@@ -1,3 +1,4 @@
+import { issueDetails, linkIssues } from './relations'
 import { issueView, issueAction } from './issues'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
@@ -5,15 +6,22 @@ import { project, status } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
 import { type Context, requireWorkspace, WorkspaceError } from './workspaces'
 
+const authorized = Symbol()
+export type ProjectAccess = Awaited<ReturnType<typeof access>>
 async function access({ auth, headers, db }: Context, workspaceId: string) {
   const session = await auth.api.getSession({ headers })
   if (!session) throw new WorkspaceError('Sign in to continue.')
   const active = requireWorkspace(db, session, workspaceId)
-  return { actor: session.user.id, canManage: active.role === 'owner' || active.role === 'admin' }
+  return {
+    [authorized]: true,
+    workspaceId,
+    actor: session.user.id,
+    canManage: active.role === 'owner' || active.role === 'admin',
+  }
 }
 
-export async function projectView(ctx: Context, { workspaceId, projectId }: ProjectQuery) {
-  const { canManage } = await access(ctx, workspaceId)
+export async function projectView(ctx: Context, { workspaceId, projectId, issueId }: ProjectQuery) {
+  const grant = await access(ctx, workspaceId)
   const { db } = ctx
   const projects = db
     .select()
@@ -30,7 +38,10 @@ export async function projectView(ctx: Context, { workspaceId, projectId }: Proj
         .orderBy(status.position)
         .all()
     : []
-  return { projects, current, canManage, statuses, ...issueView(db, workspaceId, current?.id) }
+  const data = issueView(db, grant, current?.id)
+  const detail =
+    issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
+  return { projects, current, canManage: grant.canManage, statuses, ...data, detail }
 }
 export type ProjectView = Awaited<ReturnType<typeof projectView>>
 
@@ -39,12 +50,14 @@ export async function projectAction(
   workspaceId: string,
   command: Command,
 ): Promise<string> {
-  const { canManage, actor } = await access(ctx, workspaceId)
+  const grant = await access(ctx, workspaceId)
   const { db } = ctx
   return db.transaction((tx) => {
+    if (command.action === 'link' || command.action === 'unlink')
+      return linkIssues(tx, grant, command)
     if (command.action !== 'project' && command.action !== 'status')
-      return issueAction(tx, workspaceId, actor, command)
-    if (!canManage) throw new WorkspaceError('Only owners and admins can manage projects.')
+      return issueAction(tx, grant, command)
+    if (!grant.canManage) throw new WorkspaceError('Only owners and admins can manage projects.')
     if (command.action === 'status') {
       const { projectId, statusId, name, color, category } = command
       const scope = and(eq(status.workspaceId, workspaceId), eq(status.projectId, projectId))

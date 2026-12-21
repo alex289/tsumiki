@@ -1,7 +1,14 @@
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
-export const projectQuery = z.object({ workspaceId: id, projectId: id.optional() })
-export const projectSearch = z.object({ project: id.optional().catch(undefined) })
+export const projectQuery = z.object({
+  workspaceId: id,
+  projectId: id.optional(),
+  issueId: id.optional(),
+})
+export const projectSearch = z.object({
+  project: id.optional().catch(undefined),
+  issue: id.optional().catch(undefined),
+})
 export const categories = ['Backlog', 'Todo', 'In Progress', 'Done', 'Cancelled'] as const
 export const defaultStatuses = [
   ['Backlog', 'Backlog', '#a1a1aa'],
@@ -25,6 +32,15 @@ export const issueFields = z.strictObject({
 })
 export type IssueFields = z.infer<typeof issueFields>
 export const projectCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('link'),
+    issueId: id,
+    projectId: id,
+    targetId: id,
+    type: z.enum(['parent', 'blocks', 'relates']),
+    reverse: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal('unlink'), issueId: id, projectId: id, relationId: id }),
   z.strictObject({
     action: z.literal('label'),
     projectId: id.nullable(),
