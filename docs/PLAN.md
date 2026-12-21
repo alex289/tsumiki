@@ -13,7 +13,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] oxlint und oxfmt mit Skripten `lint`, `format`, `format:check` (oxfmt-Version pinnen)
 - [x] Vitest und Playwright mit je einem Beispieltest
 - [ ] Drizzle mit better-sqlite3, WAL-Modus, Migrationen werden beim Serverstart automatisch angewendet
-- [ ] Env-Variablen mit zod validieren (`TSUMIKI_URL`, `TSUMIKI_SECRET`, `TSUMIKI_DATA_DIR`, `TSUMIKI_REGISTRATION`, OIDC-Variablen), `.env.example`
+- [x] Env-Variablen mit zod validieren (`TSUMIKI_URL`, `TSUMIKI_SECRET`, `TSUMIKI_DATA_DIR`, `TSUMIKI_REGISTRATION`, OIDC-Variablen), `.env.example`
 - [ ] i18n-Grundgerüst mit Deutsch und Englisch
 - [ ] App-Shell nach Mockup: Seitenleiste, Header, leere Seiten für Board, Todos, Inbox, Docs, Einstellungen
 - [ ] `GET /api/health`
