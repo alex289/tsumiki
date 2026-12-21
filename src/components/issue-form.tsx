@@ -49,12 +49,15 @@ export function IssueForm({
           const data = new FormData(e.currentTarget)
           const parsed = issueFields.safeParse({
             ...readSchedule(data, account.timeZone),
-            title: data.get('title'),
-            body: data.get('body'),
+            ...(source?.sourceDueAt ? { dueDate: issue?.dueDate, dueAt: issue?.dueAt } : {}),
+            title: source ? issue?.title : data.get('title'),
+            body: source ? issue?.body : data.get('body'),
             priority: data.get('priority'),
             effort: data.get('effort') || null,
             statusId: source ? issue?.statusId : data.get('statusId'),
-            assigneeId: data.get('assigneeId') || null,
+            assigneeId: source?.assignees.length
+              ? issue?.assigneeId
+              : data.get('assigneeId') || null,
             labelIds: selected,
           })
           if (!parsed.success) return setError('Enter an issue title and check the fields.')
@@ -101,7 +104,7 @@ export function IssueForm({
           className="p-3 border rounded-md resize-y font-mono text-[13px]"
           placeholder="Description in Markdown…"
         />
-        <Schedule item={issue} />
+        <Schedule item={issue} locked={!!source?.sourceDueAt} />
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1">
             Status
@@ -132,8 +135,13 @@ export function IssueForm({
           </label>
           <label className="grid gap-1">
             Assignee
-            <select className={fieldClass} name="assigneeId" defaultValue={issue?.assigneeId ?? ''}>
-              <option value="">Unassigned</option>
+            <select
+              className={fieldClass}
+              name="assigneeId"
+              disabled={!!source?.assignees.length}
+              defaultValue={issue?.assigneeId ?? ''}
+            >
+              <option value="">{source?.assignees.join(', ') || 'Unassigned'}</option>
               {account.members.map((m) => (
                 <option value={m.userId} key={m.id}>
                   {m.name}

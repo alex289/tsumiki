@@ -286,3 +286,155 @@ test('Azure processes map work item states and allow custom mappings without los
   })
   expect(await current()).toBe('Done')
 })
+
+test('assignments stay workspace scoped and source values cannot be overwritten by local edits', async () => {
+  const { ctx, workspaceId, view, add, projectId } = await setup()
+  let person = 'member@example.org'
+  const due = '2027-10-14T06:00:00Z'
+  vi.stubGlobal('fetch', async (url: URL) => {
+    if (url.pathname.endsWith('/wiql')) return Response.json({ workItems: [{ id: 14 }] })
+    if (url.pathname.endsWith('/workitemsbatch'))
+      return Response.json({
+        value: [
+          {
+            id: 14,
+            fields: {
+              'System.Title': 'Item',
+              'System.TeamProject': 'repo',
+              'System.State': 'Active',
+              'System.AssignedTo': { displayName: 'Alex', uniqueName: person },
+              'Microsoft.VSTS.Scheduling.DueDate': due,
+            },
+          },
+        ],
+      })
+    return Response.json({ name: 'repo', id: '8847d451-4ed8-4430-b031-6cb3a02c27a2' })
+  })
+  const result = await connectors(ctx, {
+    ...add,
+    provider: 'azure',
+    webhook: false,
+    process: 'Agile',
+    mapping: azureMappings.Agile,
+  })
+  const item = async () => (await view()).issues.find((i) => i.external?.provider === 'azure')!
+  const before = await item()
+  expect(before).toMatchObject({
+    assigneeId: null,
+    dueAt: new Date(due),
+    external: { assignees: ['Alex'] },
+  })
+  for (const fields of [{ assigneeId: null }, { dueAt: null }, { dueDate: '2027-10-18' }])
+    await expect(
+      projectAction(ctx, workspaceId, { action: 'update', issueId: before.id, projectId, fields }),
+    ).rejects.toThrow('read-only')
+  person = 'Owner@Example.org'
+  await connectors(ctx, { workspaceId, action: 'sync', id: result.changedId! })
+  expect((await item()).assigneeId).toBe((await accountView(ctx)).account!.id)
+})
+test('disconnecting during a poll invalidates the response and clears credentials', async () => {
+  const { ctx, workspaceId, entry, view, fetch, sync, remote } = await setup()
+  let release!: (response: Response) => void
+  const delayed = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  remote.items[0].title = 'Late update'
+  fetch.mockClear().mockImplementationOnce(() => delayed)
+  const pending = sync()
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await connectors(ctx, { workspaceId, action: 'disconnect', id: entry.id })
+  release(Response.json({ id: 42, full_name: 'org/repo' }))
+  await pending
+  expect((await view()).issues[0]).toMatchObject({
+    title: 'Example',
+    external: { connected: false },
+  })
+})
+test('a late token verification cannot reconnect a disconnected source', async () => {
+  const { ctx, workspaceId, entry, fetch } = await setup()
+  let release!: (response: Response) => void
+  const delayed = new Promise<Response>((resolve) => {
+    release = resolve
+  })
+  fetch.mockClear().mockImplementationOnce(() => delayed)
+  const pending = connectors(ctx, {
+    workspaceId,
+    action: 'edit',
+    id: entry.id,
+    token: 'replacement',
+    webhook: true,
+    mapping: githubMapping,
+    intervalMinutes: 5,
+  })
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await connectors(ctx, { workspaceId, action: 'disconnect', id: entry.id })
+  release(Response.json({ id: 42, full_name: 'org/repo' }))
+  await expect(pending).rejects.toThrow('connector changed')
+  expect((await connectors(ctx, { workspaceId, action: 'list' })).entries[0].connected).toBe(false)
+})
+
+test('the first mapped source identity wins and clearing source values restores the local assignment and deadline', async () => {
+  const { ctx, guest, workspaceId, entry, projectId, view, remote, sync } = await setup()
+  const owner = (await accountView(ctx)).account!.id
+  const other = (await accountView(guest)).account!.id
+  const edit = {
+    workspaceId,
+    id: entry.id,
+    action: 'edit',
+    webhook: true,
+    intervalMinutes: 5,
+    mapping: githubMapping,
+  } as const
+  const identity = 'Contributor'
+  await expect(
+    connectors(ctx, { ...edit, identities: [{ identity, userId: other }] }),
+  ).rejects.toThrow('workspace member')
+  const { link } = await workspaceAction(ctx, {
+    action: 'invite',
+    workspaceId,
+    email: 'member@example.org',
+    role: 'member',
+  })
+  await workspaceAction(guest, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  const issueId = (await view()).issues[0].id
+  const local = { assigneeId: owner, dueDate: '2028-07-14' }
+  await projectAction(ctx, workspaceId, { action: 'update', issueId, projectId, fields: local })
+  const due = '2028-06-14T13:00:00Z'
+  Object.assign(remote.items[0], {
+    milestone: { due_on: due },
+    assignees: [
+      { login: 'unmatched' },
+      { login: 'contributor', email: 'owner@example.org' },
+      { login: 'later', email: 'owner@example.org' },
+    ],
+  })
+  await connectors(ctx, { ...edit, identities: [{ identity, userId: other }] })
+  expect((await view()).issues[0]).toMatchObject({
+    assigneeId: other,
+    dueDate: null,
+    dueAt: new Date(due),
+    external: { assignees: ['unmatched', 'contributor', 'later'] },
+  })
+  Object.assign(remote.items[0], {
+    milestone: { due_on: '2028-06-15T13:00:00Z' },
+    assignees: [{ login: 'unknown' }],
+  })
+  await sync()
+  expect((await view()).issues[0].assigneeId).toBeNull()
+  Object.assign(remote.items[0], { milestone: null, assignees: [] })
+  await sync()
+  expect((await view()).issues[0]).toMatchObject({
+    ...local,
+    dueAt: null,
+    external: { assignees: [], sourceDueAt: null },
+  })
+  await projectAction(ctx, workspaceId, {
+    action: 'update',
+    issueId,
+    projectId,
+    fields: { assigneeId: null, dueDate: null },
+  })
+})

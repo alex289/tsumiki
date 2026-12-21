@@ -1,4 +1,10 @@
-import { providers, processes, type Mapping, type ExternalLabel } from '../../lib/connectors.ts'
+import {
+  providers,
+  processes,
+  type Mapping,
+  type IdentityMapping,
+  type ExternalLabel,
+} from '../../lib/connectors.ts'
 import type { Rule } from '../../lib/reminders.ts'
 import { categories, priorities } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
@@ -717,6 +723,10 @@ export const connector = sqliteTable(
     remote: text('remote').notNull(),
     remoteId: text('remote_id').notNull(),
     process: text('process', { enum: processes }),
+    identities: text('identities', { mode: 'json' })
+      .$type<IdentityMapping[]>()
+      .notNull()
+      .default([]),
     mapping: text('mapping', { mode: 'json' }).$type<Mapping>().notNull(),
     intervalMinutes: integer('interval_minutes').notNull(),
     token: text('token'),
@@ -747,6 +757,11 @@ export const externalReference = sqliteTable(
     url: text('url').notNull(),
     state: text('state').notNull(),
     labels: text('labels', { mode: 'json' }).$type<ExternalLabel[]>().notNull(),
+    assignees: text('assignees', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    sourceDueAt: timestamp('source_due_at'),
+    localAssigneeId: text('local_assignee_id').references(() => user.id, { onDelete: 'set null' }),
+    localDueAt: timestamp('local_due_at'),
+    localDueDate: text('local_due_date'),
     lastSyncAt: timestamp('last_sync_at').notNull(),
     missing: integer('missing', { mode: 'boolean' }).notNull().default(false),
   },

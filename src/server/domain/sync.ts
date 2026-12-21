@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, isNotNull, isNull, lte, or } from 'drizzle-orm'
 import { providerNames } from '../../lib/connectors'
 import type { Database, Environment } from '../auth/registration'
-import { connector, externalReference, issue, status } from '../db/schema'
+import { connector, externalReference, issue, status, member, user } from '../db/schema'
 import { adapter } from '../connectors/providers'
 import { type ExternalItem, mappedStatus, SyncError } from '../connectors/interface'
 import { unseal } from '../secrets'
@@ -17,6 +17,17 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
   const { workspaceId } = grant
   const { projectId, provider, id: connectorId, mapping } = source
   const origin = { source: 'connector', clientName: providerNames[provider] } as const
+  const people = tx
+    .select({ id: member.userId, email: user.email })
+    .from(member)
+    .innerJoin(user, eq(member.userId, user.id))
+    .where(eq(member.organizationId, workspaceId))
+    .all()
+  const byEmail = new Map(people.map((person) => [person.email.toLowerCase(), person.id]))
+  const members = new Set(people.map((person) => person.id))
+  const identities = new Map(
+    source.identities.map((row) => [row.identity.toLowerCase(), row.userId]),
+  )
   const statuses = tx
     .select()
     .from(status)
@@ -52,8 +63,47 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
       (provider === 'github' ? state === 'closed' : ['Done', 'Cancelled'].includes(mapping[state]))
     )
       continue
-    const fields = { title, body, statusId }
-    const ref = { labels, state, url, number, lastSyncAt: now, missing: false }
+    const assignees = item.assignees.map((person) => person.name)
+    const sourceDueAt = item.dueAt ? new Date(item.dueAt) : null
+    // Keep local values separate during source ownership. Only restore current members.
+    const localAssigneeId = prior?.ref.assignees.length
+      ? prior.ref.localAssigneeId
+      : (prior?.local.assigneeId ?? null)
+    const localDueAt = prior?.ref.sourceDueAt ? prior.ref.localDueAt : (prior?.local.dueAt ?? null)
+    const localDueDate = prior?.ref.sourceDueAt
+      ? prior.ref.localDueDate
+      : (prior?.local.dueDate ?? null)
+    const matched = item.assignees
+      .map((person) => {
+        const override = identities.get(person.identity.toLowerCase())
+        if (override && members.has(override)) return override
+        return person.email ? byEmail.get(person.email.toLowerCase()) : undefined
+      })
+      .find(Boolean)
+    const assigneeId = assignees.length
+      ? (matched ?? null)
+      : localAssigneeId && members.has(localAssigneeId)
+        ? localAssigneeId
+        : null
+    const dueAt = sourceDueAt ?? localDueAt
+    const dueDate = sourceDueAt ? null : localDueDate
+    const dueChanged =
+      dueAt?.getTime() !== prior?.local.dueAt?.getTime() ||
+      dueDate !== (prior?.local.dueDate ?? null)
+    const fields = { title, body, statusId, assigneeId, ...(dueChanged ? { dueAt, dueDate } : {}) }
+    const ref = {
+      labels,
+      state,
+      url,
+      number,
+      lastSyncAt: now,
+      missing: false,
+      assignees,
+      sourceDueAt,
+      localAssigneeId: assignees.length ? localAssigneeId : null,
+      localDueAt: sourceDueAt ? localDueAt : null,
+      localDueDate: sourceDueAt ? localDueDate : null,
+    }
     const match = and(scope, eq(externalReference.externalId, externalId))
     if (
       prior &&
@@ -61,6 +111,10 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
       prior.local.body === body &&
       prior.local.statusId === statusId &&
       prior.ref.state === state &&
+      prior.local.assigneeId === assigneeId &&
+      !dueChanged &&
+      prior.ref.sourceDueAt?.getTime() === sourceDueAt?.getTime() &&
+      JSON.stringify(prior.ref.assignees) === JSON.stringify(assignees) &&
       JSON.stringify(prior.ref.labels) === JSON.stringify(labels)
     ) {
       tx.update(externalReference).set(ref).where(match).run()
@@ -73,7 +127,6 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
           projectId,
           fields: {
             ...fields,
-            assigneeId: null,
             priority: 'None' as const,
             effort: null,
             labelIds: [],

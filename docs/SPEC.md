@@ -206,6 +206,7 @@ Der Sync läuft nur von GitHub und Azure DevOps nach Tsumiki. Felder aus der Que
 | Titel, Beschreibung | Quelle | Nein |
 | Offen/geschlossen bzw. DevOps-State | Quelle, gemappt auf Status-Kategorie | Nein |
 | Labels/Tags aus der Quelle | Quelle | Nein |
+| Zuweisung und Fälligkeit | Quelle, wenn vorhanden | Nur ohne Quellwert |
 | Priorität, Effort | Tsumiki | Ja |
 | Tsumiki-Labels, Verlinkungen zu Docs, Kommentare | Tsumiki | Ja |
 
@@ -215,6 +216,8 @@ Der Sync läuft nur von GitHub und Azure DevOps nach Tsumiki. Felder aus der Que
 - **Verwaltung:** Owner und Admins verwalten Connectors für GitHub.com und Azure DevOps Services. Standardintervall sind fünf Minuten.
 - **Import:** Neue Issues und Work Items werden nur im offenen Zustand übernommen. Bereits übernommene Einträge folgen auch beim Schließen der Quelle. GitHub ordnet `open` standardmäßig Todo und `closed` Done zu.
 - **Unterbrechungen:** Beim Trennen oder Wegfall eines Eintrags bleiben das Issue und lokale Änderungen erhalten. Der Eintrag wird als nicht mehr synchronisiert gekennzeichnet. Bei erneuter Verbindung erfolgt der Abgleich über die externe ID.
+- **Zuweisung:** Owner und Admins können pro Connector GitHub-Logins und Azure-Identitäten Mitgliedern zuordnen. Manuelle Zuordnungen haben Vorrang vor exakter E-Mail-Übereinstimmung. Das erste zuordenbare Mitglied wird ausgewählt, weitere und unbekannte Namen bleiben sichtbar.
+- **Fälligkeit:** GitHub-Milestone bzw. Azure-Work-Item. Sobald die Quelle Zuweisung oder Fälligkeit entfernt, gilt der zuvor gespeicherte lokale Wert wieder.
 - **Zuordnung:** Ein Connector bindet ein Repo bzw. ein DevOps-Projekt an ein Tsumiki-Projekt.
 - **Erweiterbar:** Connectors über ein gemeinsames Interface, damit GitLab oder Gitea später dazukommen können
 

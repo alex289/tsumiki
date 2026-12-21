@@ -1,0 +1,1 @@
+ALTER TABLE `connector` ADD `identities` text DEFAULT '[]' NOT NULL;

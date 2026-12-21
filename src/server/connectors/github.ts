@@ -65,6 +65,7 @@ export const github: Connector = {
             title: row.title,
             body: row.body ?? '',
             state: row.state,
+            dueAt: row.milestone?.due_on ?? null,
             assignees: row.assignees.map((person) => ({
               name: person.login,
               identity: person.login,

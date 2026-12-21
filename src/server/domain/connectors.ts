@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import { type ConnectorCommand } from '../../lib/connectors'
-import { connector } from '../db/schema'
+import { connector, member } from '../db/schema'
 import { access, type Context, WorkspaceError } from './workspaces'
 import { checkProject } from './grants'
 import { seal } from '../secrets'
@@ -75,6 +75,20 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
         }
         if ((await manager(ctx, workspaceId)).actor !== actor)
           throw new WorkspaceError('Account changed.')
+        // A token check may finish after another administrator disconnected the source.
+        if (existing) {
+          const latest = db
+            .select()
+            .from(connector)
+            .where(and(scope, eq(connector.id, existing.id)))
+            .get()
+          if (
+            !latest ||
+            latest.token !== existing.token ||
+            latest.webhookSecret !== existing.webhookSecret
+          )
+            throw new WorkspaceError('The connector changed. Reload and try again.')
+        }
         remote = source.name
         remoteId = source.id
         if (existing && existing.remoteId !== remoteId)
@@ -96,6 +110,24 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
             throw new WorkspaceError('This source is already connected to that project.')
         }
       }
+      const identities = input.identities ?? previous?.identities ?? []
+      if (identities.length) {
+        const members = new Set(
+          db
+            .select({ id: member.userId })
+            .from(member)
+            .where(eq(member.organizationId, workspaceId))
+            .all()
+            .map((row) => row.id),
+        )
+        if (identities.some((person) => !members.has(person.userId)))
+          throw new WorkspaceError('Choose a current workspace member for every mapping.')
+        if (
+          new Set(identities.map((person) => person.identity.toLowerCase())).size !==
+          identities.length
+        )
+          throw new WorkspaceError('Map each source identity only once.')
+      }
       const id = previous?.id ?? randomUUID()
       const binding = { id, workspaceId, channel: provider }
       if (input.webhook && !previous?.webhookSecret) webhookKey = randomBytes(32).toString('hex')
@@ -105,6 +137,7 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
         projectId,
         remote: remote!,
         remoteId: remoteId!,
+        identities,
         mapping: input.mapping,
         process: provider === 'github' ? null : (input.process ?? null),
         intervalMinutes: input.intervalMinutes,
@@ -142,6 +175,7 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
       projectId: connector.projectId,
       remote: connector.remote,
       process: connector.process,
+      identities: connector.identities,
       mapping: connector.mapping,
       intervalMinutes: connector.intervalMinutes,
       lastSyncAt: connector.lastSyncAt,

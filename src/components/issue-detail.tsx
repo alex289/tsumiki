@@ -146,6 +146,12 @@ export function IssueDetail({ issueId }: { issueId: string }) {
                 {(!item.external.connected || item.external.missing) && ' · No longer syncing'}
               </p>
               <p className="text-xs text-muted-foreground">
+                {item.external.assignees.length > 0 && (
+                  <>
+                    Assigned at source to {item.external.assignees.join(', ')}
+                    <br />
+                  </>
+                )}
                 Last sync{' '}
                 {item.external.lastSyncAt.toLocaleString('en-US', { timeZone: account.timeZone })}
               </p>
@@ -167,15 +173,15 @@ export function IssueDetail({ issueId }: { issueId: string }) {
                   : item.effort + (item.effort === '1' ? ' point' : ' points')
                 : 'None'}
             </Property>
-            <Property name="Due date" edit={edit}>
+            <Property name="Due date" edit={item.external?.sourceDueAt ? undefined : edit}>
               {dueLabel(item, account.timeZone) || 'None'}
             </Property>
             <Property name="Reminders" edit={edit}>
               {item.reminders.length ? item.reminders.length + ' · Only you' : 'None'}
             </Property>
-            <Property name="Assignee" edit={edit}>
+            <Property name="Assignee" edit={item.external?.assignees.length ? undefined : edit}>
               <Avatar id={item.assigneeId} />
-              {name(item.assigneeId) ?? 'Unassigned'}
+              {name(item.assigneeId) ?? (item.external?.assignees.join(', ') || 'Unassigned')}
             </Property>
             <Property name="Labels" edit={edit}>
               {item.labelIds.length || item.external?.labels.length ? (

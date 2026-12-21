@@ -42,7 +42,12 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         .map((l) => l.labelId)
         .sort()
       const source = tx
-        .select({ state: externalReference.state, labels: externalReference.labels })
+        .select({
+          state: externalReference.state,
+          labels: externalReference.labels,
+          assignees: externalReference.assignees,
+          sourceDueAt: externalReference.sourceDueAt,
+        })
         .from(externalReference)
         .where(
           and(
@@ -55,6 +60,8 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         ...(source
           ? {
               sourceState: source.state,
+              sourceAssignees: source.assignees,
+              sourceDeadline: source.sourceDueAt?.toISOString() ?? null,
               sourceLabels: source.labels.map((l) => l.name + ':' + l.color),
             }
           : {}),

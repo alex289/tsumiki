@@ -169,7 +169,11 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
     if (
       ref &&
       ref.connectorId !== syncId &&
-      ('title' in values || 'body' in values || 'statusId' in values)
+      ('title' in values ||
+        'body' in values ||
+        'statusId' in values ||
+        (ref.assignees.length > 0 && 'assigneeId' in values) ||
+        (ref.sourceDueAt && ('dueAt' in values || 'dueDate' in values)))
     )
       throw new WorkspaceError('Fields managed by the source are read-only.')
   }

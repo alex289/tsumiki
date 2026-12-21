@@ -19,7 +19,13 @@ const credential = z
   .min(1)
   .max(2048)
   .regex(/^[!-~]+$/)
+const identityMapping = z.strictObject({
+  identity: z.string().trim().min(1).max(512),
+  userId: z.string().min(1).max(128),
+})
+export type IdentityMapping = z.infer<typeof identityMapping>
 const settings = {
+  identities: z.array(identityMapping).optional(),
   intervalMinutes: z.int().min(1).max(1440),
   mapping,
   webhook: z.boolean(),

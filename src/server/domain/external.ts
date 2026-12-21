@@ -17,6 +17,8 @@ export function references(db: Database | Tx, { workspaceId }: ProjectAccess, pr
       url: externalReference.url,
       state: externalReference.state,
       labels: externalReference.labels,
+      assignees: externalReference.assignees,
+      sourceDueAt: externalReference.sourceDueAt,
       lastSyncAt: externalReference.lastSyncAt,
       missing: externalReference.missing,
       connected: isNotNull(connector.token).mapWith(Boolean),

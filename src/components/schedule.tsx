@@ -40,7 +40,7 @@ export function readSchedule(data: FormData, zone: string) {
   return { dueAt, dueDate, ...(reminders.length || data.has('custom') ? { reminders } : {}) }
 }
 
-export function Schedule({ item }: { item?: Item }) {
+export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
   const { account } = useProject()
   const zone = account.timeZone
   const initial = dueFields(item, zone)
@@ -67,6 +67,7 @@ export function Schedule({ item }: { item?: Item }) {
             className={fieldClass}
             type="date"
             name="date"
+            disabled={locked}
             value={date}
             onChange={(e) => {
               setDate(e.target.value)
@@ -82,7 +83,7 @@ export function Schedule({ item }: { item?: Item }) {
             name="time"
             value={time}
             onChange={(e) => setTime(e.target.value)}
-            disabled={!date}
+            disabled={locked || !date}
           />
         </label>
       </div>
