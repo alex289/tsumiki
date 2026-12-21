@@ -41,7 +41,7 @@ TanStack Start statt nur Router, weil MCP-Endpoint, Webhooks und Auth ohnehin ei
 | Bereich | Wahl | Anmerkung |
 | --- | --- | --- |
 | Framework | TanStack Start, React, Vite | Server Functions und Server Routes für API und MCP |
-| UI | shadcn/ui, Tailwind CSS, Geist + Geist Mono | Command Palette mit cmdk |
+| UI | shadcn/ui mit Base UI, Tailwind CSS, Geist + Geist Mono | Command Palette mit Base UI Autocomplete und Dialog |
 | Auth | Better Auth | Generic OAuth/SSO für OIDC, MCP-Plugin, API-Key-Plugin |
 | Datenbank | SQLite mit Drizzle | WAL-Modus, FTS5 für die Volltextsuche |
 | Editor | CodeMirror 6 | Markdown-Modus, Autocomplete für `[[` |

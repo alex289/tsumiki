@@ -15,7 +15,7 @@ Schlicht im Stil von shadcn/ui: neutrale Zinc-Töne, eine Akzentfarbe, Geist als
 | Todos | `screenshots/05-todos.png` | `source/Todos.html` |
 | Board mobil | `screenshots/06-todos-alt-und-board-mobil.png` (rechts) | `source/BoardMobile.html` |
 
-Die Quelldateien sind Mockups in einem Design-Tool-Format (HTML mit Platzhaltern wie `{{accent}}` und einem kleinen Skript am Ende). Sie sind nicht zum Einbauen gedacht, sondern zum Nachschlagen von Struktur, Texten, Farben und Abständen. Umgesetzt wird mit shadcn-Komponenten und Tailwind.
+Die Quelldateien sind Mockups in einem Design-Tool-Format (HTML mit Platzhaltern wie `{{accent}}` und einem kleinen Skript am Ende). Sie sind nicht zum Einbauen gedacht, sondern zum Nachschlagen von Struktur, Texten, Farben und Abständen. Umgesetzt wird mit shadcn-Komponenten auf Basis von Base UI und Tailwind.
 
 ## Farben
 
@@ -67,7 +67,7 @@ shadcn mit Basisfarbe Zinc. Die Mockups nutzen diese Skala, im Dark Mode gespieg
 | Element | shadcn-Komponente |
 | --- | --- |
 | Workspace-Umschalter, Projekt-Auswahl | DropdownMenu |
-| ⌘K, Wikilink-Autocomplete | Command |
+| ⌘K, Wikilink-Autocomplete | Base UI Autocomplete, bei ⌘K in einem Dialog |
 | Board/Liste, Inbox-Filter, Todo-Bereiche | Tabs bzw. ToggleGroup |
 | Labels, Status-Chips | Badge |
 | Eigenschaften im Issue | Button (ghost) + Popover |
