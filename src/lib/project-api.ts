@@ -25,3 +25,17 @@ export const changeInbox = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     await inboxAction(context(), data.workspaceId, data.command)
   })
+
+import { viewCommand } from './views'
+import { changeView } from '../server/domain/views'
+export const manageView = createServerFn({ method: 'POST' })
+  .validator(viewCommand)
+  .handler(async ({ data }) => {
+    try {
+      return { id: await changeView(context(), data) }
+    } catch (error) {
+      return {
+        error: error instanceof WorkspaceError ? error.message : 'Could not save this view.',
+      }
+    }
+  })

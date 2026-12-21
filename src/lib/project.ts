@@ -12,6 +12,7 @@ export const projectQuery = z.object({
   issueId: id.optional(),
 })
 export const projectSearch = z.object({
+  saved: id.optional().catch(undefined),
   doc: id.optional().catch(undefined),
   todo: id.optional().catch(undefined),
   project: id.optional().catch(undefined),

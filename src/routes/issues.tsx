@@ -10,7 +10,7 @@ import { useFilters } from '../components/filters'
 export const Route = createFileRoute('/issues')({ component: Issues })
 function Issues() {
   const { view, account } = useProject()
-  const { button, panel, issues } = useFilters()
+  const { button, panel, issues } = useFilters('list')
   const { issue } = Route.useSearch()
   if (issue) return <IssueDetail key={issue} issueId={issue} />
   return (

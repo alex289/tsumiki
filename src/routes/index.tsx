@@ -10,7 +10,7 @@ import { ProjectStart, useProject } from '../components/projects'
 export const Route = createFileRoute('/')({ component: Board })
 function Board() {
   const { view } = useProject()
-  const filters = useFilters()
+  const filters = useFilters('board')
   const [mobile, setMobile] = useState(false)
   useEffect(() => {
     const breakpoint = matchMedia('(width < 48rem)')

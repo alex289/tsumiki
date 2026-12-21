@@ -1,3 +1,4 @@
+import { projectViews } from './views'
 import { wikiTargets, backlinks, indexLinks } from './wiki'
 import { docView } from './docs'
 import { inboxView } from './inbox'
@@ -107,6 +108,7 @@ export async function projectView(
       ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))
       : [],
     projects,
+    views: current ? projectViews(db, grant, current.id) : [],
     current,
     canManage: grant.canManage,
     statuses,

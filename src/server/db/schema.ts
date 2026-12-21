@@ -1,3 +1,4 @@
+import type { Filters } from '../../lib/views.ts'
 import {
   providers,
   processes,
@@ -793,4 +794,20 @@ export const sketch = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('project_sketch_name').on(t.workspaceId, t.projectId, t.nameKey)],
+)
+
+export const savedView = sqliteTable(
+  'saved_view',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    mode: text('mode', { enum: ['board', 'list'] }).notNull(),
+    filters: text('filters', { mode: 'json' }).$type<Filters>().notNull(),
+  },
+  (t) => [index('project_views').on(t.workspaceId, t.projectId, t.userId)],
 )

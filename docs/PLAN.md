@@ -125,6 +125,6 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Excalidraw-Skizzen: anlegen, bearbeiten, einbetten per `![[name.excalidraw]]`, SVG-Vorschau
 - [x] Vault-Export und -Import (Skizzen als `.excalidraw.md`)
 - [x] ICS-Kalender-Feed pro User mit geheimem Token
-- [ ] Gespeicherte Ansichten und Filter
+- [x] Gespeicherte Ansichten und Filter
 - [ ] Graph-Ansicht für Docs
 - [ ] Wiederkehrende Todos
