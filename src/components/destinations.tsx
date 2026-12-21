@@ -18,7 +18,7 @@ type Entry = Entries[number]
 export function Destinations() {
   const { account, view } = useProject()
   const { id: workspaceId, role } = account.active
-  const [entries, setEntries] = useState<Entries>([])
+  const [entries, setEntries] = useState<Entries>()
   const [channel, setChannel] = useState<Entry['channel']>('discord')
   const [dialog, setDialog] = useState<Entry | 'new'>()
   const [scope, setScope] = useState<Entry['scope']>('personal')
@@ -79,7 +79,7 @@ export function Destinations() {
           <BellRing className="size-4 text-agent" />
           Discord and webhooks
         </h2>
-        <Button variant="outline" onClick={() => show('new')} disabled={busy}>
+        <Button variant="outline" onClick={() => show('new')} disabled={busy || !entries}>
           <Plus />
           Add destination
         </Button>
@@ -88,7 +88,7 @@ export function Destinations() {
         Personal destinations follow your notification settings across workspaces. Shared
         destinations use their own event filters.
       </p>
-      {entries.map((entry) => (
+      {entries?.map((entry) => (
         <div key={entry.id} className="grid gap-3 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-36 flex-1 wrap-anywhere">
