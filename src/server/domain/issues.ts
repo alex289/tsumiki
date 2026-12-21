@@ -5,7 +5,7 @@ import { generateKeyBetween } from 'fractional-indexing'
 import { z } from 'zod'
 import { sizes, type Command } from '../../lib/project'
 import type { Database } from '../auth/registration'
-import { project, status, member, issue, label, issueLabel } from '../db/schema'
+import { project, status, member, issue, label, issueLabel, user } from '../db/schema'
 import { WorkspaceError } from './workspaces'
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -257,7 +257,17 @@ export function todoAction(tx: Tx, { actor, workspaceId }: ProjectAccess, comman
 
 export function todoView(db: Database, { workspaceId }: ProjectAccess) {
   const scope = and(eq(issue.workspaceId, workspaceId), isNull(issue.projectId))
-  const todos = db.select().from(issue).where(scope).orderBy(issue.createdAt).all()
+  const todos = db
+    .select({ item: issue, assignee: user.name })
+    .from(issue)
+    .leftJoin(
+      member,
+      and(eq(member.organizationId, workspaceId), eq(member.userId, issue.assigneeId)),
+    )
+    .leftJoin(user, eq(user.id, member.userId))
+    .where(scope)
+    .orderBy(issue.createdAt)
+    .all()
   const links = db
     .select({ issueId: issueLabel.issueId, label })
     .from(issueLabel)
@@ -278,5 +288,5 @@ export function todoView(db: Database, { workspaceId }: ProjectAccess) {
     group.push(link.label)
     labels.set(link.issueId, group)
   }
-  return todos.map((t) => ({ ...t, labels: labels.get(t.id) ?? [] }))
+  return todos.map(({ item: t, assignee }) => ({ ...t, assignee, labels: labels.get(t.id) ?? [] }))
 }

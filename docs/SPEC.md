@@ -114,6 +114,7 @@ Alles in Tsumiki gehört zu einem Workspace. Ein Workspace ist eine Organisation
 Ein Todo ist ein Issue ohne Projekt. So bleibt es ein einziges Datenmodell, und ein Todo kann später ohne Umbau in ein Projekt wandern.
 
 - Todos landen im **Eingang** des Workspaces: privat im persönlichen, gemeinsam im geteilten.
+- Die Woche endet am Sonntag. Spätere Fälligkeiten stehen unter „Later“.
 - Sie haben nur offen/erledigt, Fälligkeit, Labels und Assignee. Priorität und Effort sind optional.
 - **In Projekt verschieben** vergibt einen Issue-Key und den ersten Status der Kategorie Todo.
 - Schnell anlegen per Tastenkürzel von überall, auch über MCP (`create_issue` ohne Projekt).
@@ -123,9 +124,9 @@ Ein Todo ist ein Issue ohne Projekt. So bleibt es ein einziges Datenmodell, und 
 Issues und Todos haben eine Fälligkeit mit optionaler Uhrzeit und beliebig viele Erinnerungen. Die Fälligkeit ist die Deadline, eine Erinnerung ist der Zeitpunkt, an dem Tsumiki benachrichtigt.
 
 - **Fälligkeit:** Datum, optional mit Uhrzeit. Ohne Uhrzeit gilt der ganze Tag.
-- **Erinnerungen:** absolut (z. B. Do, 9:00) oder relativ zur Fälligkeit (z. B. 1 Std. vorher, am Vortag 18:00). Eine Erinnerung gehört dem User, der sie setzt. Jeder User legt eine Standard-Erinnerung fest, z. B. 30 Min. vorher bei Uhrzeit und 9:00 am Tag ohne Uhrzeit.
+- **Erinnerungen:** absolut (z. B. Do, 9:00) oder relativ zur Fälligkeit (z. B. 1 Std. vorher, am Vortag 18:00). Eine Erinnerung gehört dem User, der sie setzt. Standard-Erinnerungen sind zunächst deaktiviert. Jeder User kann sie selbst aktivieren, z. B. 30 Min. vorher bei Uhrzeit und 9:00 am Tag ohne Uhrzeit.
 - **Zustellung:** Inbox und persönlicher Discord-Webhook in v1, Web-Push und E-Mail später.
-- **Schlummern:** direkt aus der Benachrichtigung: in 1 Std., heute Abend, morgen früh.
+- **Schlummern:** direkt aus der Benachrichtigung: in 1 Std., heute Abend (20:00, nur davor verfügbar), morgen früh (08:00), jeweils in der Profil-Zeitzone.
 - **Zeitzonen:** gespeichert wird in UTC, die Zeitzone steht im User-Profil. Anzeige und relative Angaben richten sich danach.
 - **Technik:** kein externer Dienst. Ein Scheduler im Container prüft jede Minute die Tabelle `reminder` auf fällige Einträge. Nach einem Neustart holt er verpasste Erinnerungen nach.
 - **Schnelleingabe:** „morgen 9 Uhr“ oder „Fr 18:00“ im Titel wird als Fälligkeit erkannt. chrono-node kann das, unterstützt Deutsch aber nur teilweise. Für häufige deutsche Ausdrücke braucht es eigene Regeln.

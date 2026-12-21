@@ -1,11 +1,208 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { SquareCheck } from 'lucide-react'
-import { EmptyState, Page } from '../components/page'
+import { useEffect, useState } from 'react'
+import { Page } from '../components/page'
+import { useProject } from '../components/projects'
+import { Button } from '../components/ui/button'
+import { Priority } from '../components/issue-badges'
+import { QuickTodo } from '../components/quick-todo'
+import { TodoForm, type Todo } from '../components/todo-form'
+import { dueLabel, groups, local, todoGroup } from '../lib/dates'
+import { updateAccount } from '../lib/account'
 
-export const Route = createFileRoute('/todos')({
-  component: () => (
-    <Page title="Todos">
-      <EmptyState icon={SquareCheck}>No todos yet</EmptyState>
+export const Route = createFileRoute('/todos')({ component: Todos })
+function Todos() {
+  const { account, view, send } = useProject()
+  const [all, setAll] = useState(false)
+  const [mine, setMine] = useState(false)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState<Todo>()
+  const { todo: todoId } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const selected =
+    editing ?? view?.todos.find((t) => t.id === todoId && t.workspaceId === account.active.id)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15000)
+    return () => clearInterval(timer)
+  }, [])
+  const zone = account.timeZone
+  const today = local(now, zone).toPlainDate().toString()
+  const todos = (view?.todos ?? []).filter(
+    (t) => (all || t.workspaceId === account.active.id) && (!mine || t.assigneeId === account.id),
+  )
+  const grouped: Partial<Record<(typeof groups)[number], Todo[]>> = {}
+  for (const t of todos) {
+    const g = todoGroup(t, now, zone)
+    ;(grouped[g] ??= []).push(t)
+  }
+  async function open(todo: Todo) {
+    if (todo.workspaceId === account.active.id) return setEditing(todo)
+    try {
+      const result = await updateAccount({
+        data: { action: 'switch', workspaceId: todo.workspaceId },
+      })
+      if (result.error) throw new Error(result.error)
+      location.assign('/todos?todo=' + encodeURIComponent(todo.id))
+    } catch {
+      setError('Could not open this workspace.')
+    }
+  }
+  return (
+    <Page
+      title="Todos"
+      tabs={
+        <fieldset
+          aria-label="Todo scope"
+          className="flex rounded-lg bg-accent p-0.5 sm:ml-4 max-sm:order-last"
+        >
+          {['This workspace', 'All workspaces'].map((name, i) => (
+            <button
+              key={name}
+              aria-pressed={all === !!i}
+              onClick={() => setAll(!!i)}
+              className="rounded-md px-3 py-1 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+            >
+              {name}
+            </button>
+          ))}
+        </fieldset>
+      }
+      actions={
+        <Button
+          variant={mine ? 'secondary' : 'outline'}
+          size="sm"
+          aria-pressed={mine}
+          onClick={() => setMine(!mine)}
+        >
+          Only mine
+        </Button>
+      }
+    >
+      <div className="max-w-[980px] p-4 md:px-8 md:py-6">
+        <QuickTodo />
+        {error && (
+          <p role="alert" className="mt-3 text-destructive">
+            {error}
+          </p>
+        )}
+        {view && !todos.length && (
+          <p className="p-4 text-subtle">{mine ? 'No todos assigned to you' : 'No todos yet'}</p>
+        )}
+        {groups.map((name) => {
+          const rows = grouped[name]
+          if (!rows) return null
+          const overdue = name === 'Overdue'
+          const content = rows
+            .sort(
+              (a, b) =>
+                (a.dueAt?.getTime() ?? Date.parse(a.dueDate ?? '')) -
+                (b.dueAt?.getTime() ?? Date.parse(b.dueDate ?? '')),
+            )
+            .map((todo) => {
+              const active = todo.workspaceId === account.active.id
+              return (
+                <div
+                  key={todo.id}
+                  className="group flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted focus-within:bg-muted sm:gap-3"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
+                    aria-label={'Complete ' + todo.title}
+                    checked={!!todo.completedAt}
+                    disabled={!active}
+                    onChange={async (e) => {
+                      setError('')
+                      try {
+                        await send({
+                          action: 'editTodo',
+                          issueId: todo.id,
+                          fields: { done: e.target.checked },
+                        })
+                      } catch {
+                        setError('Could not change todo.')
+                      }
+                    }}
+                  />
+                  <button
+                    className="flex flex-1 items-center flex-wrap gap-2 text-left min-w-0"
+                    onClick={() => open(todo)}
+                  >
+                    {todo.priority !== 'None' && <Priority value={todo.priority} />}
+                    <span
+                      className={
+                        'wrap-anywhere ' + (todo.completedAt ? 'text-subtle line-through' : '')
+                      }
+                    >
+                      {todo.title}
+                    </span>
+                    {todo.labels.map((l) => (
+                      <span
+                        key={l.id}
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]"
+                      >
+                        <span className="size-1.5 rounded-full" style={{ background: l.color }} />
+                        {l.name}
+                      </span>
+                    ))}
+                  </button>
+                  <div className="flex max-w-[42%] flex-wrap items-center justify-end gap-x-3 text-xs text-subtle">
+                    {all && (
+                      <span className="truncate">
+                        {account.workspaces.find((w) => w.id === todo.workspaceId)?.name}
+                      </span>
+                    )}
+                    <span className={overdue ? 'text-destructive' : ''}>
+                      {dueLabel(todo, zone, today)}
+                    </span>
+                    {todo.assignee && (
+                      <span
+                        title={todo.assignee}
+                        className="grid size-5 place-items-center rounded-full bg-border text-[10px] font-medium"
+                      >
+                        {todo.assignee
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })
+          return name === 'Completed' ? (
+            <details key={name} className="mt-5 text-subtle">
+              <summary className="cursor-pointer p-2 text-[13px]">
+                Completed · {rows.length}
+              </summary>
+              {content}
+            </details>
+          ) : (
+            <section key={name} className="mt-4">
+              <h2
+                className={
+                  'p-2 text-[13px] font-medium ' +
+                  (overdue ? 'text-destructive' : 'text-secondary-foreground')
+                }
+              >
+                {name} <span className="ml-1 text-muted-foreground">{rows.length}</span>
+              </h2>
+              {content}
+            </section>
+          )
+        })}
+      </div>
+      {selected && (
+        <TodoForm
+          todo={selected}
+          close={() => {
+            setEditing(undefined)
+            if (todoId) void navigate({ search: {}, replace: true })
+          }}
+        />
+      )}
     </Page>
-  ),
-})
+  )
+}

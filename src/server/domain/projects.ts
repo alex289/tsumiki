@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { project, status } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
-import { type Context, requireWorkspace, WorkspaceError } from './workspaces'
+import { accessibleIds, type Context, requireWorkspace, WorkspaceError } from './workspaces'
 
 const authorized = Symbol()
 export type ProjectAccess = Awaited<ReturnType<typeof access>>
@@ -48,7 +48,9 @@ export async function projectView(
   const detail =
     issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
   return {
-    todos: todos ? todoView(db, grant) : [],
+    todos: todos
+      ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))
+      : [],
     projects,
     current,
     canManage: grant.canManage,

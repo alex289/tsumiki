@@ -7,12 +7,14 @@ export function Page({
   title,
   project = false,
   issueViews = false,
+  tabs,
   actions,
   children,
 }: {
   title: string
   project?: boolean
   issueViews?: boolean
+  tabs?: ReactNode
   actions?: ReactNode
   children: ReactNode
 }) {
@@ -48,6 +50,7 @@ export function Page({
           </>
         )}
         <h1 className="font-semibold">{title}</h1>
+        {tabs}
         {issueViews && (
           <nav aria-label="Issue view" className="ml-4 flex rounded-md bg-accent p-[3px]">
             {(

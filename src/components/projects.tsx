@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Link, useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type Command } from '../lib/project'
@@ -31,6 +31,7 @@ export function useProject() {
 }
 export function ProjectProvider({ account, children }: { account: Account; children: ReactNode }) {
   const { project: projectId, issue: issueId } = useSearch({ from: '__root__' })
+  const todos = useRouterState({ select: (s) => s.location.pathname === '/todos' })
   const workspaceId = account.active.id
   const [view, setView] = useState<ProjectView | null>(null)
   const [failed, setFailed] = useState(false)
@@ -39,7 +40,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
   const reload = useCallback(async () => {
     const n = ++revision.current
     try {
-      const result = await getProject({ data: { workspaceId, projectId, issueId } })
+      const result = await getProject({ data: { workspaceId, projectId, issueId, todos } })
       if (n === revision.current) {
         setView(result)
         setFailed(false)
@@ -47,7 +48,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     } catch {
       if (n === revision.current) setFailed(true)
     }
-  }, [workspaceId, projectId, issueId])
+  }, [workspaceId, projectId, issueId, todos])
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(reload, 250)

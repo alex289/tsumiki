@@ -7,6 +7,7 @@ export const projectQuery = z.object({
   issueId: id.optional(),
 })
 export const projectSearch = z.object({
+  todo: id.optional().catch(undefined),
   project: id.optional().catch(undefined),
   issue: id.optional().catch(undefined),
 })
@@ -32,10 +33,10 @@ export const issueFields = z.strictObject({
   labelIds: z.array(id),
 })
 export type IssueFields = z.infer<typeof issueFields>
-const todoFields = issueFields
+export const todoFields = issueFields
   .omit({ statusId: true, body: true })
   .partial()
-  .extend({ done: z.boolean().optional() })
+  .extend({ done: z.boolean().optional(), dueDate: z.iso.date().nullable().optional() })
 export const projectCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('todo'), fields: todoFields.required({ title: true }) }),
   z.strictObject({ action: z.literal('editTodo'), issueId: id, fields: todoFields }),

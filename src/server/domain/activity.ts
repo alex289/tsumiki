@@ -40,6 +40,8 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         assigneeId,
         rank,
         labelIds,
+        dueDate: row.dueDate,
+        dueAt: row.dueAt?.toISOString() ?? null,
         completedAt: row.completedAt?.toISOString() ?? null,
       }
     }

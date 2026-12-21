@@ -38,6 +38,16 @@ export function requireWorkspace(db: Database, session: Session, expected?: stri
   return active
 }
 
+export function accessibleIds(db: Database, userId: string) {
+  return db
+    .select({ id: organization.id })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(membership(userId))
+    .all()
+    .map((row) => row.id)
+}
+
 export async function accountView({ auth, db, env, headers }: Context) {
   const session = await auth.api.getSession({ headers })
   const policy = registrationPolicy(db, env)
