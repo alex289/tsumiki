@@ -1,3 +1,4 @@
+import { Graph } from './graph'
 import { Vault } from './vault'
 import { Backlinks } from './backlinks'
 import { wikiCompletion } from './wiki-completion'
@@ -189,6 +190,7 @@ export function DocEditor({ item, project, nodes }: Props) {
           {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
           {doc.state}
         </output>
+        <Graph />
         <Vault flush={doc.flush} />
         <fieldset aria-label="Document mode" className="flex rounded-lg bg-accent p-0.5">
           {['Edit', 'Preview'].map((name, i) => (

@@ -1,3 +1,4 @@
+import { Graph } from '../components/graph'
 import { Vault } from '../components/vault'
 import { DocEditor } from '../components/doc-editor'
 import { createFileRoute } from '@tanstack/react-router'
@@ -19,6 +20,7 @@ function Docs() {
         project
         actions={
           <div className="flex gap-2 flex-wrap">
+            <Graph />
             <Vault />
             <DocActions />
           </div>

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { titleKey, type DocRequest } from '../../lib/docs'
 import type { Database } from '../auth/registration'
-import { doc, project, activity, user } from '../db/schema'
+import { doc, project, activity, user, wikiLink, issue } from '../db/schema'
 import type { Origin } from './activity'
 import { publishChange } from './events'
 import { access, type Context, type ProjectAccess, WorkspaceError } from './workspaces'
@@ -54,7 +54,38 @@ export function docView(
         )
         .get()
     : undefined
-  return { nodes, selected, requestedId: id }
+  // Issue keys take precedence over doc titles, just as in the Markdown preview.
+  const docs = nodes.filter((n) => n.kind === 'doc')
+  const sources = new Set(docs.map((n) => n.id))
+  const byTitle = new Map(docs.map((n) => [titleKey(n.title), n.id]))
+  const edges = db
+    .select({ from: wikiLink.sourceId, key: wikiLink.targetKey })
+    .from(wikiLink)
+    .where(
+      and(
+        eq(wikiLink.workspaceId, workspaceId),
+        eq(wikiLink.projectId, projectId),
+        eq(wikiLink.sourceKind, 'doc'),
+      ),
+    )
+    .all()
+  if (edges.some((e) => /^[a-z][a-z0-9]*-\d+$/i.test(e.key))) {
+    for (const row of db
+      .select({ key: issue.key })
+      .from(issue)
+      .where(eq(issue.workspaceId, workspaceId))
+      .all())
+      if (row.key) byTitle.delete(titleKey(row.key))
+  }
+  return {
+    nodes,
+    selected,
+    requestedId: id,
+    edges: edges.flatMap(({ from, key }) => {
+      const to = byTitle.get(key)
+      return sources.has(from) && to ? [{ from, to }] : []
+    }),
+  }
 }
 
 export async function docAction(

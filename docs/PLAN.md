@@ -126,5 +126,5 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Vault-Export und -Import (Skizzen als `.excalidraw.md`)
 - [x] ICS-Kalender-Feed pro User mit geheimem Token
 - [x] Gespeicherte Ansichten und Filter
-- [ ] Graph-Ansicht für Docs
+- [x] Graph-Ansicht für Docs
 - [ ] Wiederkehrende Todos

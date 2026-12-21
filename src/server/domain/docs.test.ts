@@ -245,3 +245,20 @@ test('FTS searches current content only, including comments, without crossing wo
   expect(await search('alpha')).toMatchObject([{ id }])
   expect(await search('replac')).toMatchObject([{ id: doc.id }])
 })
+
+test('the graph resolves local doc links and omits other workspaces, issues, missing links and code', async () => {
+  const { a, b } = await setup()
+  const source = await a.write(page)
+  const target = await a.write({ ...page, title: 'Plan' })
+  await b.write({ ...page, title: 'Plan' })
+  await a.write({ ...page, title: 'Isolated' })
+  await a.write({
+    ...source,
+    action: 'save',
+    body: '[[Plan]] [[PLAN]] [[Missing]] [[WEB-1]] `[[Isolated]]`',
+  })
+  const graph = (await a.view()).library!
+  expect(graph.nodes).toHaveLength(3)
+  expect(graph.edges).toEqual([{ from: source.id, to: target.id }])
+  expect((await b.view()).library!.edges).toEqual([])
+})
