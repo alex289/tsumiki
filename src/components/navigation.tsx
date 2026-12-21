@@ -1,9 +1,13 @@
+import { searchContent } from '../lib/search-api'
+import type { SearchHit } from '../server/domain/search'
 import { DocTree } from './doc-tree'
 import { ProjectNav, useProject } from './projects'
 import { WorkspaceMenu } from './workspace-menu'
 import type { Account } from '../server/domain/workspaces'
 import { Link, useHydrated } from '@tanstack/react-router'
 import {
+  MessageSquare,
+  Folder,
   CircleDot,
   Columns3,
   FileText,
@@ -98,7 +102,6 @@ export function Navigation({ account }: { account: Account }) {
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
   const [quick, setQuick] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.altKey && event.code === 'KeyT') {
@@ -207,68 +210,181 @@ export function Navigation({ account }: { account: Account }) {
           </Link>
         ))}
       </nav>
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-20 bg-black/35" />
-          <Dialog.Popup
-            initialFocus={input}
-            className="fixed top-[15dvh] left-1/2 z-30 w-[min(30rem,90vw)] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover shadow-lg"
-          >
-            <Dialog.Title className="sr-only">Search pages</Dialog.Title>
-            <Autocomplete.Root
-              items={pages}
-              inline
-              open
-              autoHighlight="always"
-              itemToStringValue={(item) => item.label}
-            >
-              <div className="flex items-center gap-2 border-b px-4">
-                <Search className="size-4 text-muted-foreground" />
-                <Autocomplete.Input
-                  ref={input}
-                  aria-label="Search pages"
-                  className="h-12 flex-1 outline-none"
-                  placeholder="Search pages…"
-                />
-                <Dialog.Close
-                  className="rounded-sm border px-1.5 py-0.5 font-mono text-xs text-subtle"
-                  aria-label="Close"
-                >
-                  Esc
-                </Dialog.Close>
-              </div>
-              <Autocomplete.Empty className="text-center text-subtle py-6 empty:hidden">
-                No matching pages
-              </Autocomplete.Empty>
-              <Autocomplete.List className="max-h-[55dvh] overflow-auto p-1">
-                {(page: Page) => (
-                  <Autocomplete.Item
-                    key={page.to}
-                    value={page}
-                    className="flex cursor-pointer items-center gap-2 rounded-md p-2 data-highlighted:bg-accent"
-                    render={
-                      <Link
-                        to={page.to}
-                        search={view?.current ? { project: view.current.id } : {}}
-                        onClick={() => setOpen(false)}
-                        tabIndex={-1}
-                      />
-                    }
-                  >
-                    <page.icon size={16} />
-                    {page.label}
-                    {page.to === '/todos' && (
-                      <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
-                        Alt T
-                      </kbd>
-                    )}
-                  </Autocomplete.Item>
-                )}
-              </Autocomplete.List>
-            </Autocomplete.Root>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      {open && <CommandPalette close={() => setOpen(false)} />}
     </>
+  )
+}
+
+type Option = {
+  id: string
+  label: string
+  icon: Page['icon']
+  to: Page['to']
+  search: { project?: string; doc?: string; issue?: string; todo?: string }
+  hash?: string
+  context?: string
+  snippet?: string
+}
+function CommandPalette({ close }: { close: () => void }) {
+  const { account, view } = useProject()
+  const workspaceId = account.active.id
+  const input = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState('')
+  const [result, setResult] = useState<{ query: string; hits: SearchHit[]; failed?: boolean }>()
+  const query = value.trim()
+  useEffect(() => {
+    if (!query) return
+    let valid = true
+    const timer = window.setTimeout(async () => {
+      try {
+        const hits = await searchContent({ data: { workspaceId, query } })
+        if (valid) setResult({ query, hits })
+      } catch {
+        if (valid) setResult({ query, hits: [], failed: true })
+      }
+    }, 150)
+    return () => {
+      valid = false
+      window.clearTimeout(timer)
+    }
+  }, [query, workspaceId])
+  const matches = (text: string) => text.toLowerCase().includes(query.toLowerCase())
+  const entries: Option[] = pages
+    .filter((page) => matches(page.label))
+    .map((page) => ({
+      ...page,
+      id: page.to,
+      search: view?.current ? { project: view.current.id } : {},
+    }))
+  for (const project of view?.projects ?? []) {
+    if (matches(project.key + ' ' + project.name))
+      entries.push({
+        id: project.id,
+        label: project.name,
+        icon: Folder,
+        context: 'Project · ' + project.key,
+        to: '/',
+        search: { project: project.id },
+      })
+  }
+  const pending = !!query && result?.query !== query
+  const failed = !!query && !pending && result?.failed
+  if (query && !pending)
+    for (const hit of result?.hits ?? []) {
+      const project = hit.projectId ?? undefined
+      const name = view?.projects.find((p) => p.id === project)?.name
+      const kind =
+        hit.kind === 'comment' ? 'Comment' : hit.kind === 'doc' ? 'Doc' : project ? 'Issue' : 'Todo'
+      const option: Option = {
+        id: hit.id,
+        label: hit.key ? hit.key + ' · ' + hit.title : hit.title,
+        icon:
+          hit.kind === 'doc'
+            ? FileText
+            : hit.kind === 'comment'
+              ? MessageSquare
+              : project
+                ? CircleDot
+                : SquareCheck,
+        context: name ? kind + ' · ' + name : kind,
+        snippet: hit.snippet,
+        to: hit.kind === 'doc' ? '/docs' : project ? '/issues' : '/todos',
+        search:
+          hit.kind === 'doc'
+            ? { project, doc: hit.id }
+            : project
+              ? { project, issue: hit.issueId ?? undefined }
+              : { todo: hit.id },
+        hash: hit.kind === 'comment' ? 'comment-' + hit.id : undefined,
+      }
+      entries.push(option)
+    }
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/35" />
+        <Dialog.Popup
+          initialFocus={input}
+          className="fixed top-[15dvh] left-1/2 z-50 w-[min(36rem,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover shadow-lg"
+        >
+          <Dialog.Title className="sr-only">Search pages</Dialog.Title>
+          <Autocomplete.Root
+            items={entries}
+            filter={null}
+            value={value}
+            onValueChange={setValue}
+            inline
+            open
+            autoHighlight="always"
+            itemToStringValue={(item) => item.label}
+          >
+            <div className="flex items-center gap-2 border-b px-4">
+              <Search className="size-4 text-muted-foreground" />
+              <Autocomplete.Input
+                ref={input}
+                aria-label="Search pages"
+                className="h-12 flex-1 outline-none min-w-0"
+                maxLength={512}
+                placeholder="Search docs, issues, comments, or pages…"
+              />
+              <Dialog.Close
+                className="rounded-sm border px-1.5 py-0.5 font-mono text-xs text-subtle"
+                aria-label="Close"
+              >
+                Esc
+              </Dialog.Close>
+            </div>
+            {pending || failed ? (
+              <output className="block p-3 text-xs text-subtle">
+                {failed ? 'Could not search this workspace.' : 'Searching…'}
+              </output>
+            ) : (
+              <Autocomplete.Empty className="text-center text-subtle py-6 empty:hidden">
+                No results
+              </Autocomplete.Empty>
+            )}
+            <Autocomplete.List className="max-h-[55dvh] overflow-auto p-1">
+              {(item: Option) => (
+                <Autocomplete.Item
+                  key={item.id}
+                  value={item}
+                  className="flex cursor-pointer items-center gap-2 rounded-md p-2 data-highlighted:bg-accent"
+                  render={
+                    <Link
+                      to={item.to}
+                      search={item.search}
+                      hash={item.hash}
+                      onClick={close}
+                      tabIndex={-1}
+                    />
+                  }
+                >
+                  <item.icon size={16} className="shrink-0 text-subtle" />
+                  <span className="min-w-0 flex-1 grid">
+                    <span className="truncate">{item.label}</span>
+                    {item.snippet && (
+                      <span className="truncate text-xs text-subtle">{item.snippet}</span>
+                    )}
+                  </span>
+                  {item.context && (
+                    <span className="max-w-[35%] truncate text-xs text-subtle">{item.context}</span>
+                  )}
+                  {item.id === '/todos' && (
+                    <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
+                      Alt T
+                    </kbd>
+                  )}
+                </Autocomplete.Item>
+              )}
+            </Autocomplete.List>
+          </Autocomplete.Root>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

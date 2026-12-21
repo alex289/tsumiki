@@ -2,7 +2,7 @@
 
 Self-hosted Markdown documentation and issue tracking for individuals and small teams.
 
-The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. Projects include live boards, filterable issue lists, Markdown descriptions and comments, relations, and activity history. Todos, reminders, and a live inbox work across your workspaces. Markdown docs are planned for [M4](docs/PLAN.md).
+The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. Projects include live boards, filterable issue lists, Markdown descriptions and comments, relations, and activity history. Projects also include Markdown docs with wikilinks and backlinks. Todos, reminders, and a live inbox work across your workspaces.
 
 ## Run with Docker Compose
 
@@ -35,6 +35,14 @@ Workspace owners and admins can create a project from **Projects** and choose a 
 All members can create and edit issues, add labels, link issues, and post Markdown comments. Drag cards to reorder or change their status. Select a card to open its details and copy a direct link. The board and list support filtering by status, label, priority, and assignee.
 
 Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path.
+
+## Docs and search
+
+Open **Docs** in a project to create a document or folder. All workspace members can organize and edit docs. The editor saves automatically, and Ctrl+S or ⌘S saves immediately. Select **Preview** to read the rendered Markdown.
+
+Type `[[` to choose a doc from the current project or an issue from the active workspace. For example, `[[Release plan]]` links to a doc and `[[WEB-42]]` shows the issue title and status. Doc titles are unique per project. Renaming a doc updates its wikilinks in docs, issue descriptions, and comments. Inline and fenced code examples stay unchanged.
+
+Use **Ctrl+K** or **⌘K** to find pages, projects, docs, issues, and comments in the active workspace. Type the start of one or more words or an issue key. Use the arrow keys to select a result and press Enter to open it.
 
 ## Todos and reminders
 

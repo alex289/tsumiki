@@ -4,7 +4,8 @@ import { wikiLink } from '../db/schema'
 import { backfillLinks } from './wiki'
 import { test, expect } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
-import { accountView, WorkspaceError } from './workspaces'
+import { inviteSchema } from '../../lib/workspace'
+import { accountView, workspaceAction, WorkspaceError } from './workspaces'
 import { projectAction, projectView } from './projects'
 import { docAction } from './docs'
 import type { DocRequest } from '../../lib/docs'
@@ -58,6 +59,46 @@ test('nested folders and unique doc titles are project scoped and cannot escape 
   await expect(a.write(move, other)).rejects.toThrow(WorkspaceError)
   await a.write(move)
   expect((await a.view(doc.id)).library?.selected).toMatchObject({ title: 'Specs', parentId: null })
+})
+
+test('ordinary members can organize folders, edit shared docs and search the results', async () => {
+  const { a, b } = await setup()
+  await workspaceAction(a.ctx, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(a.ctx)).account!.active.id
+  const { link } = await workspaceAction(a.ctx, {
+    action: 'invite',
+    workspaceId,
+    role: 'member',
+    email: 'bob@example.org',
+  })
+  await workspaceAction(b.ctx, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  const projectId = await projectAction(a.ctx, workspaceId, {
+    action: 'project',
+    name: 'Shared',
+    key: 'TEAM',
+    effortMode: 'points',
+  })
+  const write = (command: DocRequest['command']) =>
+    docAction(b.ctx, { workspaceId, projectId, command })
+  const root = await write(folder)
+  const nested = await write({ ...folder, title: 'Plans' })
+  await write({ action: 'organize', ...nested, title: 'Drafts', parentId: root.id })
+  const doc = await write(page)
+  const updated = await write({ action: 'organize', ...doc, title: 'Roadmap', parentId: nested.id })
+  await write({ action: 'save', ...updated, body: 'Autumn launch' })
+  const view = await projectView(a.ctx, { workspaceId, projectId, docs: true, docId: doc.id })
+  expect(view.library?.selected).toMatchObject({
+    title: 'Roadmap',
+    parentId: nested.id,
+    body: 'Autumn launch',
+  })
+  expect(view.library?.nodes).toContainEqual(
+    expect.objectContaining({ id: nested.id, title: 'Drafts', parentId: root.id }),
+  )
+  expect(await searchWorkspace(b.ctx, workspaceId, 'autumn')).toMatchObject([{ id: doc.id }])
 })
 
 test('saving Markdown compares revisions and rejects foreign documents and folders', async () => {

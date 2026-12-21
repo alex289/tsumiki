@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRouterState } from '@tanstack/react-router'
+import { useState, useEffect } from 'react'
 import { useProject } from './projects'
 import { MarkdownText } from './markdown'
 import { Button } from './ui/button'
@@ -9,6 +10,12 @@ export function Activity() {
   const { view, send, account } = useProject()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const hash = useRouterState({ select: (s) => s.location.hash })
+  const detailId = view?.detail?.issueId
+  useEffect(() => {
+    if (hash.startsWith('comment-'))
+      document.getElementById(hash)?.scrollIntoView({ block: 'center' })
+  }, [hash, detailId])
   if (!view?.current || !view.detail) return null
   const { issueId, history, comments } = view.detail
   const projectId = view.current.id
@@ -55,11 +62,13 @@ export function Activity() {
           .map((entry) => {
             const comment =
               entry.action === 'comment' ? comments.find((c) => c.id === entry.entityId) : undefined
+            const anchor = comment ? 'comment-' + comment.id : undefined
             return (
               <div
-                id={comment ? 'comment-' + comment.id : undefined}
+                id={anchor}
+                aria-current={anchor === hash ? 'location' : undefined}
                 key={entry.id}
-                className="flex items-start gap-2 text-[13px]"
+                className="flex items-start gap-2 text-[13px] aria-[current=location]:rounded-lg aria-[current=location]:ring-2 aria-[current=location]:ring-brand/50"
               >
                 <Avatar id={entry.actorId} />
                 <div className={'flex-1 min-w-0 ' + (comment ? 'rounded-lg border p-3' : '')}>
