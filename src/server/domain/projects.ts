@@ -109,7 +109,15 @@ export async function projectAction(
   origin: Origin = { source: 'ui' },
 ): Promise<string> {
   const grant = await access(ctx, workspaceId)
-  const { db } = ctx
+  return applyProjectAction(ctx.db, grant, command, origin)
+}
+export function applyProjectAction(
+  db: Context['db'],
+  grant: ProjectAccess,
+  command: Command,
+  origin: Origin,
+) {
+  const { workspaceId } = grant
   const id = db.transaction((tx) => {
     const entityId = recordChange(tx, grant, command, origin, () =>
       applyCommand(tx, grant, command),

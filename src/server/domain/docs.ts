@@ -62,7 +62,17 @@ export async function docAction(
   origin: Origin = { source: 'ui' },
 ) {
   const grant = await access(ctx, workspaceId)
-  const { db } = ctx
+  return applyDocAction(ctx.db, grant, projectId, command, origin)
+}
+export function applyDocAction(
+  db: Database,
+  grant: ProjectAccess,
+  projectId: string,
+  command: DocRequest['command'],
+  origin: Origin,
+  initialBody = '',
+) {
+  const { workspaceId } = grant
   const result = db.transaction((tx) => {
     const projectScope = and(eq(project.workspaceId, workspaceId), eq(project.id, projectId))
     if (!tx.select({ id: project.id }).from(project).where(projectScope).get())
@@ -146,8 +156,9 @@ export async function docAction(
         .run()
     else
       tx.insert(doc)
-        .values({ ...values, id, kind, workspaceId, projectId, createdAt: now })
+        .values({ ...values, id, kind, workspaceId, projectId, createdAt: now, body: initialBody })
         .run()
+    if (!previous && initialBody) indexLinks(tx, workspaceId, projectId, 'doc', id, initialBody)
     if (previous && kind === 'doc' && previous.title !== title)
       renameLinks(tx, grant, previous, title, origin, now)
     tx.insert(activity)

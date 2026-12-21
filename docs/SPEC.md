@@ -99,6 +99,7 @@ Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niem
 - **Projektverwaltung:** Owner und Admin verwalten Projekte und Status. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
 - **Standardstatus:** Backlog, Todo, In Progress, Review (Kategorie In Progress), Done und Cancelled.
 - **Agent-Zugänge:** OAuth-Tokens für MCP-Clients und API-Keys, beide an einen User gebunden
+- **Zugriff:** Mitglieder verwalten eigene Zugänge. Jeder Zugang gilt für einen Workspace und optional für ein Projekt. OAuth unterstützt Client-Metadaten-URLs und dynamische Registrierung mit ausdrücklicher Zustimmung.
 
 ## Workspaces und Teilen
 
@@ -152,7 +153,9 @@ Jedes Ereignis erzeugt einen Eintrag für die Watcher eines Issues oder Docs. Je
 
 - **Watcher automatisch:** Ersteller, Assignee, Kommentierende und Erwähnte
 - **Kanäle:** In-App-Inbox mit SSE und Badge, Discord und ein ausgehender Webhook für eigene Systeme wie ntfy oder Gotify (v1). E-Mail per SMTP und Web-Push über die PWA kommen später.
-- **Bündeln:** Mehrere Änderungen am selben Issue innerhalb weniger Minuten werden zu einer Benachrichtigung zusammengefasst.
+- **Bündeln:** Mehrere Änderungen am selben Issue innerhalb von drei Minuten werden zu einer Benachrichtigung zusammengefasst.
+- **Vorgaben:** Inbox aktiv, externe Kanäle erst nach Einrichtung. Erinnerungen werden sofort zugestellt.
+- **Ziele:** Owner und Admins verwalten gemeinsame Ziele, Mitglieder ihre persönlichen. Standardmäßig nur öffentliches HTTPS, selbst gehostete Dienste nur über eine explizite Host-Freigabe.
 
 **Discord:** Ein Ziel ist eine Webhook-URL eines Discord-Kanals, ein Bot ist nicht nötig. Ziele lassen sich pro Workspace oder pro Projekt anlegen, jeweils mit eigenem Filter (z. B. neue Issues, erledigt, Kommentare, Änderungen durch Agents). Nachrichten kommen als Embed mit Key, Titel, Status-Farbe und Link. Wer persönliche Benachrichtigungen in Discord will, hinterlegt eine eigene Webhook-URL, etwa für einen privaten Server. Die URLs werden wie Connector-Tokens verschlüsselt gespeichert.
 

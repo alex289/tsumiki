@@ -37,6 +37,7 @@
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@js-temporal/polyfill": "^0.5.1",
     "@lezer/highlight": "^1.2.5",
+    "@modelcontextprotocol/server": "2.6.0",
     "@simplewebauthn/browser": "13.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "1.171.0",
@@ -64,6 +65,7 @@
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
     "@levischuck/tiny-cbor": "0.2.13",
+    "@modelcontextprotocol/client": "2.6.0",
     "@playwright/test": "1.66.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26",

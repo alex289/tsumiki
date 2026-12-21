@@ -24,6 +24,9 @@ export function requireWorkspace(db: Database, session: Session, expected?: stri
   const workspaceId = session.session.activeOrganizationId
   if (!workspaceId || (expected && expected !== workspaceId))
     throw new WorkspaceError('Switch workspaces and try again.')
+  return memberWorkspace(db, session.user.id, workspaceId)
+}
+function memberWorkspace(db: Database, actor: string, workspaceId: string) {
   const active = db
     .select({
       id: organization.id,
@@ -33,7 +36,7 @@ export function requireWorkspace(db: Database, session: Session, expected?: stri
     })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(and(membership(session.user.id), eq(member.organizationId, workspaceId)))
+    .where(and(membership(actor), eq(member.organizationId, workspaceId)))
     .get()
   if (!active) throw new WorkspaceError('Workspace access denied.')
   return active
@@ -209,15 +212,21 @@ export async function workspaceAction(
 }
 
 const authorized = Symbol()
-export type ProjectAccess = Awaited<ReturnType<typeof access>>
-export async function access({ auth, headers, db }: Context, workspaceId: string) {
-  const session = await auth.api.getSession({ headers })
-  if (!session) throw new WorkspaceError('Sign in to continue.')
-  const active = requireWorkspace(db, session, workspaceId)
+export type ProjectAccess = ReturnType<typeof memberAccess>
+// Only call with a server-authenticated identity. Recheck membership on every request.
+export function memberAccess(db: Database, actor: string, workspaceId: string) {
+  const active = memberWorkspace(db, actor, workspaceId)
   return {
     [authorized]: true,
     workspaceId,
-    actor: session.user.id,
+    actor,
     canManage: active.role === 'owner' || active.role === 'admin',
   }
+}
+export async function access({ auth, headers, db }: Context, workspaceId: string) {
+  const session = await auth.api.getSession({ headers })
+  if (!session) throw new WorkspaceError('Sign in to continue.')
+  if (session.session.activeOrganizationId !== workspaceId)
+    throw new WorkspaceError('Switch workspaces and try again.')
+  return memberAccess(db, session.user.id, workspaceId)
 }

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as IssuesRouteImport } from './routes/issues'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MyIssuesRouteImport } from './routes/my-issues'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TodosRouteImport } from './routes/todos'
@@ -38,6 +39,11 @@ const InboxRoute = InboxRouteImport.update({
 const IssuesRoute = IssuesRouteImport.update({
   id: '/issues',
   path: '/issues',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MyIssuesRoute = MyIssuesRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/docs': typeof DocsRoute
   '/inbox': typeof InboxRoute
   '/issues': typeof IssuesRoute
+  '/mcp': typeof McpRoute
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByTo {
   '/docs': typeof DocsRoute
   '/inbox': typeof InboxRoute
   '/issues': typeof IssuesRoute
+  '/mcp': typeof McpRoute
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   '/docs': typeof DocsRoute
   '/inbox': typeof InboxRoute
   '/issues': typeof IssuesRoute
+  '/mcp': typeof McpRoute
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/inbox'
     | '/issues'
+    | '/mcp'
     | '/my-issues'
     | '/settings'
     | '/todos'
@@ -127,6 +137,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/inbox'
     | '/issues'
+    | '/mcp'
     | '/my-issues'
     | '/settings'
     | '/todos'
@@ -139,6 +150,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/inbox'
     | '/issues'
+    | '/mcp'
     | '/my-issues'
     | '/settings'
     | '/todos'
@@ -152,6 +164,7 @@ export interface RootRouteChildren {
   DocsRoute: typeof DocsRoute
   InboxRoute: typeof InboxRoute
   IssuesRoute: typeof IssuesRoute
+  McpRoute: typeof McpRoute
   MyIssuesRoute: typeof MyIssuesRoute
   SettingsRoute: typeof SettingsRoute
   TodosRoute: typeof TodosRoute
@@ -188,6 +201,13 @@ declare module '@tanstack/react-router' {
       path: '/issues'
       fullPath: '/issues'
       preLoaderRoute: typeof IssuesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/my-issues': {
@@ -240,6 +260,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocsRoute: DocsRoute,
   InboxRoute: InboxRoute,
   IssuesRoute: IssuesRoute,
+  McpRoute: McpRoute,
   MyIssuesRoute: MyIssuesRoute,
   SettingsRoute: SettingsRoute,
   TodosRoute: TodosRoute,

@@ -21,7 +21,7 @@ If the spec and this file disagree, the spec wins. If something is not decided i
 | Database | SQLite via Drizzle ORM and better-sqlite3, WAL mode, FTS5 for search |
 | Editor | CodeMirror 6 (Markdown) |
 | Realtime | Server-Sent Events |
-| MCP | `@modelcontextprotocol/sdk`, Streamable HTTP transport at `/mcp` |
+| MCP | Official TypeScript SDK v2 (`@modelcontextprotocol/server`), Streamable HTTP transport at `/mcp` |
 | Lint and format | oxlint and oxfmt (oxfmt is beta: pin the version) |
 | Tests | Vitest for unit and integration, Playwright for end-to-end |
 | Package manager | pnpm |

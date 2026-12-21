@@ -1,0 +1,95 @@
+import { test, expect } from 'vitest'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { testInstance, cookies } from '../auth/test-support'
+import { accountView, WorkspaceError } from '../domain/workspaces'
+import { projectAction } from '../domain/projects'
+import { runTool, type Agent, tools } from '../domain/agents'
+import { serveTools } from './server'
+
+async function setup() {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('dev@example.org')) }
+  const account = (await accountView(ctx)).account!
+  const workspaceId = account.active.id
+  const create = (key: string) =>
+    projectAction(ctx, workspaceId, { action: 'project', name: key, key, effortMode: 'points' })
+  const projectId = await create('APP')
+  const other = await create('WEB')
+  const agent: Agent = {
+    workspaceId,
+    userId: account.id,
+    projectId: null,
+    scopes: ['read', 'write'],
+    origin: { source: 'mcp', clientName: 'Test client' },
+  }
+  const stranger = { ...instance, headers: cookies(await instance.signup('bob@example.org')) }
+  return { ctx, agent, projectId, other, foreign: (await accountView(stranger)).account!.active.id }
+}
+test('real MCP client discovers and calls the ten tools over HTTP', async () => {
+  const { ctx, agent, projectId } = await setup()
+  const client = new Client({ name: 'Test', version: '1.0' })
+  const transport = new StreamableHTTPClientTransport(new URL('http://localhost:3000/mcp'), {
+    fetch: async (url, init) => serveTools(new Request(url, init), ctx.db, agent),
+  })
+  await client.connect(transport)
+  try {
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(
+      Object.keys(tools).sort(),
+    )
+    const response = await client.callTool({
+      name: 'create_issue',
+      arguments: { projectId, title: 'Release' },
+    })
+    expect(response.isError).toBeFalsy()
+    expect(runTool(ctx.db, agent, 'get_issue', { issueId: 'APP-1' })).toMatchObject({
+      title: 'Release',
+    })
+  } finally {
+    await client.close()
+  }
+})
+test('agents can work on issues, todos, comments and linked docs only inside the grant', async () => {
+  const { ctx, agent, projectId, other, foreign } = await setup()
+  const run = (name: keyof typeof tools, args: object, identity = agent) =>
+    runTool(ctx.db, identity, name, args)
+  const limited = { ...agent, projectId }
+  const { id: issueId } = run('create_issue', {
+    projectId,
+    title: 'Release',
+    dueDate: '2027-01-02',
+    reminders: [{ kind: 'calendar', days: 1, time: '10:00' }],
+  }) as { id: string }
+  run('create_issue', { projectId: other, title: 'Secret release' })
+  const { id: todo } = run('create_issue', { title: 'Buy milk' }) as { id: string }
+  run('update_issue', { issueId: todo, done: true })
+  const { id: docId } = run('create_doc', { projectId, title: 'Plan', body: '[[APP-1]]' }) as {
+    id: string
+  }
+  run('create_doc', { projectId: other, title: 'Private', body: '[[APP-1]]' })
+  run('update_doc', { projectId, docId, body: 'See [[APP-1]]', revision: 1 })
+  run('update_issue', { issueId, priority: 'High' })
+  run('add_comment', { issueId, body: 'See [[Plan]]' })
+  expect(run('get_doc', { projectId, docId })).toMatchObject({
+    revision: 2,
+    backlinks: [{ kind: 'comment' }],
+  })
+  expect(run('get_issue', { issueId }, limited)).toMatchObject({
+    priority: 'High',
+    comments: [{ body: 'See [[Plan]]' }],
+    backlinks: [{ title: 'Plan' }],
+  })
+  expect(run('list_projects', {}, limited)).toMatchObject([{ id: projectId }])
+  expect(run('search', { query: 'release' }, limited)).toMatchObject([{ title: 'Release' }])
+  expect(run('list_issues', { priority: 'High' }, limited)).toMatchObject([{ id: issueId }])
+  expect(run('list_issues', { projectId: null })).toMatchObject([
+    { id: todo, completedAt: expect.any(Date) },
+  ])
+  expect(() => run('get_issue', { issueId: 'WEB-1' }, limited)).toThrow(WorkspaceError)
+  expect(() => run('create_issue', { title: 'Forbidden' }, limited)).toThrow(WorkspaceError)
+  expect(() =>
+    run('update_issue', { issueId, title: 'fail' }, { ...agent, scopes: ['read'] }),
+  ).toThrow(WorkspaceError)
+  expect(() => run('get_doc', { projectId: other, docId }, limited)).toThrow(WorkspaceError)
+  for (const name of Object.keys(tools) as (keyof typeof tools)[])
+    expect(() => run(name, {}, { ...agent, workspaceId: foreign })).toThrow(WorkspaceError)
+})
