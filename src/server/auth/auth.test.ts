@@ -1,3 +1,5 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { handleAuth } from './index'
 import { expect, test, vi } from 'vitest'
 import { member, organization, user } from '../db/schema'
 import { cookies, testInstance } from './test-support'
@@ -79,7 +81,7 @@ test('configured OIDC starts discovery with a verified callback and blocks passw
     }),
   )
   onTestFinished(() => discovery.mockRestore())
-  const { send, signup } = testInstance({
+  const { send, signup, auth } = testInstance({
     TSUMIKI_REGISTRATION: 'oidc-only',
     TSUMIKI_OIDC_ISSUER: issuer,
     TSUMIKI_OIDC_CLIENT_ID: 'tsumiki',
@@ -97,4 +99,41 @@ test('configured OIDC starts discovery with a verified callback and blocks passw
   expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/callback/oidc')
   expect(url.searchParams.get('nonce')).toBeTruthy()
   expect(url.searchParams.get('code_challenge')).toBeTruthy()
+
+  // Complete the authorization code exchange against a disposable test identity provider.
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const now = Math.floor(Date.now() / 1000)
+  const claims = encode({
+    sub: 'alice',
+    email: 'alice@example.org',
+    email_verified: true,
+    name: 'Alice',
+    iss: issuer,
+    aud: 'tsumiki',
+    iat: now,
+    exp: now + 120,
+    nonce: url.searchParams.get('nonce'),
+  })
+  const payload = encode({ alg: 'RS256', kid: 'test-key' }) + '.' + claims
+  const token =
+    payload + '.' + sign('sha256', Buffer.from(payload), privateKey).toString('base64url')
+  discovery.mockImplementation(async (request) => {
+    const target = new URL(request instanceof Request ? request.url : request)
+    if (target.pathname === '/token')
+      return Response.json({ access_token: 'test', token_type: 'Bearer', id_token: token })
+    if (target.pathname === '/jwks')
+      return Response.json({
+        keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS256' }],
+      })
+    throw new Error('Unexpected identity provider endpoint')
+  })
+  const callback = new URL(url.searchParams.get('redirect_uri')!)
+  callback.searchParams.set('state', url.searchParams.get('state')!)
+  callback.searchParams.set('code', 'test-code')
+  const response = await handleAuth(new Request(callback, { headers: cookies(result) }), auth)
+  expect(response.headers.get('location')).toBe('/')
+  const session = await auth.api.getSession({ headers: cookies(response) })
+  expect(session?.user.email).toBe('alice@example.org')
+  expect(session?.user.instanceAdmin).toBe(true)
 })
