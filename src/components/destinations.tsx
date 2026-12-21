@@ -1,0 +1,270 @@
+import { useEffect, useState } from 'react'
+import { BellRing, Plus, Send } from 'lucide-react'
+import { useProject } from './projects'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { Modal, fieldClass } from './ui/modal'
+import { manageDestinations } from '../lib/notification-api'
+import {
+  defaultSharedEvents,
+  destinationCommand,
+  sharedEvents,
+  sharedEventLabels,
+  type DestinationCommand,
+} from '../lib/notifications'
+
+type Entries = NonNullable<Awaited<ReturnType<typeof manageDestinations>>['entries']>
+type Entry = Entries[number]
+export function Destinations() {
+  const { account, view } = useProject()
+  const { id: workspaceId, role } = account.active
+  const [entries, setEntries] = useState<Entries>([])
+  const [dialog, setDialog] = useState<Entry | 'new'>()
+  const [scope, setScope] = useState<Entry['scope']>('personal')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const editing = typeof dialog === 'object' ? dialog : undefined
+  useEffect(() => {
+    manageDestinations({ data: { workspaceId, action: 'list' } }).then(
+      (result) => {
+        if (result.entries) setEntries(result.entries)
+        else setError(result.error)
+      },
+      () => setError('Could not load destinations.'),
+    )
+  }, [workspaceId])
+  function show(entry?: Entry | 'new') {
+    setScope(entry && entry !== 'new' ? entry.scope : 'personal')
+    setDialog(entry)
+    setError('')
+    setNotice('')
+  }
+  async function run(data: DestinationCommand) {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await manageDestinations({ data })
+      if (!result.entries) {
+        setError(result.error)
+        return
+      }
+      setEntries(result.entries)
+      show()
+      setNotice(
+        data.action === 'test'
+          ? 'Test message sent.'
+          : data.action === 'remove'
+            ? 'Destination removed.'
+            : 'Destination saved.',
+      )
+    } catch {
+      setError('Could not update destinations.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const feedback = error && (
+    <p role="alert" className="text-destructive">
+      {error}
+    </p>
+  )
+  return (
+    <section className="grid min-w-0 gap-4 rounded-xl border p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <BellRing className="size-4 text-agent" />
+          Discord
+        </h2>
+        <Button variant="outline" onClick={() => show('new')} disabled={busy}>
+          <Plus />
+          Add destination
+        </Button>
+      </div>
+      <p className="text-subtle">
+        Personal destinations follow your notification settings across workspaces. Shared
+        destinations use their own event filters.
+      </p>
+      {entries.map((entry) => (
+        <div key={entry.id} className="grid gap-3 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-36 flex-1 wrap-anywhere">
+              <p className="font-medium">{entry.name}</p>
+              <p className="text-xs text-subtle">
+                {entry.scope === 'personal'
+                  ? 'Personal'
+                  : entry.scope === 'workspace'
+                    ? account.active.name
+                    : view?.projects.find((p) => p.id === entry.projectId)?.name}{' '}
+                · {entry.hint}
+              </p>
+              {entry.lastError ? (
+                <p className="text-xs text-destructive">{entry.lastError}</p>
+              ) : (
+                entry.lastSentAt && (
+                  <p className="text-xs text-subtle">
+                    Last sent{' '}
+                    {entry.lastSentAt.toLocaleString('en', { timeZone: account.timeZone })}
+                  </p>
+                )
+              )}
+            </div>
+            <Button
+              disabled={busy}
+              variant="outline"
+              onClick={() => run({ action: 'test', workspaceId, id: entry.id })}
+            >
+              <Send />
+              Send test
+            </Button>
+            <Button disabled={busy} variant="outline" onClick={() => show(entry)}>
+              Edit
+            </Button>
+          </div>
+          {entry.scope !== 'personal' && (
+            <div className="flex flex-wrap gap-2">
+              {entry.events.map((e) => (
+                <span className="rounded-full border px-2 py-1 text-xs" key={e}>
+                  {sharedEventLabels[e]}
+                </span>
+              ))}
+              {!entry.events.length && 'No events selected'}
+            </div>
+          )}
+        </div>
+      ))}
+      {!dialog && feedback}
+      {notice && <output>{notice}</output>}
+      {dialog && (
+        <Modal
+          title={editing ? 'Edit destination' : 'Add destination'}
+          onClose={() => {
+            if (!busy) show()
+          }}
+        >
+          <form
+            className="grid gap-4 p-5 text-sm"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const form = new FormData(event.currentTarget)
+              const name = form.get('name')
+              const events = form.getAll('events')
+              const data = destinationCommand.safeParse(
+                editing
+                  ? { action: 'update', workspaceId, id: editing.id, name, events }
+                  : {
+                      action: 'create',
+                      workspaceId,
+                      name,
+                      events,
+                      scope,
+                      channel: 'discord',
+                      projectId: form.get('project') || undefined,
+                      url: form.get('url'),
+                    },
+              )
+              if (data.success) void run(data.data)
+              else setError('Check the name, destination and URL.')
+            }}
+          >
+            <label htmlFor="destination-name" className="grid gap-1.5">
+              Destination name
+              <Input
+                required
+                name="name"
+                id="destination-name"
+                maxLength={64}
+                defaultValue={editing?.name}
+              />
+            </label>
+            {!editing && (
+              <>
+                <label className="grid gap-1.5">
+                  Send notifications for
+                  <select
+                    className={fieldClass}
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value as Entry['scope'])}
+                  >
+                    <option value="personal">Only me</option>
+                    {role !== 'member' && (
+                      <>
+                        <option value="workspace">Entire workspace</option>
+                        <option value="project">One project</option>
+                      </>
+                    )}
+                  </select>
+                </label>
+                {scope === 'project' && (
+                  <label className="grid gap-1.5">
+                    Project
+                    <select required className={fieldClass} name="project">
+                      <option value="">Select a project</option>
+                      {view?.projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="grid gap-1.5" htmlFor="destination-url">
+                  Discord webhook URL
+                  <Input
+                    required
+                    autoComplete="off"
+                    type="password"
+                    id="destination-url"
+                    name="url"
+                    maxLength={2048}
+                    placeholder="https://discord.com/api/webhooks/…"
+                  />
+                </label>
+              </>
+            )}
+            {scope !== 'personal' && (
+              <fieldset className="flex flex-wrap gap-2">
+                <legend className="mb-2">Events</legend>
+                {sharedEvents.map((e) => (
+                  <label
+                    key={e}
+                    className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      name="events"
+                      defaultChecked={(editing?.events ?? defaultSharedEvents).includes(e)}
+                      value={e}
+                    />
+                    {sharedEventLabels[e]}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {feedback}
+            <div className="flex flex-wrap justify-end gap-2">
+              {editing && (
+                <Button
+                  disabled={busy}
+                  type="button"
+                  className="mr-auto text-destructive"
+                  variant="outline"
+                  onClick={() => {
+                    if (window.confirm('Remove this destination and its queued messages?'))
+                      void run({ action: 'remove', workspaceId, id: editing.id })
+                  }}
+                >
+                  Remove
+                </Button>
+              )}
+              <Button disabled={busy} type="submit">
+                Save destination
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  )
+}

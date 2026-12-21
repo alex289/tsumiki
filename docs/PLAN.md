@@ -99,7 +99,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Einstellungen → Integrationen nach Mockup: Endpoint, Zugänge, Widerrufen
 - [x] Activity Log zeigt „via MCP“ mit Client-Namen
 - [x] Benachrichtigungs-Ereignisse aus der Spec vollständig, Bündeln innerhalb weniger Minuten
-- [ ] Discord-Webhooks pro Workspace, pro Projekt und persönlich, mit Ereignis-Filter und Testnachricht
+- [x] Discord-Webhooks pro Workspace, pro Projekt und persönlich, mit Ereignis-Filter und Testnachricht
 - [ ] Ausgehender generischer Webhook
 - [ ] Benachrichtigungs-Einstellungen pro User und Kanal
 

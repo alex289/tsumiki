@@ -1,3 +1,4 @@
+import { Destinations } from '../components/destinations'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Page } from '../components/page'
 import { AgentAccess } from '../components/agent-access'
@@ -14,6 +15,7 @@ function Integrations() {
     >
       <div className="grid max-w-4xl gap-6 p-4 md:p-8 text-sm">
         <AgentAccess />
+        <Destinations />
       </div>
     </Page>
   )

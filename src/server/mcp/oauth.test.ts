@@ -1,3 +1,7 @@
+import { destinations } from '../domain/destinations'
+import { flushDeliveries } from '../jobs/webhooks'
+import { projectView } from '../domain/projects'
+import { vi } from 'vitest'
 import { test, expect } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -18,6 +22,16 @@ test('OAuth discovery, explicit signed consent and PKCE bind an MCP client to th
     name: 'App',
     key: 'APP',
     effortMode: 'points',
+  })
+  await destinations(ctx, {
+    action: 'create',
+    workspaceId,
+    scope: 'project',
+    projectId,
+    channel: 'discord',
+    name: 'Release',
+    events: ['agent'],
+    url: 'https://discord.com/api/webhooks/1234567890/fake-token',
   })
   const get = (url: string, init?: RequestInit) =>
     handleAuth(new Request(new URL(url, base), init), ctx.auth)
@@ -118,6 +132,42 @@ test('OAuth discovery, explicit signed consent and PKCE bind an MCP client to th
     expect(
       (await client.callTool({ name: 'create_issue', arguments: { title: 'Forbidden' } })).isError,
     ).toBe(true)
+    const view = await projectView(ctx, { workspaceId, projectId })
+    const review = view.statuses.find((s) => s.name === 'Review')!
+    expect(
+      (
+        await client.callTool({
+          name: 'update_issue',
+          arguments: { issueId: 'APP-1', statusId: review.id },
+        })
+      ).isError,
+    ).toBeFalsy()
+    const issueId = view.issues[0].id
+    const history = (await projectView(ctx, { workspaceId, projectId, issueId })).detail!.history
+    expect(history).toContainEqual(
+      expect.objectContaining({
+        source: 'mcp',
+        clientName: 'Test agent',
+        after: { statusId: review.id },
+      }),
+    )
+    const transport = vi.fn(async () => {})
+    const start = Math.min(...history.map((h) => h.createdAt.getTime()))
+    await flushDeliveries(ctx.db, ctx.env, new Date(start + 179999), transport)
+    expect(transport).not.toHaveBeenCalled()
+    await flushDeliveries(ctx.db, ctx.env, new Date(start + 180000), transport)
+    expect(transport).toHaveBeenCalledOnce()
+    expect(transport).toHaveBeenCalledWith(expect.any(URL), {
+      allowed_mentions: { parse: [] },
+      embeds: [
+        {
+          title: 'APP-1 · Test',
+          color: parseInt(review.color.slice(1), 16),
+          url: base + '/issues?project=' + projectId + '&issue=' + issueId,
+          description: expect.stringContaining('via Test agent moved from Todo to Review'),
+        },
+      ],
+    })
     await authorize()
     const [grant] = (await grants(ctx, { action: 'list', workspaceId })).entries
     expect(grant.name).toBe('Test agent')
