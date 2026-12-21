@@ -8,6 +8,13 @@
       "when": 1797852315908,
       "tag": "0000_nebulous_whizzer",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797853138595,
+      "tag": "0001_auth_workspaces",
+      "breakpoints": true
     }
   ]
 }

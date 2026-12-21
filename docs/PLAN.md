@@ -24,12 +24,12 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M1 · Auth und Workspaces
 
-- [ ] Better Auth mit E-Mail und Passwort
-- [ ] OIDC über Generic OAuth, nur aktiv wenn die OIDC-Variablen gesetzt sind
-- [ ] Erster registrierter User wird Instanz-Admin
-- [ ] Registrierungsmodus `open`, `invite` oder `oidc-only`
+- [x] Better Auth mit E-Mail und Passwort
+- [x] OIDC über Generic OAuth, nur aktiv wenn die OIDC-Variablen gesetzt sind
+- [x] Erster registrierter User wird Instanz-Admin, bei `invite` mit einmaligem Setup-Token
+- [x] Registrierungsmodus `open`, `invite` oder `oidc-only`
 - [ ] Organization-Plugin: Rollen owner, admin, member
-- [ ] Persönlicher Workspace wird bei der Registrierung automatisch angelegt
+- [x] Persönlicher Workspace wird bei der Registrierung automatisch angelegt
 - [ ] Geteilte Workspaces anlegen, Einladung per Link (E-Mail kommt später)
 - [ ] Workspace-Umschalter in der Seitenleiste (Mockup: Inbox mit offenem Menü)
 - [ ] Workspace-Helper für alle Queries, Tests für die Isolation zwischen Workspaces

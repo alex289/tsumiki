@@ -10,7 +10,7 @@ From the repository root, create a local configuration on the first run. Keep th
 
 ```sh
 if [ ! -e .env ]; then
-  (umask 077 && sed "s/^TSUMIKI_SECRET=$/TSUMIKI_SECRET=$(openssl rand -hex 32)/" .env.example > .env)
+  (umask 077 && sed "s/^TSUMIKI_SECRET=$/TSUMIKI_SECRET=$(openssl rand -hex 32)/;s/^TSUMIKI_SETUP_TOKEN=$/TSUMIKI_SETUP_TOKEN=$(openssl rand -hex 32)/" .env.example > .env)
 fi
 docker compose up --build --wait
 curl --fail http://127.0.0.1:3000/api/health
@@ -48,6 +48,6 @@ pnpm test:e2e
 | `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.               |
 | `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                |
 
-Registration and OIDC settings are validated now. Login and registration arrive in M1.
+In invite mode, enter the setup token from `.env` when creating the first administrator. Remove the token from the environment after setup. Later registrations need a valid invitation. For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.
 
 See the [specification](docs/SPEC.md) and [design guide](docs/DESIGN.md) for product decisions and mockups. Work through [the plan](docs/PLAN.md) one milestone per session.

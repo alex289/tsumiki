@@ -13,6 +13,7 @@ const environment = z
   .object({
     TSUMIKI_URL: webUrl.default('http://localhost:3000'),
     TSUMIKI_SECRET: z.string().trim().min(32),
+    TSUMIKI_SETUP_TOKEN: optionalSetting(z.string().trim().min(32)),
     TSUMIKI_DATA_DIR: z.string().trim().min(1).default('./data'),
     TSUMIKI_REGISTRATION: z.enum(registrationModes).default('invite'),
     TSUMIKI_OIDC_ISSUER: optionalSetting(webUrl),

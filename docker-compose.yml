@@ -8,6 +8,7 @@ services:
     environment:
       TSUMIKI_URL: ${TSUMIKI_URL:-http://localhost:3000}
       TSUMIKI_SECRET: ${TSUMIKI_SECRET:?Generate a secret in .env before starting Tsumiki}
+      TSUMIKI_SETUP_TOKEN: ${TSUMIKI_SETUP_TOKEN:-}
       TSUMIKI_REGISTRATION: ${TSUMIKI_REGISTRATION:-invite}
       TSUMIKI_OIDC_ISSUER: ${TSUMIKI_OIDC_ISSUER:-}
       TSUMIKI_OIDC_CLIENT_ID: ${TSUMIKI_OIDC_CLIENT_ID:-}
