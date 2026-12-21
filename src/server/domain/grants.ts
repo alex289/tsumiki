@@ -1,0 +1,92 @@
+import { randomUUID } from 'node:crypto'
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { id } from '../../lib/project'
+import { approval } from '../auth/oauth'
+import type { Database } from '../auth/registration'
+import { agentGrant, project } from '../db/schema'
+import { access, memberAccess, WorkspaceError, type Context } from './workspaces'
+import type { Agent } from './agents'
+
+export function checkProject(db: Database, workspaceId: string, projectId?: string) {
+  if (
+    projectId &&
+    !db
+      .select({ id: project.id })
+      .from(project)
+      .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
+      .get()
+  )
+    throw new WorkspaceError('Project unavailable.')
+}
+
+export async function consent(
+  ctx: Context,
+  input: { workspaceId: string; query: string; accept?: boolean; projectId?: string },
+) {
+  const { workspaceId, actor } = await access(ctx, input.workspaceId)
+  const params = new URLSearchParams(input.query)
+  const clientId = z.string().min(1).parse(params.get('client_id'))
+  const body = { oauth_query: input.query, client_id: clientId }
+  const client = await ctx.auth.api.getOAuthClientPublicPrelogin({ body, headers: ctx.headers })
+  const name = client.client_name || clientId
+  const scopes = (params.get('scope') ?? '').split(' ')
+  const redirect = params.get('redirect_uri')
+  if (!redirect || !scopes.some((s) => s === 'read' || s === 'write'))
+    throw new WorkspaceError('Invalid authorization request.')
+  if (input.accept === undefined) return { name, scopes, redirect, clientId }
+  checkProject(ctx.db, workspaceId, input.projectId)
+  const grantId = randomUUID()
+  const reference = JSON.stringify([workspaceId, grantId])
+  const { url } = await approval.run(reference, () =>
+    ctx.auth.api.oauth2Consent({
+      headers: ctx.headers,
+      body: { oauth_query: input.query, accept: input.accept! },
+    }),
+  )
+  if (input.accept && new URL(url, ctx.env.TSUMIKI_URL).searchParams.has('code')) {
+    ctx.db
+      .insert(agentGrant)
+      .values({
+        id: grantId,
+        userId: actor,
+        workspaceId,
+        projectId: input.projectId,
+        name,
+        source: 'mcp',
+        credentialId: clientId,
+        scopes,
+        createdAt: new Date(),
+      })
+      .run()
+  }
+  return { url }
+}
+
+export function resolveGrant(
+  db: Database,
+  source: Agent['origin']['source'],
+  userId: string,
+  credentialId: string,
+  reference: string,
+  scopes: string[],
+): Agent | null {
+  const [workspaceId, grantId] = z.tuple([id, id]).parse(JSON.parse(reference))
+  memberAccess(db, userId, workspaceId)
+  const match = and(
+    eq(agentGrant.workspaceId, workspaceId),
+    eq(agentGrant.id, grantId),
+    eq(agentGrant.userId, userId),
+    eq(agentGrant.credentialId, credentialId),
+    eq(agentGrant.source, source),
+  )
+  const grant = db.update(agentGrant).set({ lastUsedAt: new Date() }).where(match).returning().get()
+  if (!grant) return null
+  return {
+    workspaceId,
+    userId,
+    projectId: grant.projectId,
+    scopes: grant.scopes.filter((s) => scopes.includes(s)),
+    origin: { source, clientName: grant.name },
+  }
+}

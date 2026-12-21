@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as IssuesRouteImport } from './routes/issues'
@@ -17,6 +18,7 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MyIssuesRouteImport } from './routes/my-issues'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TodosRouteImport } from './routes/todos'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -24,6 +26,11 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthorizeRoute = AuthorizeRouteImport.update({
+  id: '/authorize',
+  path: '/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsRoute = DocsRouteImport.update({
@@ -61,6 +68,11 @@ const TodosRoute = TodosRouteImport.update({
   path: '/todos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiEventsRoute = ApiEventsRouteImport.update({
   id: '/api/events',
   path: '/api/events',
@@ -79,6 +91,7 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/authorize': typeof AuthorizeRoute
   '/docs': typeof DocsRoute
   '/inbox': typeof InboxRoute
   '/issues': typeof IssuesRoute
@@ -86,12 +99,14 @@ export interface FileRoutesByFullPath {
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/events': typeof ApiEventsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/authorize': typeof AuthorizeRoute
   '/docs': typeof DocsRoute
   '/inbox': typeof InboxRoute
   '/issues': typeof IssuesRoute
@@ -99,6 +114,7 @@ export interface FileRoutesByTo {
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/events': typeof ApiEventsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -106,6 +122,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/authorize': typeof AuthorizeRoute
   '/docs': typeof DocsRoute
   '/inbox': typeof InboxRoute
   '/issues': typeof IssuesRoute
@@ -113,6 +130,7 @@ export interface FileRoutesById {
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/events': typeof ApiEventsRoute
   '/api/health': typeof ApiHealthRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -121,6 +139,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/authorize'
     | '/docs'
     | '/inbox'
     | '/issues'
@@ -128,12 +147,14 @@ export interface FileRouteTypes {
     | '/my-issues'
     | '/settings'
     | '/todos'
+    | '/.well-known/$'
     | '/api/events'
     | '/api/health'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/authorize'
     | '/docs'
     | '/inbox'
     | '/issues'
@@ -141,12 +162,14 @@ export interface FileRouteTypes {
     | '/my-issues'
     | '/settings'
     | '/todos'
+    | '/.well-known/$'
     | '/api/events'
     | '/api/health'
     | '/api/auth/$'
   id:
     | '__root__'
     | '/'
+    | '/authorize'
     | '/docs'
     | '/inbox'
     | '/issues'
@@ -154,6 +177,7 @@ export interface FileRouteTypes {
     | '/my-issues'
     | '/settings'
     | '/todos'
+    | '/.well-known/$'
     | '/api/events'
     | '/api/health'
     | '/api/auth/$'
@@ -161,6 +185,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthorizeRoute: typeof AuthorizeRoute
   DocsRoute: typeof DocsRoute
   InboxRoute: typeof InboxRoute
   IssuesRoute: typeof IssuesRoute
@@ -168,6 +193,7 @@ export interface RootRouteChildren {
   MyIssuesRoute: typeof MyIssuesRoute
   SettingsRoute: typeof SettingsRoute
   TodosRoute: typeof TodosRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiEventsRoute: typeof ApiEventsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -180,6 +206,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/authorize': {
+      id: '/authorize'
+      path: '/authorize'
+      fullPath: '/authorize'
+      preLoaderRoute: typeof AuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs': {
@@ -231,6 +264,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TodosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/events': {
       id: '/api/events'
       path: '/api/events'
@@ -257,6 +297,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthorizeRoute: AuthorizeRoute,
   DocsRoute: DocsRoute,
   InboxRoute: InboxRoute,
   IssuesRoute: IssuesRoute,
@@ -264,6 +305,7 @@ const rootRouteChildren: RootRouteChildren = {
   MyIssuesRoute: MyIssuesRoute,
   SettingsRoute: SettingsRoute,
   TodosRoute: TodosRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiEventsRoute: ApiEventsRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

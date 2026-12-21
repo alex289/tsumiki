@@ -1,3 +1,4 @@
+import { oauthPlugins } from './oauth'
 import { randomUUID } from 'node:crypto'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
@@ -38,6 +39,7 @@ export function createAuth(db: Database, env: Environment) {
       : []
   return betterAuth({
     appName: 'Tsumiki',
+    disabledPaths: ['/token'],
     secret: env.TSUMIKI_SECRET,
     baseURL: env.TSUMIKI_URL,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
@@ -53,6 +55,7 @@ export function createAuth(db: Database, env: Environment) {
     },
     plugins: [
       passkeys(db, env),
+      ...oauthPlugins(env.TSUMIKI_URL),
       organization({ requireEmailVerificationOnInvitation: false }),
       ...oidc,
     ],
@@ -126,10 +129,23 @@ export function handleAuth(request: Request, service: Auth = getAuth()) {
     })
   }
   if (
+    (request.method === 'GET' &&
+      [
+        '/api/auth/oauth2/authorize',
+        '/api/auth/jwks',
+        '/api/auth/.well-known/openid-configuration',
+        '/api/auth/.well-known/oauth-authorization-server',
+        '/.well-known/oauth-authorization-server/api/auth',
+        '/.well-known/oauth-protected-resource',
+        '/.well-known/oauth-protected-resource/mcp',
+      ].includes(path)) ||
     (request.method === 'GET' && path === '/api/auth/passkey/generate-authenticate-options') ||
     (request.method === 'POST' &&
       [
         '/api/auth/passkey/verify-registration',
+        '/api/auth/oauth2/register',
+        '/api/auth/oauth2/token',
+        '/api/auth/oauth2/revoke',
         '/api/auth/passkey/verify-authentication',
         '/api/auth/sign-out',
         '/api/auth/sign-in/social',

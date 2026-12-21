@@ -120,6 +120,13 @@
       "when": 1797859913421,
       "tag": "0016_profile_theme",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797861709693,
+      "tag": "0017_oauth_provider",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,42 @@
+import { requireMcpAuth } from '@better-auth/mcp'
+import { z } from 'zod'
+import { getAuth } from '../auth'
+import { getDatabase } from '../db/client'
+import { resolveGrant } from '../domain/grants'
+import type { Context } from '../domain/workspaces'
 import { readEnv } from '../env'
-export function handleMcp(request: Request) {
+import { serveTools } from './server'
+
+const claims = z.object({ sub: z.string(), azp: z.string(), grant: z.string(), scope: z.string() })
+export function handleMcp(
+  request: Request,
+  { auth, db, env }: Omit<Context, 'headers'> = {
+    auth: getAuth(),
+    db: getDatabase(),
+    env: readEnv(),
+  },
+) {
   const origin = request.headers.get('origin')
-  if (origin && origin !== new URL(readEnv().TSUMIKI_URL).origin)
-    return new Response(null, { status: 403 })
-  return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } })
+  const resource = new URL('/mcp', env.TSUMIKI_URL)
+  if (origin && origin !== resource.origin) return new Response(null, { status: 403 })
+  return requireMcpAuth(
+    auth,
+    (req, token) => {
+      const data = claims.safeParse(token)
+      if (data.success) {
+        const { sub, azp, grant, scope } = data.data
+        try {
+          const agent = resolveGrant(db, 'mcp', sub, azp, grant, scope.split(' '))
+          if (agent) return serveTools(req, db, agent)
+        } catch {
+          /* Revoked membership or invalid binding. */
+        }
+      }
+      return new Response(null, {
+        status: 401,
+        headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' },
+      })
+    },
+    { resource: resource.href },
+  )(request)
 }

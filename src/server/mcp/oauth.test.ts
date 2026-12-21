@@ -1,0 +1,125 @@
+import { test, expect } from 'vitest'
+import { createHash, randomBytes } from 'node:crypto'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { handleAuth } from '../auth'
+import { cookies, testInstance } from '../auth/test-support'
+import { accountView } from '../domain/workspaces'
+import { projectAction } from '../domain/projects'
+import { consent } from '../domain/grants'
+import { handleMcp } from './handler'
+const base = 'http://localhost:3000'
+const resource = base + '/mcp'
+test('OAuth discovery, explicit signed consent and PKCE bind an MCP client to the selected project', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('alex@example.org')) }
+  const workspaceId = (await accountView(ctx)).account!.active.id
+  const projectId = await projectAction(ctx, workspaceId, {
+    action: 'project',
+    name: 'App',
+    key: 'APP',
+    effortMode: 'points',
+  })
+  const get = (url: string, init?: RequestInit) =>
+    handleAuth(new Request(new URL(url, base), init), ctx.auth)
+  const challenge = await handleMcp(new Request(resource, { method: 'POST' }), ctx)
+  expect(challenge.status).toBe(401)
+  expect(challenge.headers.get('www-authenticate')).toContain('oauth-protected-resource')
+  expect(await (await get('/.well-known/oauth-protected-resource/mcp')).json()).toMatchObject({
+    resource,
+    authorization_servers: [base + '/api/auth'],
+  })
+  const metadata = await (await get('/.well-known/oauth-authorization-server/api/auth')).json()
+  expect(metadata).toMatchObject({
+    client_id_metadata_document_supported: true,
+    registration_endpoint: base + '/api/auth/oauth2/register',
+  })
+  const redirect_uri = 'http://127.0.0.1:49173/callback'
+  const registration = await get(metadata.registration_endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'Test agent',
+      redirect_uris: [redirect_uri],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    }),
+  })
+  if (!registration.ok) throw Error(await registration.text())
+  const { client_id } = await registration.json()
+  const code_verifier = randomBytes(48).toString('base64url')
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri,
+    resource,
+    scope: 'read write offline_access',
+    state: 'test-state',
+    code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+  })
+  const authorize = async () => {
+    const response = await get(metadata.authorization_endpoint + '?' + params, {
+      headers: ctx.headers,
+    })
+    const location = response.headers.get('location')
+    if (!location) throw Error(await response.text())
+    const url = new URL(location, base)
+    expect(url.pathname, url.searchParams.get('error_description') ?? '').toBe('/authorize')
+    return url.search.slice(1)
+  }
+  const query = await authorize()
+  expect(await consent(ctx, { workspaceId, query })).toMatchObject({
+    name: 'Test agent',
+    scopes: ['read', 'write', 'offline_access'],
+  })
+  await expect(
+    consent(ctx, { workspaceId, query: query.replace('read', 'write'), accept: true }),
+  ).rejects.toThrow()
+  await expect(consent(ctx, { workspaceId: 'other', query, accept: true })).rejects.toThrow()
+  await expect(
+    consent(ctx, { workspaceId, projectId: 'other', query, accept: true }),
+  ).rejects.toThrow()
+  expect((await consent(ctx, { workspaceId, query, accept: false })).url).toContain('access_denied')
+  const result = await consent(ctx, {
+    workspaceId,
+    projectId,
+    query: await authorize(),
+    accept: true,
+  })
+  const code = new URL(result.url!, base).searchParams.get('code')!
+  expect(code).toBeTruthy()
+  const token = await get(metadata.token_endpoint, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      code_verifier,
+      client_id,
+      redirect_uri,
+      resource,
+    }),
+  })
+  if (!token.ok) throw Error(await token.text())
+  const { access_token, refresh_token } = await token.json()
+  expect(refresh_token).toBeTruthy()
+  const client = new Client({ name: 'Test agent', version: '1' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { authorization: 'Bearer ' + access_token } },
+      fetch: async (url, init) => handleMcp(new Request(url, init), ctx),
+    }),
+  )
+  try {
+    expect(
+      (await client.callTool({ name: 'create_issue', arguments: { projectId, title: 'Test' } }))
+        .isError,
+    ).toBeFalsy()
+    expect(
+      (await client.callTool({ name: 'create_issue', arguments: { title: 'Forbidden' } })).isError,
+    ).toBe(true)
+    await authorize()
+  } finally {
+    await client.close()
+  }
+})

@@ -94,7 +94,7 @@ Erledigte Aufgaben werden hier abgehakt.
 ### M6 · MCP, API-Keys und Discord
 
 - [x] MCP-Server unter `/mcp` mit den Tools aus der Spec, als dünne Hülle um die Domain-Funktionen
-- [ ] OAuth für MCP-Clients über das MCP-Plugin von Better Auth
+- [x] OAuth für MCP-Clients über das MCP-Plugin von Better Auth
 - [ ] API-Keys mit Scopes `read` und `write`, optional pro Projekt
 - [ ] Einstellungen → Integrationen nach Mockup: Endpoint, Zugänge, Widerrufen
 - [ ] Activity Log zeigt „via MCP“ mit Client-Namen
