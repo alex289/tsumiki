@@ -21,7 +21,12 @@ export function openDatabase(directory: string) {
   }
 }
 
-let database: ReturnType<typeof openDatabase> | undefined
+// Nitro's startup plugin and the TanStack SSR handler are bundled separately.
+// Keep one connection (and one migration pass) per server process.
+const runtime = globalThis as typeof globalThis & {
+  tsumikiDatabase?: ReturnType<typeof openDatabase>
+}
+
 export function getDatabase() {
-  return (database ??= openDatabase(readEnv().TSUMIKI_DATA_DIR))
+  return (runtime.tsumikiDatabase ??= openDatabase(readEnv().TSUMIKI_DATA_DIR))
 }

@@ -16,6 +16,7 @@ import { Route as IssuesRouteImport } from './routes/issues'
 import { Route as MyIssuesRouteImport } from './routes/my-issues'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TodosRouteImport } from './routes/todos'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const TodosRoute = TodosRouteImport.update({
   path: '/todos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
+  '/api/health': typeof ApiHealthRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
+  '/api/health': typeof ApiHealthRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,14 +88,29 @@ export interface FileRoutesById {
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
   '/todos': typeof TodosRoute
+  '/api/health': typeof ApiHealthRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/docs' | '/inbox' | '/issues' | '/my-issues' | '/settings' | '/todos'
+    | '/'
+    | '/docs'
+    | '/inbox'
+    | '/issues'
+    | '/my-issues'
+    | '/settings'
+    | '/todos'
+    | '/api/health'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/docs' | '/inbox' | '/issues' | '/my-issues' | '/settings' | '/todos'
+    | '/'
+    | '/docs'
+    | '/inbox'
+    | '/issues'
+    | '/my-issues'
+    | '/settings'
+    | '/todos'
+    | '/api/health'
   id:
     | '__root__'
     | '/'
@@ -97,6 +120,7 @@ export interface FileRouteTypes {
     | '/my-issues'
     | '/settings'
     | '/todos'
+    | '/api/health'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -107,6 +131,7 @@ export interface RootRouteChildren {
   MyIssuesRoute: typeof MyIssuesRoute
   SettingsRoute: typeof SettingsRoute
   TodosRoute: typeof TodosRoute
+  ApiHealthRoute: typeof ApiHealthRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -160,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TodosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -171,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   MyIssuesRoute: MyIssuesRoute,
   SettingsRoute: SettingsRoute,
   TodosRoute: TodosRoute,
+  ApiHealthRoute: ApiHealthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
