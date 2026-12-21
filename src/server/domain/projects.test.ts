@@ -32,3 +32,34 @@ test('project keys and effort modes belong to one active workspace', async () =>
   expect(projectCommand.parse({ ...create, key: 'ab2' })).toMatchObject({ key: 'AB2' })
   expect(projectCommand.safeParse({ ...create, key: 'ab-3' }).success).toBe(false)
 })
+
+test('projects start with all categories and Review, and statuses are isolated', async () => {
+  const { alice, bob } = await pair()
+  const { ctx, workspaceId } = alice
+  const projectId = await projectAction(ctx, workspaceId, create)
+  const view = await projectView(ctx, { workspaceId, projectId })
+  expect(view.statuses.map((s) => s.name)).toEqual([
+    'Backlog',
+    'Todo',
+    'In Progress',
+    'Review',
+    'Done',
+    'Cancelled',
+  ])
+  expect(view.statuses[3].category).toBe('In Progress')
+  const status = {
+    action: 'status',
+    projectId,
+    name: 'Testing',
+    color: '#112233',
+    category: 'In Progress',
+  } as const
+  await expect(projectAction(bob.ctx, bob.workspaceId, status)).rejects.toThrow(WorkspaceError)
+  const statusId = await projectAction(ctx, workspaceId, status)
+  await projectAction(ctx, workspaceId, { ...status, statusId, name: 'QA' })
+  expect((await projectView(ctx, { workspaceId })).statuses.at(-1)?.name).toBe('QA')
+  const other = await projectAction(ctx, workspaceId, { ...create, key: 'WEB' })
+  await expect(
+    projectAction(ctx, workspaceId, { ...status, projectId: other, statusId }),
+  ).rejects.toThrow(WorkspaceError)
+})

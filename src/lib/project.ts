@@ -2,7 +2,25 @@ import { z } from 'zod'
 export const id = z.string().min(1).max(128)
 export const projectQuery = z.object({ workspaceId: id, projectId: id.optional() })
 export const projectSearch = z.object({ project: id.optional().catch(undefined) })
+export const categories = ['Backlog', 'Todo', 'In Progress', 'Done', 'Cancelled'] as const
+export const defaultStatuses = [
+  ['Backlog', 'Backlog', '#a1a1aa'],
+  ['Todo', 'Todo', '#71717a'],
+  ['In Progress', 'In Progress', '#d97706'],
+  ['Review', 'In Progress', '#5b5bd6'],
+  ['Done', 'Done', '#16a34a'],
+  ['Cancelled', 'Cancelled', '#71717a'],
+] as const
+export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 export const projectCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('status'),
+    projectId: id,
+    statusId: id.optional(),
+    category: z.enum(categories),
+    name: z.string().trim().min(1).max(60),
+    color,
+  }),
   z.strictObject({
     action: z.literal('project'),
     name: z.string().trim().min(1).max(100),

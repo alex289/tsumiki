@@ -1,3 +1,4 @@
+import { categories } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
 import { check, integer, index, uniqueIndex, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { registrationModes } from '../../lib/workspace.ts'
@@ -179,4 +180,19 @@ export const project = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('project_key').on(t.workspaceId, t.key)],
+)
+export const status = sqliteTable(
+  'status',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    category: text('category', { enum: categories }).notNull(),
+    color: text('color').notNull(),
+    position: integer('position').notNull(),
+  },
+  (t) => [uniqueIndex('project_status_name').on(t.workspaceId, t.projectId, t.name)],
 )

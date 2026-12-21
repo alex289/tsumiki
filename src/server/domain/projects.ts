@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
-import { project } from '../db/schema'
-import type { Command, ProjectQuery } from '../../lib/project'
+import { project, status } from '../db/schema'
+import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
 import { type Context, requireWorkspace, WorkspaceError } from './workspaces'
 
 async function access({ auth, headers, db }: Context, workspaceId: string) {
@@ -21,7 +21,15 @@ export async function projectView(ctx: Context, { workspaceId, projectId }: Proj
     .orderBy(project.createdAt)
     .all()
   const current = projectId ? projects.find((p) => p.id === projectId) : projects[0]
-  return { projects, current, canManage }
+  const statuses = current
+    ? db
+        .select()
+        .from(status)
+        .where(and(eq(status.workspaceId, workspaceId), eq(status.projectId, current.id)))
+        .orderBy(status.position)
+        .all()
+    : []
+  return { projects, current, canManage, statuses }
 }
 export type ProjectView = Awaited<ReturnType<typeof projectView>>
 
@@ -34,6 +42,33 @@ export async function projectAction(
   const { db } = ctx
   return db.transaction((tx) => {
     if (!canManage) throw new WorkspaceError('Only owners and admins can manage projects.')
+    if (command.action === 'status') {
+      const { projectId, statusId, name, color, category } = command
+      const scope = and(eq(status.workspaceId, workspaceId), eq(status.projectId, projectId))
+      const existing = tx.select().from(status).where(scope).all()
+      if (!existing.length) throw new WorkspaceError('Project not found.')
+      if (existing.some((s) => s.id !== statusId && s.name.toLowerCase() === name.toLowerCase()))
+        throw new WorkspaceError('Choose a different status name.')
+      if (statusId) {
+        const previous = existing.find((s) => s.id === statusId)
+        if (!previous) throw new WorkspaceError('Status not found.')
+        if (
+          previous.category !== category &&
+          !existing.some((s) => s.id !== statusId && s.category === previous.category)
+        )
+          throw new WorkspaceError('Keep at least one status in each category.')
+        tx.update(status)
+          .set({ name, color, category })
+          .where(and(scope, eq(status.id, statusId)))
+          .run()
+        return statusId
+      }
+      const id = randomUUID()
+      tx.insert(status)
+        .values({ id, workspaceId, projectId, name, color, category, position: existing.length })
+        .run()
+      return id
+    }
     const { key, name, effortMode } = command
     if (
       tx
@@ -46,6 +81,19 @@ export async function projectAction(
     const id = randomUUID()
     tx.insert(project)
       .values({ id, workspaceId, key, name, effortMode, createdAt: new Date() })
+      .run()
+    tx.insert(status)
+      .values(
+        defaultStatuses.map(([name, category, color], position) => ({
+          id: randomUUID(),
+          workspaceId,
+          projectId: id,
+          name,
+          category,
+          color,
+          position,
+        })),
+      )
       .run()
     return id
   })
