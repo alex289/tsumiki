@@ -6,8 +6,9 @@ test('create an API key, use it at the advertised endpoint and revoke access', a
   request,
 }) => {
   await register(page, crypto.randomUUID() + '@example.org')
-  await page.goto('/settings')
-  await page.getByRole('link', { name: 'Integrations' }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page.getByLabel('Reminders · Inbox')).toBeChecked()
+  await page.locator('header').getByRole('link', { name: 'Integrations' }).click()
   await page.getByRole('button', { name: 'New API key' }).click()
   await page.getByLabel('Key name').fill('CI')
   await page.getByRole('button', { name: 'Create key' }).click()
@@ -51,4 +52,24 @@ test('manage a filtered Discord destination without revealing its URL', async ({
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByText('Destination removed.')).toBeVisible()
+})
+
+test('notification preferences persist independently and unconfigured channels stay off', async ({
+  page,
+}) => {
+  await register(page, crypto.randomUUID() + '@example.org')
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  const inbox = page.getByLabel('Mentions · Inbox')
+  await expect(inbox).toBeChecked()
+  for (const channel of ['Discord', 'Webhook']) {
+    const box = page.getByLabel('Mentions · ' + channel)
+    await expect(box).toBeDisabled()
+    await expect(box).not.toBeChecked()
+  }
+  await inbox.uncheck()
+  await page.getByRole('button', { name: 'Save notifications' }).click()
+  await expect(page.getByText('Notifications saved')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Reminders · Inbox')).toBeChecked()
+  await expect(inbox).not.toBeChecked()
 })

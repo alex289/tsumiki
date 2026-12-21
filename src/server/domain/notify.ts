@@ -1,7 +1,7 @@
 import { personalId } from './personal'
 import { randomUUID } from 'node:crypto'
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm'
-import { bundled, enabled, groupOf, type Kind, type SharedEvent } from '../../lib/notifications'
+import { bundled, enabled, type Kind, type SharedEvent } from '../../lib/notifications'
 import {
   delivery,
   destination,
@@ -74,10 +74,10 @@ export function notify(tx: Tx, n: Notice) {
     .get()
   if (!recipient) return false
   const { settings } = recipient
-  const group = groupOf(n.kind)
+  const group = n.kind
   const events = [n.kind, ...(n.related ?? [])]
   const selected = (channel: 'inbox' | 'discord' | 'webhook') =>
-    events.filter((kind) => enabled(settings, channel, groupOf(kind)))
+    events.filter((kind) => enabled(settings, channel, kind))
   const included = selected('inbox')
   const inbox = included.length > 0
   const bundles = !!n.issueId && bundled.includes(n.kind)
@@ -153,7 +153,8 @@ export function notify(tx: Tx, n: Notice) {
       text,
       events,
       at: n.createdAt,
-      immediate: group === 'reminder' || group === 'invitation' || !n.issueId,
+      immediate:
+        group === 'reminder' || group === 'overdue' || group === 'invitation' || !n.issueId,
     })
   }
   return true

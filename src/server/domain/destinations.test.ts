@@ -1,3 +1,4 @@
+import { notificationPreferences } from './preferences'
 import { expect, test, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { cookies, testInstance } from '../auth/test-support'
@@ -6,7 +7,7 @@ import { destinations } from './destinations'
 import { inviteSchema } from '../../lib/workspace'
 import { destination } from '../db/schema'
 import { flushDeliveries } from '../jobs/webhooks'
-import { projectAction } from './projects'
+import { projectAction, projectView } from './projects'
 import { deliverDue } from '../jobs/reminders'
 
 const url = 'https://discord.com/api/webhooks/1234567890/fake-token'
@@ -157,4 +158,41 @@ test('self-hosted webhooks use an exact host exception, post JSON and refuse red
     destinations(local, { action: 'test', workspaceId, id: entries[1].id }),
   ).rejects.toThrow('Test delivery failed')
   expect(received).toHaveLength(2)
+})
+
+test('channel choices are private and separate from shared event filters', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('owner@example.org')) }
+  const other = { ...instance, headers: cookies(await instance.signup('other@example.org')) }
+  const workspaceId = (await accountView(ctx)).account!.active.id
+  const foreign = (await accountView(other)).account!.active.id
+  expect((await notificationPreferences(ctx, workspaceId)).configured).toEqual(['inbox'])
+  await expect(notificationPreferences(ctx, foreign)).rejects.toThrow(WorkspaceError)
+  await expect(
+    notificationPreferences(other, workspaceId, { inbox: { agent: false } }),
+  ).rejects.toThrow(WorkspaceError)
+  await destinations(ctx, { ...create, workspaceId, scope: 'personal', events: [] })
+  await destinations(ctx, { ...create, workspaceId, events: ['agent'] })
+  expect(
+    (await notificationPreferences(ctx, workspaceId, { inbox: { agent: false } })).configured,
+  ).toEqual(['inbox', 'discord'])
+  expect((await notificationPreferences(other, foreign)).settings).toEqual({})
+  const agent = { source: 'api_key', clientName: 'CI' } as const
+  const make = () =>
+    projectAction(ctx, workspaceId, { action: 'todo', fields: { title: 'New' } }, agent)
+  await make()
+  const inbox = () => projectView(ctx, { workspaceId, inbox: true })
+  expect((await inbox()).unread).toBe(0)
+  const transport = vi.fn(async () => {})
+  const flush = () => flushDeliveries(ctx.db, ctx.env, new Date(Date.now() + 180000), transport)
+  await flush()
+  expect(transport).toHaveBeenCalledTimes(2)
+  await notificationPreferences(ctx, workspaceId, {
+    inbox: { agent: true },
+    discord: { agent: false },
+  })
+  await make()
+  expect((await inbox()).unread).toBe(1)
+  await flush()
+  expect(transport).toHaveBeenCalledTimes(3)
 })

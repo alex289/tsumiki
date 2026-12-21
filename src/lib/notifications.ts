@@ -13,28 +13,17 @@ export const kinds = [
 ] as const
 export type Kind = (typeof kinds)[number]
 
-// Personal preferences group closely related kinds.
-export const groups = [
-  'assigned',
-  'mention',
-  'comment',
-  'status',
-  'agent',
-  'reminder',
-  'invitation',
-] as const
-export type Group = (typeof groups)[number]
+export const groups = kinds
+export type Group = Kind
 export const groupLabels: Record<Group, string> = {
   assigned: 'Assigned to me',
   mention: 'Mentions',
   comment: 'New comments',
   status: 'Status changes',
   agent: 'Changes by agents',
-  reminder: 'Reminders and overdue',
+  reminder: 'Reminders',
+  overdue: 'Overdue issues and todos',
   invitation: 'Workspace invitations',
-}
-export function groupOf(kind: Kind): Group {
-  return kind === 'overdue' ? 'reminder' : kind
 }
 // Updates to one issue within the bundling window become one notification.
 export const bundled: readonly Kind[] = ['assigned', 'mention', 'comment', 'status', 'agent']

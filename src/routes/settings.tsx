@@ -1,3 +1,4 @@
+import { NotificationSettings } from '../components/notification-settings'
 import {
   Link,
   createFileRoute,
@@ -209,6 +210,9 @@ function Settings() {
             </Button>
           </form>
           {feedback('defaults')}
+        </Section>
+        <Section title="Notifications" id="notifications">
+          <NotificationSettings workspaceId={active.id} />
         </Section>
         <Section title="Members" id="invite">
           <p className="text-sm text-subtle">

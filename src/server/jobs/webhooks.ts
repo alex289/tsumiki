@@ -1,6 +1,6 @@
 import { and, eq, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { delivery, destination, issue, status, organization, user } from '../db/schema'
-import { enabled, groupOf, kinds, type Kind, type SharedEvent } from '../../lib/notifications'
+import { enabled, kinds, type Kind, type SharedEvent } from '../../lib/notifications'
 import { memberAccess } from '../domain/workspaces'
 import { personalId } from '../domain/personal'
 import type { Database, Environment } from '../auth/registration'
@@ -43,7 +43,7 @@ function prepare(db: Database, env: Environment, row: Row) {
         .get()?.value ?? null
     lines = lines.filter((line) =>
       line.events.some(
-        (e) => kinds.includes(e as Kind) && enabled(settings, target.channel, groupOf(e as Kind)),
+        (e) => kinds.includes(e as Kind) && enabled(settings, target.channel, e as Kind),
       ),
     )
   } else

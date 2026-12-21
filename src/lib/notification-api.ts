@@ -1,3 +1,7 @@
+import { z } from 'zod'
+import { id } from './project'
+import { notificationSettings } from './notifications'
+import { notificationPreferences } from '../server/domain/preferences'
 import { createServerFn } from '@tanstack/react-start'
 import { context } from '../server/context'
 import { destinations } from '../server/domain/destinations'
@@ -14,3 +18,7 @@ export const manageDestinations = createServerFn({ method: 'POST' })
       }
     }
   })
+
+export const preferences = createServerFn({ method: 'POST' })
+  .validator(z.strictObject({ workspaceId: id, settings: notificationSettings.optional() }))
+  .handler(({ data }) => notificationPreferences(context(), data.workspaceId, data.settings))
