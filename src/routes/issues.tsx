@@ -1,9 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { IssueDetail } from '../components/issue-detail'
 import { List } from 'lucide-react'
 import { Page, EmptyState } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
-import { IssueForm, NewIssue, type Issue } from '../components/issue-form'
+import { NewIssue } from '../components/issue-form'
 import { StatusIcon, Labels, Avatar, Priority } from '../components/issue-badges'
 import { useFilters } from '../components/filters'
 
@@ -11,7 +11,8 @@ export const Route = createFileRoute('/issues')({ component: Issues })
 function Issues() {
   const { view, account } = useProject()
   const { button, panel, issues } = useFilters()
-  const [editing, setEditing] = useState<Issue>()
+  const { issue } = Route.useSearch()
+  if (issue) return <IssueDetail key={issue} issueId={issue} />
   return (
     <Page
       title="Issues"
@@ -57,16 +58,17 @@ function Issues() {
                     return (
                       <tr key={i.id} className="border-b hover:bg-muted">
                         <td className="py-3 px-4 pl-6">
-                          <button
+                          <Link
+                            to="/issues"
+                            search={{ project: i.projectId!, issue: i.id }}
                             aria-label={i.key + ' ' + i.title}
                             className="text-left hover:underline flex gap-3 items-center font-medium"
-                            onClick={() => setEditing(i)}
                           >
                             <span className="font-mono font-normal text-xs text-muted-foreground whitespace-nowrap">
                               {i.key}
                             </span>
                             <span className="wrap-anywhere">{i.title}</span>
-                          </button>
+                          </Link>
                         </td>
                         <td className="px-4">
                           <span className="inline-flex items-center gap-2 whitespace-nowrap">
@@ -100,7 +102,6 @@ function Issues() {
               </table>
             </div>
           )}
-          {editing && <IssueForm issue={editing} close={() => setEditing(undefined)} />}
         </>
       )}
     </Page>

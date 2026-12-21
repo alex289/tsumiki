@@ -47,7 +47,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Activity Log mit Quelle
 - [x] Board nach Mockup: Drag and Drop (dnd-kit), Reihenfolge per Fractional Indexing, Spalten Done und Cancelled standardmäßig eingeklappt
 - [x] Listenansicht mit Filtern (Status, Label, Priorität, Assignee)
-- [ ] Issue-Detail nach Mockup
+- [x] Issue-Detail nach Mockup
 - [ ] Live-Updates per SSE
 
 **Fertig, wenn:** zwei Browserfenster dasselbe Board zeigen und eine verschobene Karte im zweiten Fenster ohne Neuladen erscheint.

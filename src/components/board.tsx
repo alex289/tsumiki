@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   DndContext,
@@ -14,7 +15,7 @@ import {
   type CollisionDetection,
 } from '@dnd-kit/core'
 import { useProject } from './projects'
-import { IssueForm, type Issue } from './issue-form'
+import type { Issue } from './issue-form'
 import { Avatar, Labels, Priority, StatusIcon, type Status } from './issue-badges'
 import { cn } from '../lib/utils'
 
@@ -123,10 +124,12 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
   const { view, send } = useProject()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+    }),
   )
   const [active, setActive] = useState<Issue>()
-  const [editing, setEditing] = useState<Issue>()
+  const navigate = useNavigate()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   async function move({ active, over }: DragEndEvent) {
@@ -189,7 +192,9 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
               key={status.id}
               status={status}
               items={issues.filter((i) => i.statusId === status.id)}
-              open={setEditing}
+              open={(i) =>
+                navigate({ to: '/issues', search: { project: i.projectId!, issue: i.id } })
+              }
             />
           ))}
         </div>
@@ -201,7 +206,6 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
           ) : null}
         </DragOverlay>
       </DndContext>
-      {editing && <IssueForm issue={editing} close={() => setEditing(undefined)} />}
     </>
   )
 }

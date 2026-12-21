@@ -94,7 +94,7 @@ test('issues get independent sequential keys, with validated status, labels, eff
   expect((await b.view()).issues.map((i) => i.key)).toEqual(['TSU-1'])
   const update = { action: 'update', projectId: a.projectId, issueId: ids[0] } as const
   await a.run({ ...update, fields: { labelIds: [labelId] } })
-  expect((await a.view()).issues[0]).toMatchObject({
+  expect((await a.view()).issues.find((i) => i.id === ids[0])).toMatchObject({
     labelIds: [labelId],
     body: '**task**',
     effort: '3',
@@ -215,8 +215,9 @@ test('activity records only committed changes with a server-supplied source', as
 
 test('moving an issue ranks it between its neighbors without rewriting other ranks', async () => {
   const { a, b } = await projects()
-  const [first, second, third] = await Promise.all(['One', 'Two', 'Three'].map(a.add))
+  await Promise.all(['One', 'Two', 'Three'].map(a.add))
   const original = (await a.view()).issues
+  const [first, second, third] = original.map((i) => i.id)
   const move = {
     action: 'update',
     projectId: a.projectId,

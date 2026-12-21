@@ -20,8 +20,9 @@ export function NewIssue() {
     </>
   )
 }
-export function IssueForm({ issue, close }: { issue?: Issue; close: () => void }) {
+export function IssueForm({ issue: initial, close }: { issue?: Issue; close: () => void }) {
   const { view, send, account } = useProject()
+  const [issue] = useState(initial)
   const [selected, setSelected] = useState(issue?.labelIds ?? [])
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
@@ -48,11 +49,19 @@ export function IssueForm({ issue, close }: { issue?: Issue; close: () => void }
           setPending(true)
           try {
             const fields = parsed.data
-            await send(
-              issue
-                ? { action: 'update', issueId: issue.id, projectId, fields }
-                : { action: 'issue', projectId, fields },
-            )
+            if (issue) {
+              // A live update may have changed other fields since the dialog opened.
+              const changed = Object.fromEntries(
+                Object.entries(fields).filter(
+                  ([key, value]) =>
+                    JSON.stringify(value) !== JSON.stringify(issue[key as keyof typeof fields]),
+                ),
+              )
+              if (Object.keys(changed).length)
+                await send({ action: 'update', issueId: issue.id, projectId, fields: changed })
+            } else {
+              await send({ action: 'issue', projectId, fields })
+            }
             close()
           } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not save issue.')

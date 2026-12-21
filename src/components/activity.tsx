@@ -1,0 +1,122 @@
+import { useState } from 'react'
+import { useProject } from './projects'
+import { MarkdownText } from './markdown'
+import { Button } from './ui/button'
+import { Avatar } from './issue-badges'
+import type { ProjectView } from '../server/domain/projects'
+type Entry = NonNullable<ProjectView['detail']>['history'][number]
+export function Activity() {
+  const { view, send, account } = useProject()
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  if (!view?.current || !view.detail) return null
+  const { issueId, history, comments } = view.detail
+  const projectId = view.current.id
+  const names = (id: string) =>
+    account.members.find((m) => m.userId === id)?.name ?? 'Former member'
+  const date = new Intl.DateTimeFormat('en', {
+    timeZone: account.timeZone,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+  function describe(entry: Entry) {
+    const { action, before, after } = entry
+    if (action === 'issue') return 'created the issue'
+    if (action === 'link' || action === 'unlink')
+      return action === 'link' ? 'added a relation' : 'removed a relation'
+    const status = (id: unknown) => view?.statuses.find((s) => s.id === id)?.name
+    if (after.statusId)
+      return 'moved from ' + status(before.statusId) + ' to ' + status(after.statusId)
+    if (after.priority) return 'changed priority from ' + before.priority + ' to ' + after.priority
+    if ('assigneeId' in after)
+      return after.assigneeId
+        ? 'assigned to ' + names(String(after.assigneeId))
+        : 'removed the assignee'
+    if ('effort' in after) return 'changed effort to ' + (after.effort ?? 'none')
+    if (after.title) return 'changed the title to “' + after.title + '”'
+    if (after.labelIds) return 'changed the labels'
+    if ('body' in after) return 'edited the description'
+    return 'reordered the issue'
+  }
+  return (
+    <section className="mt-7 border-t pt-6">
+      <h2 className="font-medium mb-4">Activity</h2>
+      <div className="grid gap-4 mb-5">
+        {history
+          .slice()
+          .reverse()
+          .map((entry) => {
+            const comment =
+              entry.action === 'comment' ? comments.find((c) => c.id === entry.entityId) : undefined
+            return (
+              <div key={entry.id} className="flex items-start gap-2 text-[13px]">
+                <Avatar id={entry.actorId} />
+                <div className={'flex-1 min-w-0 ' + (comment ? 'rounded-lg border p-3' : '')}>
+                  <div className="flex flex-wrap gap-1 items-baseline text-subtle wrap-anywhere">
+                    <strong className="text-foreground font-medium">{names(entry.actorId)}</strong>
+                    {entry.source !== 'ui' && (
+                      <span className="px-1.5 rounded-full bg-brand/10 text-xs text-agent">
+                        via {entry.clientName} · {entry.source.toUpperCase()}
+                      </span>
+                    )}
+                    {!comment && <span>{describe(entry)}</span>}
+                    <time
+                      dateTime={entry.createdAt.toISOString()}
+                      className="ml-auto text-xs text-muted-foreground"
+                    >
+                      {date.format(entry.createdAt)}
+                    </time>
+                  </div>
+                  {comment && (
+                    <div className="mt-2 text-sm">
+                      <MarkdownText>{comment.body}</MarkdownText>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+      </div>
+      <form
+        className="rounded-lg border p-3 grid gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          const form = e.currentTarget
+          const body = String(new FormData(form).get('body')).trim()
+          if (!body) return
+          setPending(true)
+          setError('')
+          try {
+            await send({ action: 'comment', issueId, projectId, body })
+            form.reset()
+          } catch {
+            setError('Could not post your comment. Please try again.')
+          } finally {
+            setPending(false)
+          }
+        }}
+      >
+        <label htmlFor="comment" className="text-xs font-medium">
+          Comment
+        </label>
+        <textarea
+          id="comment"
+          name="body"
+          placeholder="Write a comment in Markdown…"
+          rows={3}
+          className="resize-y px-1"
+          required
+          disabled={pending}
+        />
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+        <Button type="submit" className="justify-self-end" disabled={pending}>
+          Post comment
+        </Button>
+      </form>
+    </section>
+  )
+}
