@@ -332,3 +332,26 @@ export const reminder = sqliteTable(
     index('personal_reminders').on(t.workspaceId, t.userId, t.issueId),
   ],
 )
+
+export const notification = sqliteTable(
+  'notification',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    issueId: issueId(),
+    userId: userId(),
+    kind: text('kind', {
+      enum: ['reminder', 'overdue', 'assigned', 'mention', 'comment', 'status'],
+    }).notNull(),
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+    description: text('description'),
+    clientName: text('client_name'),
+    deliveryKey: text('delivery_key'),
+    createdAt: createdAt(),
+    readAt: timestamp('read_at'),
+  },
+  (t) => [
+    index('recipient_feed').on(t.workspaceId, t.userId, t.createdAt),
+    uniqueIndex('delivery_once').on(t.workspaceId, t.userId, t.issueId, t.deliveryKey),
+  ],
+)

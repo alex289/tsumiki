@@ -59,7 +59,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Schnelleingabe mit Datumserkennung (chrono-node plus eigene Regeln für Deutsch)
 - [x] „In Projekt verschieben“ vergibt Key und ersten Status der Kategorie Todo
 - [x] Fälligkeit mit optionaler Uhrzeit, Erinnerungen absolut oder relativ, Standard-Erinnerung pro User
-- [ ] Scheduler im Prozess: prüft jede Minute, holt Verpasstes nach einem Neustart nach
+- [x] Scheduler im Prozess: prüft jede Minute, holt Verpasstes nach einem Neustart nach
 - [ ] Benachrichtigungs-Tabelle, Watcher, In-App-Inbox nach Mockup mit Zähler in der Seitenleiste (SSE)
 - [ ] Schlummern aus der Inbox: in 1 Std., heute Abend, morgen früh
 

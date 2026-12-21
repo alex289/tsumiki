@@ -1,3 +1,5 @@
+import { deliverDue } from '../jobs/reminders'
+import { notification } from '../db/schema'
 import { and, eq } from 'drizzle-orm'
 import { reminder } from '../db/schema'
 import { workspaceAction } from './workspaces'
@@ -115,4 +117,31 @@ test('private defaults start off, and only relative reminders move with deadline
     { kind: 'calendar', days: 0, time: '09:00' },
   ])
   expect((await b.view()).todos).toEqual([])
+})
+test('a late scheduler run delivers once, skips finished items and respects the assignee calendar', async () => {
+  const { a, b } = await setup()
+  await workspaceAction(a.ctx, { action: 'profile', name: 'A', timeZone: 'America/New_York' })
+  const at = '2099-03-05T00:02:00.000Z'
+  const fields = {
+    title: 'Review',
+    assigneeId: a.account.id,
+    dueDate: '2099-03-04',
+    reminders: [{ kind: 'absolute' as const, at }],
+  }
+  const issueId = await a.run({ action: 'todo', fields })
+  await a.run({ action: 'todo', fields: { ...fields, done: true } })
+  const feed = (w: string) =>
+    a.ctx.db.select().from(notification).where(eq(notification.workspaceId, w)).all()
+  deliverDue(a.ctx.db, new Date('2099-03-05T00:01Z'))
+  expect(feed(a.workspaceId)).toHaveLength(0)
+  deliverDue(a.ctx.db, new Date('2099-03-05T04:59Z'))
+  expect(feed(a.workspaceId)).toMatchObject([{ issueId, userId: a.account.id, kind: 'reminder' }])
+  deliverDue(a.ctx.db, new Date('2099-03-05T05:00Z'))
+  deliverDue(a.ctx.db, new Date('2099-03-05T05:02Z'))
+  expect(
+    feed(a.workspaceId)
+      .map((n) => n.kind)
+      .sort(),
+  ).toEqual(['overdue', 'reminder'])
+  expect(feed(b.workspaceId)).toEqual([])
 })
