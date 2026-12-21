@@ -19,6 +19,7 @@ Die Grundsatzfragen sind geklärt. Offen sind nur noch die Lizenz und der Speich
 | Thema | Entscheidung |
 | --- | --- |
 | Betrieb | Open Source, self-hosted, ein Container pro Instanz |
+| Sprache der Oberfläche | Nur Englisch, ohne Übersetzungsschicht |
 | Workspaces | Mehrere pro Instanz über das Organization-Plugin von Better Auth. Jeder User bekommt einen persönlichen Workspace. Rechte gelten pro Workspace |
 | Docs und Issues | Leben im selben Projekt, verbunden über `[[Wikilinks]]` und Backlinks |
 | Todos | Issues ohne Projekt, im Eingang eines Workspaces |

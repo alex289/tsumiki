@@ -9,7 +9,7 @@ test('renders Tsumiki with the bundled UI font', async ({ page }) => {
   )
 })
 
-test('negotiates the language before hydration', async ({ request }) => {
+test('renders in English regardless of the browser language', async ({ request }) => {
   const response = await request.get('/', { headers: { 'accept-language': 'de-AT,en;q=0.5' } })
-  expect(await response.text()).toContain('lang="de"')
+  expect(await response.text()).toContain('lang="en"')
 })

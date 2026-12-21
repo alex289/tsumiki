@@ -82,7 +82,7 @@ Business logic lives in `src/server/domain`. Server functions, API routes and MC
 ## Conventions
 
 - TypeScript strict. No `any` without a comment explaining why.
-- Code, identifiers, comments and commit messages in English. UI text in German and English through the i18n setup from M0, English as the fallback.
+- Code, identifiers, comments and commit messages in English. UI text in English only. No translation layer is needed.
 - Validate all input at the boundary with zod (server functions, API routes, MCP tool inputs, env vars).
 - Use shadcn components before writing custom ones. Follow `docs/DESIGN.md` for tokens.
 - Accessible by default: real buttons and links, labels on inputs, `aria-label` on icon-only buttons, keyboard reachable.
