@@ -39,7 +39,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M2 · Projekte, Status, Issues und Board
 
-- [ ] Projekte mit Key (`ABC`) und Effort-Modus (Story Points oder T-Shirt)
+- [x] Projekte mit Key (`ABC`) und Effort-Modus (Story Points oder T-Shirt)
 - [ ] Status pro Projekt mit fester Kategorie (Backlog, Todo, In Progress, Done, Cancelled), Standard-Set beim Anlegen
 - [ ] Issues: Key fortlaufend pro Projekt, Titel, Markdown-Body, Status, Priorität, Effort, Assignee, Labels (pro Workspace)
 - [ ] Relationen: blocks/blocked by, parent/sub-issue, relates to

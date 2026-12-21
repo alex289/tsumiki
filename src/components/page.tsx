@@ -1,3 +1,5 @@
+import { useProject } from './projects'
+import { useNavigate } from '@tanstack/react-router'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
@@ -13,12 +15,30 @@ export function Page({
   issueViews?: boolean
   children: ReactNode
 }) {
+  const { view } = useProject()
+  const navigate = useNavigate()
   return (
     <>
       <header className="flex min-h-[63px] flex-wrap items-center gap-2 border-b px-4 py-3.5 md:px-6">
         {project && (
           <>
-            <span className="hidden text-muted-foreground sm:inline">Tsumiki</span>
+            <span className="hidden max-w-48 truncate text-muted-foreground md:inline">
+              {view?.current?.name ?? 'Tsumiki'}
+            </span>
+            {view?.projects.length ? (
+              <select
+                className="max-w-36 bg-background md:hidden"
+                aria-label="Project"
+                value={view.current?.id ?? ''}
+                onChange={(e) => navigate({ to: '/', search: { project: e.target.value } })}
+              >
+                {view.projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             <span className="hidden text-divider sm:inline">/</span>
           </>
         )}
@@ -34,7 +54,8 @@ export function Page({
               <Link
                 key={to}
                 to={to}
-                activeOptions={{ exact: true }}
+                search={view?.current ? { project: view.current.id } : {}}
+                activeOptions={{ exact: true, includeSearch: false }}
                 className="rounded-sm px-3 py-1 text-[13px] text-subtle aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
               >
                 {label}

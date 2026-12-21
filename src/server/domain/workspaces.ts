@@ -6,7 +6,7 @@ import { registrationPolicy, type Database, type Environment } from '../auth/reg
 import { instanceSettings, invitation, member, organization, user } from '../db/schema'
 
 type Session = Auth['$Infer']['Session']
-type Context = { auth: Auth; db: Database; env: Environment; headers: Headers }
+export type Context = { auth: Auth; db: Database; env: Environment; headers: Headers }
 
 export class WorkspaceError extends Error {}
 

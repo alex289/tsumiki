@@ -37,7 +37,7 @@ export function WorkspaceMenu({ account }: { account: Account }) {
     try {
       const result = await updateAccount({ data: { action: 'switch', workspaceId } })
       if (result.error) setError(true)
-      else location.reload()
+      else location.replace(location.pathname)
     } catch {
       setError(true)
     }

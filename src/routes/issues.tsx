@@ -1,11 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { List } from 'lucide-react'
-import { EmptyState, Page } from '../components/page'
-
-export const Route = createFileRoute('/issues')({
-  component: () => (
+import { Page } from '../components/page'
+import { ProjectStart, useProject } from '../components/projects'
+export const Route = createFileRoute('/issues')({ component: Issues })
+function Issues() {
+  const { view } = useProject()
+  return (
     <Page title="Issues" project issueViews>
-      <EmptyState icon={List}>No issues yet</EmptyState>
+      {view?.current ? <p className="p-6 text-subtle">No issues yet</p> : <ProjectStart />}
     </Page>
-  ),
-})
+  )
+}

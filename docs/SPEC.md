@@ -94,6 +94,8 @@ Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niem
 - **Erster Start:** Der erste registrierte User wird Admin der Instanz. Im Modus `invite` muss der erste Admin das einmalige Setup-Token aus `TSUMIKI_SETUP_TOKEN` angeben. Nach der ersten Registrierung gilt nur noch eine Einladung.
 - **Registrierungsmodus:** offen, nur mit Einladung oder nur über OIDC, per Env-Variable und in den Admin-Einstellungen
 - **Rollen:** Owner, Admin und Mitglied pro Workspace über das Organization-Plugin. Eigene Rollen sind per Access Control möglich.
+- **Projektverwaltung:** Owner und Admin verwalten Projekte und Status. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
+- **Standardstatus:** Backlog, Todo, In Progress, Review (Kategorie In Progress), Done und Cancelled.
 - **Agent-Zugänge:** OAuth-Tokens für MCP-Clients und API-Keys, beide an einen User gebunden
 
 ## Workspaces und Teilen

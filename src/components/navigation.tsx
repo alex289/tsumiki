@@ -1,3 +1,4 @@
+import { ProjectNav, useProject } from './projects'
 import { WorkspaceMenu } from './workspace-menu'
 import type { Account } from '../server/domain/workspaces'
 import { Link, useHydrated } from '@tanstack/react-router'
@@ -36,10 +37,12 @@ const mobile = [project[0], general[1], general[2], project[2], settings]
 type Page = (typeof pages)[number]
 
 function NavLink({ page, indented = false }: { page: Page; indented?: boolean }) {
+  const { view } = useProject()
   return (
     <Link
       to={page.to}
-      activeOptions={{ exact: true }}
+      search={view?.current ? { project: view.current.id } : {}}
+      activeOptions={{ exact: true, includeSearch: false }}
       className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-secondary-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground aria-[current=page]:font-medium"
     >
       {!indented && <page.icon size={16} aria-hidden />}
@@ -70,6 +73,7 @@ function ThemeButton() {
 }
 
 export function Navigation({ account }: { account: Account }) {
+  const { view } = useProject()
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -109,20 +113,13 @@ export function Navigation({ account }: { account: Account }) {
             <NavLink key={page.to} page={page} />
           ))}
         </nav>
-        <nav aria-label="Projects">
-          <div className="px-2.5 pb-2 text-xs font-medium text-muted-foreground">Projects</div>
-          <div className="flex h-8 items-center gap-2.5 px-2.5 font-semibold">
-            <span className="grid size-[18px] place-items-center rounded-[5px] bg-brand text-[10px] font-bold text-white">
-              T
-            </span>
-            Tsumiki
-          </div>
+        <ProjectNav>
           <div className="grid gap-0.5 pl-[18px]">
             {project.map((page) => (
               <NavLink key={page.to} page={page} indented />
             ))}
           </div>
-        </nav>
+        </ProjectNav>
         <div className="mt-auto grid gap-1">
           <NavLink page={settings} />
           <div className="flex items-center gap-2.5 px-2.5 py-1">
@@ -154,8 +151,9 @@ export function Navigation({ account }: { account: Account }) {
         {mobile.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
+            search={view?.current ? { project: view.current.id } : {}}
             to={to}
-            activeOptions={{ exact: true }}
+            activeOptions={{ exact: true, includeSearch: false }}
             className="flex flex-1 flex-col items-center gap-1 text-[11px] text-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand dark:aria-[current=page]:text-agent"
           >
             <Icon size={19} />
@@ -202,7 +200,14 @@ export function Navigation({ account }: { account: Account }) {
                     key={page.to}
                     value={page}
                     className="flex cursor-pointer items-center gap-2 rounded-md p-2 data-highlighted:bg-accent"
-                    render={<Link to={page.to} onClick={() => setOpen(false)} tabIndex={-1} />}
+                    render={
+                      <Link
+                        to={page.to}
+                        search={view?.current ? { project: view.current.id } : {}}
+                        onClick={() => setOpen(false)}
+                        tabIndex={-1}
+                      />
+                    }
                   >
                     <page.icon size={16} />
                     {page.label}

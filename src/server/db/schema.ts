@@ -166,3 +166,17 @@ export const invitation = sqliteTable(
     index('invitation_email').on(table.email),
   ],
 )
+
+export const project = sqliteTable(
+  'project',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    effortMode: text('effort_mode', { enum: ['points', 'sizes'] }).notNull(),
+    nextNumber: integer('next_number').notNull().default(1),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('project_key').on(t.workspaceId, t.key)],
+)

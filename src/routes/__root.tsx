@@ -1,4 +1,6 @@
 import { HeadContent, Scripts, createRootRoute, Outlet } from '@tanstack/react-router'
+import { ProjectProvider } from '../components/projects'
+import { projectSearch } from '../lib/project'
 import { AccountAccess } from '../components/account-access'
 import { loadAccount } from '../lib/account'
 import { Navigation } from '../components/navigation'
@@ -6,6 +8,7 @@ import appCss from '../styles.css?url'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
 
 export const Route = createRootRoute({
+  validateSearch: projectSearch,
   loader: () => loadAccount(),
   head: () => ({
     meta: [
@@ -24,15 +27,18 @@ export const Route = createRootRoute({
 
 function App() {
   const view = Route.useLoaderData()
+  const { project } = Route.useSearch()
   return (
     <AccountAccess view={view}>
       {view.account && (
-        <div className="min-h-dvh md:flex">
-          <Navigation account={view.account} />
-          <main key={view.account.active.id} className="min-w-0 flex-1 pb-20 md:pb-0">
-            <Outlet />
-          </main>
-        </div>
+        <ProjectProvider account={view.account} key={view.account.active.id + project}>
+          <div className="min-h-dvh md:flex">
+            <Navigation account={view.account} />
+            <main key={view.account.active.id} className="min-w-0 flex-1 pb-20 md:pb-0">
+              <Outlet />
+            </main>
+          </div>
+        </ProjectProvider>
       )}
     </AccountAccess>
   )

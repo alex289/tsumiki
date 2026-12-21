@@ -1,15 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getRequestHeaders, setResponseHeader } from '@tanstack/react-start/server'
-import { getAuth } from '../server/auth'
-import { getDatabase } from '../server/db/client'
+import { context } from '../server/context'
 import { accountView, workspaceAction, WorkspaceError } from '../server/domain/workspaces'
-import { readEnv } from '../server/env'
 import { actionSchema } from './workspace'
-
-function context() {
-  setResponseHeader('Cache-Control', 'private, no-store')
-  return { auth: getAuth(), db: getDatabase(), headers: getRequestHeaders(), env: readEnv() }
-}
 
 export const loadAccount = createServerFn({ method: 'GET' }).handler(() => accountView(context()))
 
