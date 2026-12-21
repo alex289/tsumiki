@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
-import { request } from 'node:https'
+import { request as https } from 'node:https'
+import { request as http } from 'node:http'
 import ipaddr from 'ipaddr.js'
 import { isDiscordWebhook } from '../../lib/notifications'
 import type { Environment } from '../auth/registration'
@@ -32,14 +33,30 @@ function open(env: Environment, target: Target) {
   return new URL(Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString('utf8'))
 }
 
-// Resolve once, reject non-public answers and pin the socket to the checked address.
-// No redirects, no connection reuse, and no response bodies or URLs in errors.
-export async function post(url: URL, payload: object) {
-  const signal = AbortSignal.timeout(8000)
-  const addresses = await lookup(url.hostname, { all: true })
-  if (!addresses.length || addresses.some((a) => ipaddr.process(a.address).range() !== 'unicast'))
+export async function resolveWebhook(url: URL, hosts: readonly string[]) {
+  const allowed = hosts.includes(url.hostname)
+  if (
+    (url.protocol !== 'https:' && !(allowed && url.protocol === 'http:')) ||
+    url.username ||
+    url.password ||
+    url.hash
+  )
+    throw Error('Invalid destination')
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  const addresses = await lookup(host, { all: true })
+  if (
+    !addresses.length ||
+    (!allowed && addresses.some((a) => ipaddr.process(a.address).range() !== 'unicast'))
+  )
     throw Error('Destination unavailable')
-  const { address, family } = addresses[0]
+  return addresses[0]
+}
+// Resolve afresh per delivery and pin the socket to the checked address.
+// No redirects, no connection reuse, and no response bodies or URLs in errors.
+export async function post(url: URL, payload: object, hosts: readonly string[] = []) {
+  const signal = AbortSignal.timeout(8000)
+  const { address, family } = await resolveWebhook(url, hosts)
+  const request = url.protocol === 'https:' ? https : http
   await new Promise<void>((resolve, reject) => {
     const req = request(
       url,
@@ -66,8 +83,18 @@ export async function post(url: URL, payload: object) {
 export type Message = { title: string; url: string; description: string; color: number }
 export async function send(env: Environment, target: Target, message: Message, transport = post) {
   const url = open(env, target)
-  if (target.channel !== 'discord' || !isDiscordWebhook(url.href))
-    throw Error('Invalid Discord URL')
+  if (target.channel === 'webhook')
+    return transport(
+      url,
+      {
+        title: message.title,
+        message: message.description,
+        url: message.url,
+        color: message.color,
+      },
+      env.TSUMIKI_WEBHOOK_HOSTS,
+    )
+  if (!isDiscordWebhook(url.href)) throw Error('Invalid Discord URL')
   url.searchParams.set('wait', 'true')
   await transport(url, {
     allowed_mentions: { parse: [] },

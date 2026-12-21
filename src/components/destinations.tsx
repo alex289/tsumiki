@@ -19,6 +19,7 @@ export function Destinations() {
   const { account, view } = useProject()
   const { id: workspaceId, role } = account.active
   const [entries, setEntries] = useState<Entries>([])
+  const [channel, setChannel] = useState<Entry['channel']>('discord')
   const [dialog, setDialog] = useState<Entry | 'new'>()
   const [scope, setScope] = useState<Entry['scope']>('personal')
   const [busy, setBusy] = useState(false)
@@ -35,6 +36,7 @@ export function Destinations() {
     )
   }, [workspaceId])
   function show(entry?: Entry | 'new') {
+    setChannel('discord')
     setScope(entry && entry !== 'new' ? entry.scope : 'personal')
     setDialog(entry)
     setError('')
@@ -75,7 +77,7 @@ export function Destinations() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <BellRing className="size-4 text-agent" />
-          Discord
+          Discord and webhooks
         </h2>
         <Button variant="outline" onClick={() => show('new')} disabled={busy}>
           <Plus />
@@ -97,7 +99,7 @@ export function Destinations() {
                   : entry.scope === 'workspace'
                     ? account.active.name
                     : view?.projects.find((p) => p.id === entry.projectId)?.name}{' '}
-                · {entry.hint}
+                · {entry.channel === 'discord' ? 'Discord' : 'Webhook'} · {entry.hint}
               </p>
               {entry.lastError ? (
                 <p className="text-xs text-destructive">{entry.lastError}</p>
@@ -159,7 +161,7 @@ export function Destinations() {
                       name,
                       events,
                       scope,
-                      channel: 'discord',
+                      channel,
                       projectId: form.get('project') || undefined,
                       url: form.get('url'),
                     },
@@ -180,6 +182,17 @@ export function Destinations() {
             </label>
             {!editing && (
               <>
+                <label className="grid gap-1.5">
+                  Channel
+                  <select
+                    className={fieldClass}
+                    value={channel}
+                    onChange={(event) => setChannel(event.target.value as Entry['channel'])}
+                  >
+                    <option value="discord">Discord</option>
+                    <option value="webhook">Outgoing webhook</option>
+                  </select>
+                </label>
                 <label className="grid gap-1.5">
                   Send notifications for
                   <select
@@ -210,7 +223,7 @@ export function Destinations() {
                   </label>
                 )}
                 <label className="grid gap-1.5" htmlFor="destination-url">
-                  Discord webhook URL
+                  {channel === 'discord' ? 'Discord webhook URL' : 'Webhook URL'}
                   <Input
                     required
                     autoComplete="off"
@@ -218,7 +231,11 @@ export function Destinations() {
                     id="destination-url"
                     name="url"
                     maxLength={2048}
-                    placeholder="https://discord.com/api/webhooks/…"
+                    placeholder={
+                      channel === 'discord'
+                        ? 'https://discord.com/api/webhooks/…'
+                        : 'https://example.org/notify'
+                    }
                   />
                 </label>
               </>

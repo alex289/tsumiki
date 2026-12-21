@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, or, ne } from 'drizzle-orm'
 import { type DestinationCommand, isDiscordWebhook } from '../../lib/notifications'
 import { destination } from '../db/schema'
-import { seal, send, post } from '../webhooks/transport'
+import { resolveWebhook, seal, send, post } from '../webhooks/transport'
 import { access, memberAccess, WorkspaceError, type Context } from './workspaces'
 import { checkProject } from './grants'
 import { personalId } from './personal'
@@ -25,8 +25,21 @@ export async function destinations(ctx: Context, input: DestinationCommand, tran
       throw new WorkspaceError('Only owners and admins can manage shared destinations.')
     if ((input.scope === 'project') !== !!projectId) throw new WorkspaceError('Select a project.')
     checkProject(db, workspaceId, projectId)
-    if (channel !== 'discord' || !isDiscordWebhook(url))
+    if (channel === 'discord' && !isDiscordWebhook(url))
       throw new WorkspaceError('Use a Discord webhook URL.')
+    if (channel === 'webhook') {
+      try {
+        await resolveWebhook(new URL(url), env.TSUMIKI_WEBHOOK_HOSTS)
+      } catch {
+        throw new WorkspaceError(
+          'Use public HTTPS or a host allowed by the instance administrator.',
+        )
+      }
+      // DNS resolution is asynchronous. Check membership again before inserting.
+      const current = await access(ctx, workspaceId)
+      if (current.actor !== actor || (input.scope !== 'personal' && !current.canManage))
+        throw new WorkspaceError('Permission denied.')
+    }
     const binding = {
       id: randomUUID(),
       workspaceId: input.scope === 'personal' ? personal : workspaceId,

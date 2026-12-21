@@ -100,7 +100,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Activity Log zeigt „via MCP“ mit Client-Namen
 - [x] Benachrichtigungs-Ereignisse aus der Spec vollständig, Bündeln innerhalb weniger Minuten
 - [x] Discord-Webhooks pro Workspace, pro Projekt und persönlich, mit Ereignis-Filter und Testnachricht
-- [ ] Ausgehender generischer Webhook
+- [x] Ausgehender generischer Webhook
 - [ ] Benachrichtigungs-Einstellungen pro User und Kanal
 
 **Fertig, wenn:** ein MCP-Client sich per OAuth verbindet, ein Issue verschiebt, die Änderung im Activity Log mit Quelle steht und in Discord ankommt.

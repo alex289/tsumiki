@@ -92,3 +92,69 @@ test('personal reminders deliver immediately, retry failures and never reach sha
     }),
   )
 })
+
+test('self-hosted webhooks use an exact host exception, post JSON and refuse redirects', async ({
+  onTestFinished,
+}) => {
+  const { createServer } = await import('node:http')
+  const received: unknown[] = []
+  const receiver = createServer((req, res) => {
+    let body = ''
+    req.setEncoding('utf8')
+    req.on('data', (chunk) => {
+      body += chunk
+    })
+    req.on('end', () => {
+      received.push(JSON.parse(body))
+      if (req.url === '/redirect') res.writeHead(302, { Location: '/other' })
+      else res.writeHead(204)
+      res.end()
+    })
+  })
+  await new Promise<void>((resolve) => receiver.listen(0, '127.0.0.1', resolve))
+  onTestFinished(() => {
+    receiver.close()
+  })
+  const address = receiver.address()
+  if (!address || typeof address === 'string') throw Error('Missing port')
+  const url = 'http://127.0.0.1:' + address.port
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('test@example.org')) }
+  const workspaceId = (await accountView(ctx)).account!.active.id
+  const add = { ...create, workspaceId, channel: 'webhook' as const, events: [], url }
+  for (const blocked of [
+    url,
+    'https://127.0.0.1',
+    'https://[::1]',
+    'https://[::ffff:127.0.0.1]',
+    'https://169.254.169.254',
+    'https://10.2.3.4',
+    'https://user:pass@example.org',
+  ]) {
+    await expect(destinations(ctx, { ...add, url: blocked })).rejects.toThrow(WorkspaceError)
+  }
+  expect(received).toHaveLength(0)
+  const local = { ...ctx, env: { ...ctx.env, TSUMIKI_WEBHOOK_HOSTS: ['127.0.0.1'] } }
+  await expect(destinations(local, { ...add, workspaceId: 'other' })).rejects.toThrow(
+    WorkspaceError,
+  )
+  const [target] = await destinations(local, { ...add, events: ['created'] })
+  await expect(destinations(ctx, { action: 'test', workspaceId, id: target.id })).rejects.toThrow(
+    WorkspaceError,
+  )
+  expect(received).toHaveLength(0)
+  await projectAction(ctx, workspaceId, { action: 'todo', fields: { title: 'Ship it' } })
+  await flushDeliveries(local.db, local.env, new Date(Date.now() + 180000))
+  expect(received).toEqual([
+    expect.objectContaining({
+      title: 'Ship it',
+      message: expect.stringContaining('created the todo'),
+      url: expect.stringContaining('/todos?todo='),
+    }),
+  ])
+  const entries = await destinations(local, { ...add, url: url + '/redirect' })
+  await expect(
+    destinations(local, { action: 'test', workspaceId, id: entries[1].id }),
+  ).rejects.toThrow('Test delivery failed')
+  expect(received).toHaveLength(2)
+})

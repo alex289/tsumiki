@@ -9,8 +9,27 @@ const webUrl = z.url({ protocol: /^https?$/ }).refine((value) => {
 const optionalSetting = (schema: z.ZodString | typeof webUrl) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
 
+const webhookHosts = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  .pipe(
+    z.array(
+      z.string().refine((host) => {
+        const url = URL.parse('https://' + host)
+        return !!url && url.hostname === host && !host.includes('*')
+      }),
+    ),
+  )
+
 const environment = z
   .object({
+    TSUMIKI_WEBHOOK_HOSTS: webhookHosts,
     TSUMIKI_URL: webUrl.default('http://localhost:3000'),
     TSUMIKI_SECRET: z.string().trim().min(32),
     TSUMIKI_SETUP_TOKEN: optionalSetting(z.string().trim().min(32)),

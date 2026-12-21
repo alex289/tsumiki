@@ -35,3 +35,14 @@ test('reports only field names for missing or short secrets', () => {
     )
   }
 })
+
+test('webhook exceptions are explicit hostnames, never patterns or URLs', () => {
+  expect(readEnv(required).TSUMIKI_WEBHOOK_HOSTS).toEqual([])
+  expect(
+    readEnv({ ...required, TSUMIKI_WEBHOOK_HOSTS: ' Notify.lan,127.0.0.1 ' }).TSUMIKI_WEBHOOK_HOSTS,
+  ).toEqual(['notify.lan', '127.0.0.1'])
+  for (const value of ['*', '*.lan', 'http://notify.lan/', 'notify.lan:8080'])
+    expect(() => readEnv({ ...required, TSUMIKI_WEBHOOK_HOSTS: value })).toThrow(
+      'TSUMIKI_WEBHOOK_HOSTS',
+    )
+})
