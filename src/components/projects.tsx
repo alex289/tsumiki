@@ -49,9 +49,18 @@ export function ProjectProvider({ account, children }: { account: Account; child
     }
   }, [workspaceId, projectId, issueId])
   useEffect(() => {
-    const start = window.setTimeout(reload, 0)
-    return () => window.clearTimeout(start)
-  }, [reload])
+    // Refetch on connect and reconnect to cover changes made while disconnected.
+    let timer = window.setTimeout(reload, 250)
+    const source = new EventSource('/api/events?' + new URLSearchParams({ workspaceId }))
+    source.onmessage = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(reload, 30)
+    }
+    return () => {
+      window.clearTimeout(timer)
+      source.close()
+    }
+  }, [reload, workspaceId])
   async function send(command: Command) {
     const result = await changeProject({ data: { workspaceId, command } })
     if ('error' in result) throw new Error(result.error)

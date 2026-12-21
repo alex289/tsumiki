@@ -2,7 +2,7 @@
 
 Self-hosted Markdown documentation and issue tracking for individuals and small teams.
 
-The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. The board, issue list, todos, inbox, and docs are empty views pending the next [milestones](docs/PLAN.md).
+The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. Projects include live boards, filterable issue lists, Markdown descriptions and comments, relations, and activity history. Todos, inbox, and docs are planned for later [milestones](docs/PLAN.md).
 
 ## Run with Docker Compose
 
@@ -27,6 +27,14 @@ Enter your name and email address, select **Create passkey**, and follow the dev
 By default, the first account requires the one-time setup token from `.env` and becomes the instance administrator. Keep the token private. After setup, remove `TSUMIKI_SETUP_TOKEN` from the configuration. The server rejects it for all subsequent signups.
 
 To share a workspace, open **Settings**, create a shared workspace, and generate an invitation for the recipient’s email address. Send the link privately. The recipient signs in or registers with that address and accepts the invitation. Tsumiki does not send email.
+
+## Projects and issues
+
+Workspace owners and admins can create a project from **Projects** and choose a unique key and an effort mode. Use **Manage statuses** on the board to add or edit workflow stages. Review starts in the In Progress category. Done and Cancelled start collapsed. Select a column heading to expand or collapse it.
+
+All members can create and edit issues, add labels, link issues, and post Markdown comments. Drag cards to reorder or change their status. Select a card to open its details and copy a direct link. The board and list support filtering by status, label, priority, and assignee.
+
+Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path.
 
 ## Local development
 

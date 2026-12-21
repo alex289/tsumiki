@@ -17,7 +17,9 @@ async function createIssue(page: Page, title: string) {
   await page.getByRole('button', { name: 'Create issue' }).click()
   await expect(page.getByText(title, { exact: true })).toBeVisible()
 }
-test('dragging a card persists its status', async ({ page }) => {
+test('dragging a card updates a second board without reload and persists its status', async ({
+  page,
+}) => {
   test.setTimeout(60000)
   await createProject(page)
   await createIssue(page, 'Check the links')
@@ -29,6 +31,15 @@ test('dragging a card persists its status', async ({ page }) => {
     'aria-expanded',
     'false',
   )
+  const second = await page.context().newPage()
+  const connected = second.waitForResponse((r) => r.url().includes('/api/events?'))
+  await second.goto(page.url())
+  expect((await connected).headers()['content-type']).toContain('text/event-stream')
+  await expect(second.getByRole('region', { name: 'Todo' }).getByText('WEB-1')).toBeVisible()
+  let navigated = false
+  second.on('framenavigated', () => {
+    navigated = true
+  })
   const start = (await todo.getByRole('button', { name: /WEB-1/ }).boundingBox())!
   const end = (await review.boundingBox())!
   await page.mouse.move(start.x + 25, start.y + 25)
@@ -36,6 +47,10 @@ test('dragging a card persists its status', async ({ page }) => {
   await page.mouse.move(end.x + 60, end.y + 100, { steps: 24 })
   await page.mouse.up()
   await expect(review.getByText('WEB-1')).toBeVisible()
+  await expect(second.getByRole('region', { name: 'Review' }).getByText('WEB-1')).toBeVisible()
+  await expect(second.getByRole('region', { name: 'Todo' }).getByText('WEB-1')).toHaveCount(0)
+  expect(navigated).toBe(false)
+  await second.close()
   await page.reload()
   await expect(review.getByText('WEB-1')).toBeVisible()
 })

@@ -1,3 +1,4 @@
+import { publishChange } from './events'
 import { recordChange, type Origin } from './activity'
 import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
@@ -55,9 +56,11 @@ export async function projectAction(
 ): Promise<string> {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
-  return db.transaction((tx) =>
+  const id = db.transaction((tx) =>
     recordChange(tx, grant, command, origin, () => applyCommand(tx, grant, command)),
   )
+  publishChange(db, workspaceId)
+  return id
 }
 
 function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {

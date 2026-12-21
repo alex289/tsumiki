@@ -1,8 +1,10 @@
+import { workspaceStream, publishChange } from './events'
 import { expect, test } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
-import { accountView, WorkspaceError } from './workspaces'
+import { accountView, workspaceAction, WorkspaceError } from './workspaces'
 import { projectAction, projectView } from './projects'
-import { projectCommand } from '../../lib/project'
+import { inviteSchema } from '../../lib/workspace'
+import { projectCommand, type Command } from '../../lib/project'
 
 async function pair() {
   const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
@@ -79,7 +81,7 @@ async function projects() {
       assigneeId: userId,
       labelIds: [] as string[],
     }
-    const run = (c: import('../../lib/project').Command) => projectAction(ctx, workspaceId, c)
+    const run = (c: Command) => projectAction(ctx, workspaceId, c)
     const add = (title: string) => run({ action: 'issue', projectId, fields: { ...fields, title } })
     return { ctx, workspaceId, userId, projectId, view, fields, statuses, run, add }
   }
@@ -233,4 +235,89 @@ test('moving an issue ranks it between its neighbors without rewriting other ran
   await expect(a.run({ ...move, beforeId: await b.add('Hidden') })).rejects.toThrow(WorkspaceError)
   await a.run({ ...move, fields: { statusId: a.statuses[4].id }, beforeId: null })
   expect((await a.view()).issues.find((i) => i.id === third)?.statusId).toBe(a.statuses[4].id)
+})
+
+test('streams isolate subscriptions and stop after sign-out', async () => {
+  const { alice, bob } = await pair()
+  const { ctx, workspaceId } = alice
+  const controller = new AbortController()
+  const stream = (context: typeof ctx) => workspaceStream(context, workspaceId, controller.signal)
+  expect((await stream(bob.ctx)).status).toBe(403)
+  expect((await stream({ ...ctx, headers: new Headers() })).status).toBe(403)
+  const response = await stream(ctx)
+  const reader = response.body!.getReader()
+  const decode = async () => new TextDecoder().decode((await reader.read()).value)
+  expect(await decode()).toContain('ready')
+  await projectAction(bob.ctx, bob.workspaceId, create)
+  await projectAction(ctx, workspaceId, create)
+  expect(await decode()).toBe('data: changed\n\n')
+  await ctx.send('sign-out', {}, ctx.headers)
+  publishChange(ctx.db, workspaceId)
+  expect((await reader.read()).done).toBe(true)
+  controller.abort()
+})
+test('members collaborate on issues while only admins and owners manage workflows', async () => {
+  const { alice, bob } = await pair()
+  await workspaceAction(alice.ctx, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(alice.ctx)).account!.active.id
+  const { link } = await workspaceAction(alice.ctx, {
+    action: 'invite',
+    workspaceId,
+    role: 'member',
+    email: 'bob@example.org',
+  })
+  const invite = inviteSchema.parse(
+    Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1))),
+  )
+  await workspaceAction(bob.ctx, { action: 'accept', ...invite })
+  const projectId = await projectAction(alice.ctx, workspaceId, { ...create, effortMode: 'sizes' })
+  const run = (c: Command) => projectAction(bob.ctx, workspaceId, c)
+  const status = {
+    action: 'status',
+    projectId,
+    name: 'Staging',
+    category: 'In Progress',
+    color: '#abcdef',
+  } as const
+  await expect(run({ ...create, key: 'WEB' })).rejects.toThrow(WorkspaceError)
+  await expect(run(status)).rejects.toThrow(WorkspaceError)
+  const view = await projectView(bob.ctx, { workspaceId, projectId })
+  expect(view.canManage).toBe(false)
+  const labelId = await run({ action: 'label', projectId, name: 'UI', color: '#112233' })
+  const fields = {
+    title: 'Home',
+    body: '',
+    priority: 'Medium',
+    effort: 'L',
+    statusId: view.statuses[1].id,
+    assigneeId: alice.userId,
+    labelIds: [labelId],
+  } as const
+  const issueId = await run({
+    action: 'issue',
+    projectId,
+    fields: { ...fields, labelIds: [labelId] },
+  })
+  await expect(
+    run({ action: 'update', issueId, projectId, fields: { effort: '3' } }),
+  ).rejects.toThrow(WorkspaceError)
+  await run({ action: 'comment', issueId, projectId, body: 'Markdown' })
+  const memberId = (await accountView(bob.ctx)).account!.members.find(
+    (m) => m.userId === bob.userId,
+  )!.id
+  await workspaceAction(alice.ctx, { action: 'role', workspaceId, memberId, role: 'admin' })
+  await run(status)
+  await run({ ...create, key: 'WEB' })
+  const other = (await projectView(alice.ctx, { workspaceId })).projects.find(
+    (p) => p.key === 'WEB',
+  )!
+  const otherView = await projectView(bob.ctx, { workspaceId, projectId: other.id })
+  expect(otherView.labels).toHaveLength(0)
+  await expect(
+    run({
+      action: 'issue',
+      projectId: other.id,
+      fields: { ...fields, effort: null, statusId: otherView.statuses[0].id, labelIds: [labelId] },
+    }),
+  ).rejects.toThrow(WorkspaceError)
 })
