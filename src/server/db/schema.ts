@@ -407,3 +407,21 @@ export const doc = sqliteTable(
     index('project_tree').on(t.workspaceId, t.projectId, t.parentId),
   ],
 )
+
+// Keep unresolved targets too, so a link works as soon as its destination exists.
+export const wikiLink = sqliteTable(
+  'wiki_link',
+  {
+    workspaceId: workspaceId(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    sourceKind: text('source_kind', { enum: ['doc', 'issue', 'comment'] }).notNull(),
+    sourceId: text('source_id').notNull(),
+    targetKey: text('target_key').notNull(),
+  },
+  (t) => [
+    uniqueIndex('wiki_source').on(t.workspaceId, t.sourceKind, t.sourceId, t.targetKey),
+    index('wiki_target').on(t.workspaceId, t.targetKey, t.projectId),
+  ],
+)

@@ -70,4 +70,27 @@ test('autocomplete inserts Markdown and preview opens the issue with its status'
   await expect(chip).toContainText('Todo')
   await chip.click()
   await expect(page.getByRole('heading', { name: 'Publish launch notes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Linked docs · 1' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Launch plan/ })).toBeVisible()
+})
+test('a renamed doc updates its referring Markdown and backlink', async ({ page }) => {
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await createDoc(page, 'Guide')
+  const editor = await createDoc(page, 'Notes')
+  await editor.click()
+  await page.keyboard.type('Read [[Gui')
+  await page.getByRole('option', { name: /Guide/ }).click()
+  await expect(editor).toContainText('[[Guide]]')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Rename or move Guide' }).click()
+  await page.getByLabel('Doc title').fill('Manual')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor).toContainText('[[Manual]]')
+  await page.getByRole('link', { name: 'Manual', exact: true }).click()
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Document details' })
+      .getByRole('link', { name: /Notes/ }),
+  ).toBeVisible()
 })

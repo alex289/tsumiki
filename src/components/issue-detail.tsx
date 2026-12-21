@@ -1,3 +1,4 @@
+import { Backlinks } from './backlinks'
 import { dueLabel } from '../lib/dates'
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
@@ -162,6 +163,7 @@ export function IssueDetail({ issueId }: { issueId: string }) {
               </dd>
             </div>
           </dl>
+          <Backlinks issue />
           <p className="mt-8 text-xs leading-5 text-muted-foreground">
             Created {date.format(item.createdAt)} by {name(item.createdBy) ?? 'a former member'}
             <br />

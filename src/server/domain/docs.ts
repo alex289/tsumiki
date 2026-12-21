@@ -1,3 +1,4 @@
+import { indexLinks, renameLinks } from './wiki'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { titleKey, type DocRequest } from '../../lib/docs'
@@ -89,6 +90,7 @@ export async function docAction(
         .set({ body: command.body, revision, updatedAt: now, updatedBy: grant.actor })
         .where(and(scope, eq(doc.id, id)))
         .run()
+      indexLinks(tx, workspaceId, projectId, 'doc', id, command.body)
       tx.insert(activity)
         .values({
           id: randomUUID(),
@@ -146,6 +148,8 @@ export async function docAction(
       tx.insert(doc)
         .values({ ...values, id, kind, workspaceId, projectId, createdAt: now })
         .run()
+    if (previous && kind === 'doc' && previous.title !== title)
+      renameLinks(tx, grant, previous, title, origin, now)
     tx.insert(activity)
       .values({
         id: randomUUID(),

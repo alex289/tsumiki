@@ -17,3 +17,6 @@ test('wiki spans ignore escapes, embeds, Markdown links and code, including fenc
     body.replace('[[ Doc ]]', '[[Renamed]]'),
   )
 })
+test('wikilink titles may include Markdown punctuation', () => {
+  expect(wikiSpans('[[Release **notes**]]').map((s) => s.key)).toEqual(['release **notes**'])
+})

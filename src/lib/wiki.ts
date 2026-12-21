@@ -21,19 +21,24 @@ export function lookup(targets: WikiTarget[]) {
 export function wikiSpans(body: string) {
   const spans: { from: number; to: number; key: string }[] = []
   if (!body.includes('[[')) return spans
+  // The brackets must be ordinary text. The title between them may itself
+  // contain Markdown punctuation that splits the parser's text nodes.
+  const brackets = new Set<number>()
   function visit(n: MarkdownNode) {
     if (n.type === 'link' || n.type === 'linkReference') return
     if (n.type === 'text' && n.position) {
-      const { start, end } = n.position
-      const offset = start.offset ?? 0
-      const raw = body.slice(offset, end.offset)
-      for (const m of raw.matchAll(/(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g)) {
-        const key = titleKey(m[1])
-        if (key) spans.push({ from: offset + m.index, to: offset + m.index + m[0].length, key })
-      }
+      const offset = n.position.start.offset ?? 0
+      for (const token of body.slice(offset, n.position.end.offset).matchAll(/\[\[|\]\]/g))
+        brackets.add(offset + token.index)
     } else if ('children' in n) n.children.forEach(visit)
   }
   visit(parseMarkdown(body))
+  for (const match of body.matchAll(/(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g)) {
+    const from = match.index
+    const to = from + match[0].length
+    const key = titleKey(match[1])
+    if (key && brackets.has(from) && brackets.has(to - 2)) spans.push({ from, to, key })
+  }
   return spans
 }
 export function replaceWiki(body: string, replace: (key: string) => string | undefined) {

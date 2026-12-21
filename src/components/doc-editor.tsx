@@ -1,3 +1,4 @@
+import { Backlinks } from './backlinks'
 import { wikiCompletion } from './wiki-completion'
 import { Transaction } from '@codemirror/state'
 import { MarkdownText } from './markdown'
@@ -231,6 +232,7 @@ export function DocEditor({ item, project, nodes }: Props) {
           aria-label="Document details"
           className="p-5 border-t lg:border-l lg:border-t-0 text-[13px]"
         >
+          <Backlinks />
           {!!headings.length && (
             <nav aria-label="Outline" className="mb-6 grid gap-1">
               <h2 className="font-semibold mb-1 text-xs text-subtle">Outline</h2>

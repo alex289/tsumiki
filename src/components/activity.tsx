@@ -21,6 +21,8 @@ export function Activity() {
   })
   function describe(entry: Entry) {
     const { action, before, after } = entry
+    if (action === 'rename_wikilink')
+      return 'updated the link from [[' + before.title + ']] to [[' + after.title + ']]'
     if (action === 'todo') return 'created the todo'
     if (action === 'moveTodo') return 'moved the todo into this project'
     if ('completedAt' in after)
@@ -54,7 +56,11 @@ export function Activity() {
             const comment =
               entry.action === 'comment' ? comments.find((c) => c.id === entry.entityId) : undefined
             return (
-              <div key={entry.id} className="flex items-start gap-2 text-[13px]">
+              <div
+                id={comment ? 'comment-' + comment.id : undefined}
+                key={entry.id}
+                className="flex items-start gap-2 text-[13px]"
+              >
                 <Avatar id={entry.actorId} />
                 <div className={'flex-1 min-w-0 ' + (comment ? 'rounded-lg border p-3' : '')}>
                   <div className="flex flex-wrap gap-1 items-baseline text-subtle wrap-anywhere">

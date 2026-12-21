@@ -1,4 +1,4 @@
-import { wikiTargets } from './wiki'
+import { wikiTargets, backlinks, indexLinks } from './wiki'
 import { docView } from './docs'
 import { inboxView } from './inbox'
 import { publishChange } from './events'
@@ -43,9 +43,17 @@ export async function projectView(
   const data = issueView(db, grant, current?.id)
   const detail =
     issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
+  const library = docs && current ? docView(db, grant, current.id, docId) : null
+  const issueKey = detail ? data.issues.find((i) => i.id === issueId)?.key : null
+  const links = library?.selected
+    ? backlinks(db, grant, library.selected.title, current!.id)
+    : issueKey
+      ? backlinks(db, grant, issueKey)
+      : []
   return {
+    backlinks: links,
     targets: current && (docs || detail) ? wikiTargets(db, grant, current.id) : [],
-    library: docs && current ? docView(db, grant, current.id, docId) : null,
+    library,
     ...inboxView(db, grant, inbox),
     todos: todos
       ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))
@@ -68,9 +76,19 @@ export async function projectAction(
 ): Promise<string> {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
-  const id = db.transaction((tx) =>
-    recordChange(tx, grant, command, origin, () => applyCommand(tx, grant, command)),
-  )
+  const id = db.transaction((tx) => {
+    const entityId = recordChange(tx, grant, command, origin, () =>
+      applyCommand(tx, grant, command),
+    )
+    if (command.action === 'comment')
+      indexLinks(tx, workspaceId, command.projectId, 'comment', entityId, command.body)
+    if (
+      (command.action === 'issue' || command.action === 'update') &&
+      command.fields.body !== undefined
+    )
+      indexLinks(tx, workspaceId, command.projectId, 'issue', entityId, command.fields.body)
+    return entityId
+  })
   publishChange(db, workspaceId)
   return id
 }

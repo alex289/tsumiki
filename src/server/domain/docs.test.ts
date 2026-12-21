@@ -1,3 +1,6 @@
+import { eq } from 'drizzle-orm'
+import { wikiLink } from '../db/schema'
+import { backfillLinks } from './wiki'
 import { test, expect } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
 import { accountView, WorkspaceError } from './workspaces'
@@ -100,4 +103,67 @@ test('completion includes current project documents and keyed issues from this w
     { kind: 'issue', key: 'API-1', status: 'Todo', id: issueId },
   ])
   expect((await b.view()).targets).toMatchObject([{ title: 'Secret' }])
+})
+
+test('backlinks follow saves, aliases by case, cross-project keys and atomic doc renames', async () => {
+  const { a, b } = await setup()
+  const { projectId } = a
+  const design = await a.write(page)
+  const notes = await a.write({ ...page, title: 'Notes' })
+  const other = await a.run({ action: 'project', name: 'Other', key: 'API', effortMode: 'points' })
+  const external = await a.write(page, other)
+  const foreign = await b.write(page)
+  const text = 'See [[design]] and [[WEB-1]] and [[Design]]. Leave `[[Design]]`.'
+  const draft = await a.write({ action: 'save', ...notes, body: text })
+  await a.write({ action: 'save', ...external, body: text }, other)
+  await b.write({ action: 'save', ...foreign, body: text })
+  const statusId = (await a.view()).statuses[1].id
+  const issueId = await a.run({
+    action: 'issue',
+    projectId,
+    fields: {
+      title: 'Publish',
+      statusId,
+      assigneeId: null,
+      priority: 'None',
+      effort: null,
+      body: 'See [[Design]]',
+      labelIds: [],
+    },
+  })
+  const issue = () => projectView(a.ctx, { workspaceId: a.workspaceId, projectId, issueId })
+  await a.run({ action: 'comment', issueId, projectId, body: 'Read [[Design]]' })
+  expect((await issue()).backlinks.map((r) => r.sourceId).sort()).toEqual(
+    [notes.id, external.id].sort(),
+  )
+  expect((await a.view(design.id)).backlinks.map((r) => r.kind).sort()).toEqual([
+    'comment',
+    'doc',
+    'issue',
+  ])
+  await a.write({ action: 'organize', ...design, title: 'Plan', parentId: null })
+  const current = (await a.view(notes.id)).library!.selected!
+  expect(current.body).toBe('See [[Plan]] and [[WEB-1]] and [[Plan]]. Leave `[[Design]]`.')
+  expect((await issue()).issues[0].body).toBe('See [[Plan]]')
+  expect((await issue()).detail?.comments[0].body).toBe('Read [[Plan]]')
+  expect((await a.view(external.id, other)).library?.selected?.body).toBe(text)
+  expect((await b.view(foreign.id)).library?.selected?.body).toBe(text)
+  await expect(a.write({ action: 'save', ...draft, body: 'stale' })).rejects.toThrow('changed')
+  await a.write({ action: 'save', id: notes.id, revision: current.revision, body: '' })
+  await a.run({ action: 'update', issueId, projectId, fields: { body: '' } })
+  expect((await a.view(design.id)).backlinks.map((r) => r.kind)).toEqual(['comment'])
+  expect((await issue()).backlinks.map((r) => r.sourceId)).toEqual([external.id])
+})
+
+test('startup indexes existing Markdown once within its own workspace', async () => {
+  const { a, b } = await setup()
+  const design = await a.write(page)
+  const foreign = await b.write(page)
+  const notes = await a.write({ ...page, title: 'Notes' })
+  await a.write({ ...notes, action: 'save', body: '[[Design]]' })
+  a.ctx.db.delete(wikiLink).where(eq(wikiLink.workspaceId, a.workspaceId)).run()
+  backfillLinks(a.ctx.db)
+  backfillLinks(a.ctx.db)
+  expect((await a.view(design.id)).backlinks).toMatchObject([{ sourceId: notes.id }])
+  expect((await b.view(foreign.id)).backlinks).toEqual([])
 })
