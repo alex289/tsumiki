@@ -1,26 +1,53 @@
-# Tsumiki – Startpaket für Claude Code
+# Tsumiki
 
-Dieses Paket enthält alles, damit Claude Code Tsumiki umsetzen kann.
+Self-hosted Markdown documentation and issue tracking for individuals and small teams.
 
-| Datei            | Inhalt                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `CLAUDE.md`      | Projektregeln für Claude Code: Stack, Befehle, Struktur, Regeln, Arbeitsweise. Claude Code liest sie automatisch. |
-| `docs/SPEC.md`   | Die vollständige Spec                                                                                             |
-| `docs/PLAN.md`   | Umsetzungsplan in Meilensteinen M0 bis M8 mit Aufgaben und Akzeptanzkriterien                                     |
-| `docs/DESIGN.md` | Farben, Typografie, Komponenten, Screen-Übersicht                                                                 |
-| `docs/mockups/`  | Screenshots und Quellen der Mockups                                                                               |
-| `docs/brand/`    | Logo als SVG (hell, dunkel, App-Icon)                                                                             |
-| `PROMPTS.md`     | Prompts zum Starten und Abschließen von Meilensteinen                                                             |
+The foundation includes an English-only app shell, keyboard page navigation, light and dark themes, SQLite storage, and a health endpoint. The workspace and project names are placeholders. Authentication, editing and collaboration are on the [roadmap](docs/PLAN.md).
 
-## So startest du
+## Run with Docker Compose
 
-1. Leeres Repo anlegen, z. B. `tsumiki`, und den Inhalt dieses Pakets hineinkopieren (ohne diese README, die schreibt Claude Code später neu).
-2. Committen: `git add . && git commit -m "docs: project spec and plan"`
-3. Im Repo `claude` starten und den Kickoff-Prompt aus `PROMPTS.md` einfügen.
-4. Pro Meilenstein eine neue Session mit dem Prompt „Meilenstein starten“. So bleibt der Kontext klein.
+From the repository root, create a local configuration on the first run. Keep the generated secret across upgrades.
 
-## Tipps
+```sh
+if [ ! -e .env ]; then
+  (umask 077 && sed "s/^TSUMIKI_SECRET=$/TSUMIKI_SECRET=$(openssl rand -hex 32)/" .env.example > .env)
+fi
+docker compose up --build --wait
+curl --fail http://127.0.0.1:3000/api/health
+```
 
-- Plan-Modus (Shift+Tab) nutzen, damit Claude Code erst plant und auf dein OK wartet.
-- Nach jedem Meilenstein selbst durchklicken, bevor der nächste beginnt.
-- Wenn du eine Entscheidung änderst, zuerst `docs/SPEC.md` anpassen, dann Claude Code Bescheid geben.
+Open [Tsumiki](http://localhost:3000) and press Ctrl+K or ⌘K to jump to a page. Compose binds to loopback and keeps SQLite in the named volume mounted at `/data`. Use `docker compose down` to stop the app and preserve the volume.
+
+## Local development
+
+Use Node.js 26 and pnpm 12.22.0. Create `.env` as above and stop the Compose service before using the same port for development.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+The development server uses `./data` by default. Both servers apply committed Drizzle migrations on startup. Run `pnpm db:generate` after schema changes and `pnpm db:migrate` to apply migrations manually. Use `pnpm build` and `pnpm start` for the production server.
+
+```sh
+pnpm lint
+pnpm format:check
+pnpm typecheck
+pnpm test
+pnpm exec playwright install --with-deps chromium --only-shell
+pnpm test:e2e
+```
+
+## Configuration
+
+| Variable                                                                      | Purpose                                                          |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `TSUMIKI_SECRET`                                                              | Required random secret, at least 32 characters. Keep it private. |
+| `TSUMIKI_URL`                                                                 | HTTP or HTTPS base URL. Defaults to `http://localhost:3000`.     |
+| `TSUMIKI_DATA_DIR`                                                            | SQLite directory. Compose sets this to `/data`.                  |
+| `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.               |
+| `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                |
+
+Registration and OIDC settings are validated now. Login and registration arrive in M1.
+
+See the [specification](docs/SPEC.md) and [design guide](docs/DESIGN.md) for product decisions and mockups. Work through [the plan](docs/PLAN.md) one milestone per session.
