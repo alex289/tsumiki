@@ -176,3 +176,39 @@ test('comments require issue membership and attribute the authenticated user', a
   expect(result.detail?.comments).toMatchObject([{ body: command.body, authorId: a.userId }])
   expect(projectCommand.safeParse({ ...command, authorId: b.userId }).success).toBe(false)
 })
+
+test('activity records only committed changes with a server-supplied source', async () => {
+  const { a, b } = await projects()
+  const issueId = await a.add('Original')
+  const update = {
+    action: 'update',
+    issueId,
+    projectId: a.projectId,
+    fields: { title: 'Renamed' },
+  } as const
+  expect(projectCommand.safeParse({ ...update, source: 'mcp' }).success).toBe(false)
+  await projectAction(a.ctx, a.workspaceId, update, { source: 'mcp', clientName: 'Test client' })
+  await expect(b.run(update)).rejects.toThrow(WorkspaceError)
+  await expect(a.run({ ...update, fields: { assigneeId: b.userId } })).rejects.toThrow(
+    WorkspaceError,
+  )
+  const result = await projectView(a.ctx, {
+    workspaceId: a.workspaceId,
+    projectId: a.projectId,
+    issueId,
+  })
+  expect(result.detail?.history).toMatchObject([
+    { actorId: a.userId, source: 'ui', action: 'issue' },
+    {
+      actorId: a.userId,
+      source: 'mcp',
+      clientName: 'Test client',
+      before: { title: 'Original' },
+      after: { title: 'Renamed' },
+    },
+  ])
+  expect(
+    (await projectView(b.ctx, { workspaceId: b.workspaceId, projectId: b.projectId, issueId }))
+      .detail,
+  ).toBeNull()
+})

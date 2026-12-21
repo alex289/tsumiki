@@ -1,0 +1,105 @@
+import { randomUUID } from 'node:crypto'
+import { and, eq } from 'drizzle-orm'
+import { activity, issue, issueLabel, relation, status, type ChangeSet } from '../db/schema'
+import type { Command } from '../../lib/project'
+import type { Tx } from './issues'
+import type { ProjectAccess } from './projects'
+
+export type Origin =
+  | { source: 'ui' }
+  | { source: 'mcp' | 'api_key' | 'connector'; clientName: string }
+
+function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): ChangeSet {
+  switch (command.action) {
+    case 'update':
+    case 'issue': {
+      const issueId = command.action === 'issue' ? id : command.issueId
+      if (!issueId) return {}
+      const row = tx
+        .select()
+        .from(issue)
+        .where(and(eq(issue.workspaceId, workspaceId), eq(issue.id, issueId)))
+        .get()
+      if (!row) return {}
+      const { title, body, statusId, priority, effort, assigneeId, rank } = row
+      const labelIds = tx
+        .select()
+        .from(issueLabel)
+        .where(and(eq(issueLabel.workspaceId, workspaceId), eq(issueLabel.issueId, issueId)))
+        .all()
+        .map((l) => l.labelId)
+        .sort()
+      return { title, body, statusId, priority, effort, assigneeId, rank, labelIds }
+    }
+    case 'status': {
+      const statusId = command.statusId ?? id
+      if (!statusId) return {}
+      const value = tx
+        .select()
+        .from(status)
+        .where(and(eq(status.workspaceId, workspaceId), eq(status.id, statusId)))
+        .get()
+      return value ? { name: value.name, color: value.color, category: value.category } : {}
+    }
+    case 'link':
+    case 'unlink': {
+      const relationId = command.action === 'link' ? id : command.relationId
+      if (!relationId) return {}
+      const link = tx
+        .select()
+        .from(relation)
+        .where(and(eq(relation.workspaceId, workspaceId), eq(relation.id, relationId)))
+        .get()
+      return link ? { sourceId: link.sourceId, targetId: link.targetId, type: link.type } : {}
+    }
+    case 'label':
+      return id ? { name: command.name, color: command.color } : {}
+    case 'project':
+      return id ? { name: command.name, key: command.key, effortMode: command.effortMode } : {}
+    case 'comment':
+      return id ? { body: command.body } : {}
+  }
+}
+
+export function recordChange(
+  tx: Tx,
+  { workspaceId, actor }: ProjectAccess,
+  command: Command,
+  origin: Origin,
+  apply: () => string,
+) {
+  const before = snapshot(tx, workspaceId, command)
+  const entityId = apply()
+  const after = snapshot(tx, workspaceId, command, entityId)
+  for (const key of Object.keys(before)) {
+    if (JSON.stringify(before[key]) === JSON.stringify(after[key])) {
+      delete before[key]
+      delete after[key]
+    }
+  }
+  const issueId =
+    command.action === 'issue' ? entityId : 'issueId' in command ? command.issueId : null
+  const data = {
+    workspaceId,
+    issueId,
+    actorId: actor,
+    action: command.action,
+    entityId,
+    before,
+    after,
+    createdAt: new Date(),
+    ...origin,
+  }
+  tx.insert(activity)
+    .values({ ...data, id: randomUUID() })
+    .run()
+  if (command.action === 'link' || command.action === 'unlink') {
+    const link = command.action === 'link' ? after : before
+    const other = link.sourceId === issueId ? link.targetId : link.sourceId
+    if (typeof other === 'string')
+      tx.insert(activity)
+        .values({ ...data, id: randomUUID(), issueId: other })
+        .run()
+  }
+  return entityId
+}

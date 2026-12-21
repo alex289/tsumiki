@@ -281,3 +281,24 @@ export const comment = sqliteTable(
   },
   (t) => [index('comments_by_issue').on(t.workspaceId, t.issueId, t.createdAt)],
 )
+
+export type ChangeSet = Record<string, string | string[] | null>
+export const activity = sqliteTable(
+  'activity',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    issueId: text('issue_id').references(() => issue.id, { onDelete: 'cascade' }),
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => user.id),
+    entityId: text('entity_id').notNull(),
+    action: text('action').notNull(),
+    source: text('source', { enum: ['ui', 'mcp', 'api_key', 'connector'] }).notNull(),
+    clientName: text('client_name'),
+    before: text('before', { mode: 'json' }).$type<ChangeSet>().notNull(),
+    after: text('after', { mode: 'json' }).$type<ChangeSet>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('issue_activity').on(t.workspaceId, t.issueId, t.createdAt)],
+)

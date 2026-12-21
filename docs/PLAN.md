@@ -44,7 +44,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Issues: Key fortlaufend pro Projekt, Titel, Markdown-Body, Status, Priorität, Effort, Assignee, Labels (pro Workspace)
 - [x] Relationen: blocks/blocked by, parent/sub-issue, relates to
 - [x] Kommentare mit Markdown
-- [ ] Activity Log mit Quelle
+- [x] Activity Log mit Quelle
 - [ ] Board nach Mockup: Drag and Drop (dnd-kit), Reihenfolge per Fractional Indexing, Spalten Done und Cancelled standardmäßig eingeklappt
 - [ ] Listenansicht mit Filtern (Status, Label, Priorität, Assignee)
 - [ ] Issue-Detail nach Mockup

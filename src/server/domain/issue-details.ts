@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, or, isNotNull } from 'drizzle-orm'
-import { issue, relation, status, comment } from '../db/schema'
+import { issue, relation, status, comment, activity } from '../db/schema'
 import type { Command } from '../../lib/project'
 import type { ProjectAccess } from './projects'
 import type { Database } from '../auth/registration'
@@ -53,7 +53,13 @@ export function issueDetails(db: Database, { workspaceId }: ProjectAccess, issue
     .where(and(eq(comment.workspaceId, workspaceId), eq(comment.issueId, issueId)))
     .orderBy(comment.createdAt)
     .all()
-  return { issueId, targets, relations, comments }
+  const history = db
+    .select()
+    .from(activity)
+    .where(and(eq(activity.workspaceId, workspaceId), eq(activity.issueId, issueId)))
+    .orderBy(activity.createdAt)
+    .all()
+  return { issueId, targets, relations, comments, history }
 }
 
 export function linkIssues(
