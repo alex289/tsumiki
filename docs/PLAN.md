@@ -18,7 +18,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] App-Shell nach Mockup: Seitenleiste, Header, leere Seiten für Board, Todos, Inbox, Docs, Einstellungen
 - [x] `GET /api/health`
 - [x] Dockerfile (Multi-Stage, amd64 + arm64, läuft nicht als root), `docker-compose.yml` mit Volume `/data`
-- [ ] GitHub Actions: lint, format:check, typecheck, test, build, Docker-Image
+- [x] GitHub Actions: lint, format:check, typecheck, test, build, Docker-Image
 
 **Fertig, wenn:** `docker compose up --build` die App-Shell zeigt, `/api/health` antwortet und die CI grün ist.
 
