@@ -37,7 +37,7 @@ function Issues() {
               {view.issues.length ? 'No issues match these filters' : 'No issues yet'}
             </EmptyState>
           ) : (
-            <div className="overflow-auto">
+            <div className="relative overflow-auto">
               <table className="min-w-[740px] w-full text-left text-[13px]">
                 <thead className="bg-muted text-xs text-subtle">
                   <tr>

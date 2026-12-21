@@ -53,6 +53,10 @@ test('dragging a card updates a second board without reload and persists its sta
   await second.close()
   await page.reload()
   await expect(review.getByText('WEB-1')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('new')
+  await expect(page.getByRole('dialog', { name: 'Create project' })).toBeVisible()
 })
 
 test('the issue list combines status, label, priority and assignee filters', async ({ page }) => {

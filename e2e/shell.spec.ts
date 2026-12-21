@@ -21,6 +21,7 @@ test('renders in English regardless of the browser language', async ({ request }
 
 test('navigates through every desktop page', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Create project', exact: true })).toBeVisible()
   const sidebar = page.getByRole('complementary')
   await expect(sidebar).toHaveCSS('width', '240px')
   for (const name of ['My issues', 'Inbox', 'Todos', 'Issues', 'Docs', 'Settings', 'Board']) {
@@ -61,6 +62,7 @@ test('supports the system theme and remembers a manual override', async ({ page 
 test('keeps navigation in reach on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Create project', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }).click()
   await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible()

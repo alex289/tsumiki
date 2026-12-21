@@ -185,7 +185,7 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
       >
         <div
           aria-busy={saving}
-          className="flex items-stretch gap-4 min-h-[55vh] overflow-x-auto px-4 py-5 md:px-6"
+          className="relative flex items-stretch gap-4 min-h-[55vh] overflow-x-auto px-4 py-5 md:px-6"
         >
           {view?.statuses.map((status) => (
             <Column

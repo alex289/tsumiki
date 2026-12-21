@@ -1,6 +1,5 @@
 import { useProject } from './projects'
-import { useNavigate } from '@tanstack/react-router'
-import { Link } from '@tanstack/react-router'
+import { useNavigate, Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -17,7 +16,7 @@ export function Page({
   actions?: ReactNode
   children: ReactNode
 }) {
-  const { view } = useProject()
+  const { view, createProject } = useProject()
   const navigate = useNavigate()
   return (
     <>
@@ -32,13 +31,17 @@ export function Page({
                 className="max-w-36 bg-background md:hidden"
                 aria-label="Project"
                 value={view.current?.id ?? ''}
-                onChange={(e) => navigate({ to: '/', search: { project: e.target.value } })}
+                onChange={(e) => {
+                  if (e.target.value === 'new') createProject()
+                  else void navigate({ to: '/', search: { project: e.target.value } })
+                }}
               >
                 {view.projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
+                {view.canManage && <option value="new">+ New project</option>}
               </select>
             ) : null}
             <span className="hidden text-divider sm:inline">/</span>
