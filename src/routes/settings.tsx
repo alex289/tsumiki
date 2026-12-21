@@ -1,4 +1,10 @@
-import { createFileRoute, useLoaderData, useRouter, useHydrated } from '@tanstack/react-router'
+import {
+  Link,
+  createFileRoute,
+  useLoaderData,
+  useRouter,
+  useHydrated,
+} from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Copy, LogOut, Plus, UserPlus } from 'lucide-react'
 import { authRequest } from '../components/account-access'
@@ -79,7 +85,17 @@ function Settings() {
   }
 
   return (
-    <Page title="Settings">
+    <Page
+      title="Settings"
+      tabs={
+        <Link
+          className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
+          to="/settings/integrations"
+        >
+          Integrations
+        </Link>
+      }
+    >
       <fieldset disabled={!hydrated} className="grid max-w-3xl gap-7 p-4 md:p-8">
         <Section title="Profile">
           <div className="flex flex-wrap items-center justify-between gap-2">
