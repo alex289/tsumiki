@@ -56,6 +56,7 @@
     "ipaddr.js": "^2.5.0",
     "lucide-react": "^1.94.0",
     "mdast-util-to-string": "^4.0.0",
+    "mermaid": "^13.0.0",
     "nitro": "3.0.260610-beta",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

@@ -127,3 +127,34 @@ test('editor text survives typing c and opening search mid-line', async ({ page 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(editor).toContainText('code')
 })
+
+test('Mermaid loads only for preview, follows the theme and preserves invalid source', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  const requests: string[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('mermaid')) requests.push(req.url())
+  })
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Flow')
+  await editor.click()
+  await page.keyboard.insertText(
+    '~~~mermaid\nflowchart LR\nA-->B\n~~~\n\n~~~mermaid\nbad syntax\n~~~',
+  )
+  expect(requests).toHaveLength(0)
+  await page.getByRole('button', { name: 'Preview', exact: true }).click()
+  const image = page.getByRole('img', { name: 'Mermaid diagram' })
+  await expect(image).toBeVisible({ timeout: 20000 })
+  await expect
+    .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0)
+  await expect(page.getByRole('alert')).toContainText('Could not render')
+  await expect(page.locator('pre')).toContainText('bad syntax')
+  const original = await image.getAttribute('src')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(async () => await image.getAttribute('src')).not.toBe(original)
+  await page.getByRole('button', { name: 'Source', exact: true }).click()
+  await expect(page.locator('pre').first()).toContainText('A-->B')
+})

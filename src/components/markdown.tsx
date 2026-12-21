@@ -1,3 +1,4 @@
+import { Diagram } from './diagram'
 import { Link } from '@tanstack/react-router'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -45,6 +46,19 @@ export function MarkdownText({
         remarkPlugins={[remarkGfm]}
         disallowedElements={['img']}
         components={{
+          pre({ node, children }) {
+            const code = node?.children[0]
+            const value = code?.type === 'element' ? code.children[0] : undefined
+            if (
+              code?.type === 'element' &&
+              code.tagName === 'code' &&
+              Array.isArray(code.properties.className) &&
+              code.properties.className.includes('language-mermaid') &&
+              value?.type === 'text'
+            )
+              return <Diagram key={value.value} source={value.value} />
+            return <pre>{children}</pre>
+          },
           a({ href, children, title }) {
             const match = href?.match(/^#tsumiki-wiki-(\d+)$/)
             const target = match && chips[Number(match[1])]
