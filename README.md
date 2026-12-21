@@ -64,6 +64,22 @@ Set your time zone in **Settings**. A date without a time stays current through 
 
 **Inbox** includes reminders, overdue assignments, mentions, and updates to issues you watch. Mention a member with `@name` when their display name is unique or use `@person@example.org`. Snooze reminders for an hour, until 8 PM today, or until 8 AM tomorrow. The server checks for due reminders at startup and every minute.
 
+## Agent connections
+
+Open **Settings → Integrations** in the workspace you want to share. Copy the MCP endpoint into a Streamable HTTP client. Clients can use an HTTPS client metadata document or dynamic registration. Sign in, check the client ID, callback URL, permissions and workspace, then choose the entire workspace or one project before approving. Each connection requires consent.
+
+For scripts, create a named API key and copy it before dismissing the dialog. Send it as a bearer token in the `Authorization` header to `/mcp`. Keep it out of query strings and logs. Select `read` for discovery, search and retrieval, `write` for changes, or both. A project restriction excludes projectless todos. All members can view and revoke their own connections. Revocation takes effect on the next request. The activity log identifies the user, client and access method.
+
+## Notifications and webhooks
+
+**Settings → Notifications** controls personal delivery by event across workspaces. Inbox delivery starts enabled. External delivery starts when you add a personal destination in **Settings → Integrations**. Owners and admins can also create destinations for a workspace or project with independent event filters. Personal reminders only go to personal channels. Invitations appear in the existing recipient’s inbox. Send the original invitation link privately so the recipient can join.
+
+Related unread updates to one issue share an inbox entry for three minutes. Each external destination gets one message for updates in that window. Reminders bypass grouping. The delivery worker checks the durable queue every five seconds and retries failures after one, two and four minutes.
+
+Add a Discord webhook URL or a generic HTTP endpoint, then use **Send test**. Discord messages contain a linked title, status color and summary. Generic receivers get a JSON POST with `title`, `message`, `url` and numeric `color`. Return a 2xx response. Redirects are rejected. Webhook URLs are encrypted with a key derived from `TSUMIKI_SECRET`. Keep that secret across upgrades and restores.
+
+Generic webhooks require publicly routable HTTPS by default. To permit a self-hosted receiver, set `TSUMIKI_WEBHOOK_HOSTS=notify.lan,gotify` and recreate the container. Every user can target listed hosts over HTTP or HTTPS on any port, including private addresses. Use exact hostnames without schemes, ports or wildcards. The exception applies only to generic webhooks.
+
 ## Backup and restore
 
 Run this from the Compose directory while Tsumiki is running. The bundled tool takes a consistent SQLite snapshot, including committed changes in the write-ahead log. It checks the snapshot before streaming it to the host. Allow space for a temporary database copy on the volume. Keep the snapshot and the original `.env` in protected storage off the host.
@@ -116,6 +132,7 @@ pnpm test:e2e
 | `TSUMIKI_URL`                                                                 | Public HTTPS origin or local development URL. Defaults to `http://localhost:3000`.                 |
 | `TSUMIKI_DATA_DIR`                                                            | SQLite directory. Compose sets this to `/data`.                                                    |
 | `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.                                                 |
+| `TSUMIKI_WEBHOOK_HOSTS`                                                       | Comma-separated host exceptions for self-hosted webhooks. Empty by default.                        |
 | `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                                                  |
 
 For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.
