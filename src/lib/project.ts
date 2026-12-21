@@ -2,6 +2,7 @@ import { ruleSchema } from './reminders.ts'
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
 export const projectQuery = z.object({
+  assigned: z.boolean().optional(),
   docs: z.boolean().optional(),
   docId: id.optional(),
   inbox: z.boolean().optional(),

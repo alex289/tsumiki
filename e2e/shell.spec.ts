@@ -87,3 +87,10 @@ test('profile theme controls server HTML, refreshes the cookie and follows syste
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).not.toHaveClass('dark')
 })
+test('a missing page gives a safe way back to the board', async ({ page }) => {
+  const response = await page.goto('/not-a-page')
+  expect(response?.status()).toBe(404)
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to board' }).click()
+  await expect(page.getByRole('heading', { name: 'Board' })).toBeVisible()
+})

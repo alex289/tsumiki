@@ -1,3 +1,4 @@
+import { ErrorPage } from '../components/error-page'
 import { useEffect } from 'react'
 import { HeadContent, Scripts, createRootRoute, Outlet } from '@tanstack/react-router'
 import { ProjectProvider } from '../components/projects'
@@ -26,6 +27,8 @@ export const Route = createRootRoute({
     ],
   }),
   component: App,
+  notFoundComponent: () => <ErrorPage missing />,
+  errorComponent: () => <ErrorPage />,
   shellComponent: RootDocument,
 })
 

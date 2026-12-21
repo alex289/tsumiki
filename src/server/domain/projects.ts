@@ -7,8 +7,8 @@ import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
-import { project, status } from '../db/schema'
+import { and, eq, inArray, desc } from 'drizzle-orm'
+import { project, status, issue } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
 import {
   accessibleIds,
@@ -21,7 +21,7 @@ import {
 export type { ProjectAccess } from './workspaces'
 export async function projectView(
   ctx: Context,
-  { workspaceId, projectId, issueId, todos, inbox, docs, docId }: ProjectQuery,
+  { workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned }: ProjectQuery,
 ) {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
@@ -51,6 +51,40 @@ export async function projectView(
       ? backlinks(db, grant, issueKey)
       : []
   return {
+    assigned: assigned
+      ? db
+          .select({
+            id: issue.id,
+            workspaceId: issue.workspaceId,
+            title: issue.title,
+            key: issue.key,
+            projectId: project.id,
+            project: project.name,
+            status: status.name,
+            color: status.color,
+          })
+          .from(issue)
+          .innerJoin(
+            project,
+            and(eq(project.id, issue.projectId), eq(project.workspaceId, issue.workspaceId)),
+          )
+          .innerJoin(
+            status,
+            and(
+              eq(status.id, issue.statusId),
+              eq(status.workspaceId, issue.workspaceId),
+              eq(status.projectId, project.id),
+            ),
+          )
+          .where(
+            and(
+              inArray(issue.workspaceId, accessibleIds(db, grant.actor)),
+              eq(issue.assigneeId, grant.actor),
+            ),
+          )
+          .orderBy(desc(issue.updatedAt), issue.id)
+          .all()
+      : null,
     backlinks: links,
     targets: current && (docs || detail) ? wikiTargets(db, grant, current.id) : [],
     library,

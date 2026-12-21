@@ -176,6 +176,13 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
           {error}
         </p>
       )}
+      {!issues.length && (
+        <output className="block px-6 pt-5 text-subtle">
+          {view?.issues.length
+            ? 'No issues match these filters. Clear the filters to see all issues.'
+            : 'No issues yet. Press C or select New issue to add the first card.'}
+        </output>
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={collisions}

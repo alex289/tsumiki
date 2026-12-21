@@ -80,7 +80,7 @@ export function Page({
 
 export function EmptyState({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
-    <div className="flex min-h-[52dvh] flex-col items-center justify-center gap-3 text-subtle">
+    <div className="flex min-h-[52dvh] flex-col items-center justify-center gap-3 p-6 text-center text-subtle">
       <Icon className="size-8 text-muted-foreground" strokeWidth={1.4} aria-hidden />
       <p>{children}</p>
     </div>

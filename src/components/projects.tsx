@@ -33,6 +33,7 @@ export function useProject() {
 }
 export function ProjectProvider({ account, children }: { account: Account; children: ReactNode }) {
   const { project: projectId, issue: issueId, doc: docId } = useSearch({ from: '__root__' })
+  const assigned = useRouterState({ select: (s) => s.location.pathname === '/my-issues' })
   const docs = useRouterState({ select: (s) => s.location.pathname === '/docs' })
   const inbox = useRouterState({ select: (s) => s.location.pathname === '/inbox' })
   const todos = useRouterState({ select: (s) => s.location.pathname === '/todos' })
@@ -45,7 +46,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     const n = ++revision.current
     try {
       const result = await getProject({
-        data: { workspaceId, projectId, issueId, todos, inbox, docs, docId },
+        data: { workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned },
       })
       if (n === revision.current) {
         setView(result)
@@ -54,7 +55,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     } catch {
       if (n === revision.current) setFailed(true)
     }
-  }, [workspaceId, projectId, issueId, todos, inbox, docs, docId])
+  }, [workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned])
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(reload, 250)
@@ -82,12 +83,25 @@ export function ProjectProvider({ account, children }: { account: Account; child
     <ProjectContext
       value={{ account, view, send, notify, reload, createProject: () => setCreate(true) }}
     >
-      {failed && (
+      {failed && view && (
         <div role="alert" className="fixed top-2 right-2 z-50 border bg-background p-3 rounded-lg">
           Unable to load project. <Button onClick={reload}>Retry</Button>
         </div>
       )}
-      {children}
+      {failed && !view ? (
+        <section role="alert" className="mx-auto max-w-md text-center px-6 pt-[18vh]">
+          <h1 className="text-xl font-semibold">Could not load your workspace</h1>
+          <p className="mt-2 mb-4 text-subtle">
+            Check your connection or reload to refresh your session.
+          </p>
+          <Button onClick={reload}>Try again</Button>
+          <button className="ml-4 underline" onClick={() => location.reload()}>
+            Reload
+          </button>
+        </section>
+      ) : (
+        children
+      )}
       {create && <NewProject close={() => setCreate(false)} />}
     </ProjectContext>
   )

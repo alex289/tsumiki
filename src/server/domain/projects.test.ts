@@ -382,3 +382,26 @@ test('inbox follows member workspaces and watchers while reads and reminders sta
     WorkspaceError,
   )
 })
+
+test('My issues shows only my assignments across memberships and rejects foreign scopes', async () => {
+  const { a, b } = await projects()
+  const personal = await a.add('My private issue')
+  await b.add('Hidden')
+  await workspaceAction(a.ctx, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(a.ctx)).account!.active.id
+  const projectId = await projectAction(a.ctx, workspaceId, create)
+  const statusId = (await projectView(a.ctx, { workspaceId })).statuses[1].id
+  const shared = await projectAction(a.ctx, workspaceId, {
+    action: 'issue',
+    projectId,
+    fields: { ...a.fields, statusId },
+  })
+  await projectAction(a.ctx, workspaceId, {
+    action: 'issue',
+    projectId,
+    fields: { ...a.fields, statusId, assigneeId: null },
+  })
+  const result = await projectView(a.ctx, { workspaceId, assigned: true })
+  expect(result.assigned?.map((i) => i.id).sort()).toEqual([personal, shared].sort())
+  await expect(projectView(b.ctx, { workspaceId, assigned: true })).rejects.toThrow(WorkspaceError)
+})

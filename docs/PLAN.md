@@ -83,7 +83,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Mobile Ansicht nach Mockup „Board mobil“: Status-Chips oben, Tab-Leiste unten
 - [x] PWA-Manifest und Icons aus `docs/brand`
 - [x] Tastenkürzel (C für neues Issue, ⌘K, Escape)
-- [ ] Leere Zustände und Fehlerseiten
+- [x] Leere Zustände und Fehlerseiten
 - [ ] README mit Installation per Docker Compose, Konfiguration und Backup
 - [ ] Release `v0.1.0` mit Docker-Image in der GitHub Container Registry
 

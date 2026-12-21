@@ -94,6 +94,13 @@ export function MobileBoard() {
         </div>
         {panel}
         <div className="grid gap-2.5">
+          {!cards.length && (
+            <p className="py-2 text-subtle text-center">
+              {view.issues.some((i) => i.statusId === status.id)
+                ? 'No issues match these filters'
+                : 'No issues in this status yet'}
+            </p>
+          )}
           {cards.map((i) => (
             <Link
               className="block rounded-xl p-3.5 border bg-card shadow-xs"

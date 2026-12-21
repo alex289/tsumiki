@@ -198,3 +198,18 @@ test('C opens a new issue outside text inputs and Escape dismisses the active di
   await page.keyboard.press('Escape')
   await expect(palette).toBeHidden()
 })
+test('empty assignment and board states give way to a real issue', async ({ page }) => {
+  await createProject(page)
+  await expect(page.getByText(/No issues yet/)).toBeVisible()
+  await page.getByRole('link', { name: 'My issues' }).click()
+  await expect(page.getByText('No issues assigned to you')).toBeVisible()
+  await page.keyboard.press('c')
+  await page.getByLabel('Issue title').fill('Review new assignment')
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: 'Assignee' })
+    .selectOption({ label: 'Tester' })
+  await page.getByRole('button', { name: 'Create issue' }).click()
+  await page.getByRole('button', { name: /Review new assignment/ }).click()
+  await expect(page.getByRole('heading', { name: 'Review new assignment' })).toBeVisible()
+})
