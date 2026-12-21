@@ -215,6 +215,9 @@ export const issue = sqliteTable(
     workspaceId: workspaceId(),
     projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
     key: text('key'),
+    completedAt: timestamp('completed_at'),
+    dueDate: text('due_date'),
+    dueAt: timestamp('due_at'),
     title: text('title').notNull(),
     body: text('body').notNull(),
     statusId: text('status_id').references(() => status.id),
@@ -229,6 +232,7 @@ export const issue = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index('workspace_todos').on(t.workspaceId, t.projectId, t.completedAt),
     uniqueIndex('issue_key').on(t.workspaceId, t.key),
     uniqueIndex('issue_rank').on(t.workspaceId, t.projectId, t.statusId, t.rank),
   ],

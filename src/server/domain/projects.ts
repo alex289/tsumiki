@@ -2,7 +2,7 @@ import { publishChange } from './events'
 import { recordChange, type Origin } from './activity'
 import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
-import { issueView, issueAction } from './issues'
+import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { project, status } from '../db/schema'
@@ -23,7 +23,10 @@ async function access({ auth, headers, db }: Context, workspaceId: string) {
   }
 }
 
-export async function projectView(ctx: Context, { workspaceId, projectId, issueId }: ProjectQuery) {
+export async function projectView(
+  ctx: Context,
+  { workspaceId, projectId, issueId, todos }: ProjectQuery,
+) {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
   const projects = db
@@ -44,7 +47,15 @@ export async function projectView(ctx: Context, { workspaceId, projectId, issueI
   const data = issueView(db, grant, current?.id)
   const detail =
     issueId && data.issues.some((i) => i.id === issueId) ? issueDetails(db, grant, issueId) : null
-  return { projects, current, canManage: grant.canManage, statuses, ...data, detail }
+  return {
+    todos: todos ? todoView(db, grant) : [],
+    projects,
+    current,
+    canManage: grant.canManage,
+    statuses,
+    ...data,
+    detail,
+  }
 }
 export type ProjectView = Awaited<ReturnType<typeof projectView>>
 
@@ -65,6 +76,8 @@ export async function projectAction(
 
 function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {
   const { workspaceId } = grant
+  if (command.action === 'todo' || command.action === 'editTodo')
+    return todoAction(tx, grant, command)
   if (command.action === 'comment') return addComment(tx, grant, command)
   if (command.action === 'link' || command.action === 'unlink')
     return linkIssues(tx, grant, command)

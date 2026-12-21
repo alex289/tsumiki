@@ -11,9 +11,11 @@ export type Origin =
 
 function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): ChangeSet {
   switch (command.action) {
+    case 'todo':
+    case 'editTodo':
     case 'update':
     case 'issue': {
-      const issueId = command.action === 'issue' ? id : command.issueId
+      const issueId = command.action === 'issue' || command.action === 'todo' ? id : command.issueId
       if (!issueId) return {}
       const row = tx
         .select()
@@ -29,7 +31,17 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         .all()
         .map((l) => l.labelId)
         .sort()
-      return { title, body, statusId, priority, effort, assigneeId, rank, labelIds }
+      return {
+        title,
+        body,
+        statusId,
+        priority,
+        effort,
+        assigneeId,
+        rank,
+        labelIds,
+        completedAt: row.completedAt?.toISOString() ?? null,
+      }
     }
     case 'status': {
       const statusId = command.statusId ?? id
@@ -78,7 +90,11 @@ export function recordChange(
     }
   }
   const issueId =
-    command.action === 'issue' ? entityId : 'issueId' in command ? command.issueId : null
+    command.action === 'issue' || command.action === 'todo'
+      ? entityId
+      : 'issueId' in command
+        ? command.issueId
+        : null
   const data = {
     workspaceId,
     issueId,

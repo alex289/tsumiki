@@ -54,7 +54,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M3 · Todos, Fälligkeit, Erinnerungen und Inbox
 
-- [ ] Todos als Issues ohne Projekt im Eingang des Workspaces
+- [x] Todos als Issues ohne Projekt im Eingang des Workspaces
 - [ ] Todos-Screen nach Mockup: gruppiert nach überfällig, heute, diese Woche, ohne Datum; Erledigt eingeklappt; Umschalter „Eingang dieses Workspaces“ / „Alle Workspaces“
 - [ ] Schnelleingabe mit Datumserkennung (chrono-node plus eigene Regeln für Deutsch)
 - [ ] „In Projekt verschieben“ vergibt Key und ersten Status der Kategorie Todo

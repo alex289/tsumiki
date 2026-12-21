@@ -110,34 +110,12 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
       .get()
   )
     throw new WorkspaceError('Status not found.')
-  if (
-    assigneeId &&
-    !tx
-      .select()
-      .from(member)
-      .where(and(eq(member.organizationId, workspaceId), eq(member.userId, assigneeId)))
-      .get()
-  )
-    throw new WorkspaceError('Choose a workspace member.')
+  validateAssignment(tx, workspaceId, projectId, assigneeId, labelIds)
   if (effort != null) {
     const schema =
       current.effortMode === 'sizes' ? z.enum(sizes) : z.string().regex(/^\d+(\.\d+)?$/)
     if (!schema.safeParse(effort).success)
       throw new WorkspaceError('Check the effort for this project.')
-  }
-  if (labelIds?.length) {
-    const allowed = tx
-      .select()
-      .from(label)
-      .where(
-        and(
-          eq(label.workspaceId, workspaceId),
-          or(isNull(label.projectId), eq(label.projectId, projectId)),
-          inArray(label.id, labelIds),
-        ),
-      )
-      .all()
-    if (allowed.length !== labelIds.length) throw new WorkspaceError('Choose available labels.')
   }
   const id = previous?.id ?? randomUUID()
   const now = new Date()
@@ -194,6 +172,43 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
       .where(and(scope, eq(issue.id, id)))
       .run()
   }
+  replaceLabels(tx, workspaceId, id, labelIds)
+  return id
+}
+
+function validateAssignment(
+  tx: Tx,
+  workspaceId: string,
+  projectId: string | null,
+  assigneeId?: string | null,
+  labelIds?: string[],
+) {
+  if (
+    assigneeId &&
+    !tx
+      .select()
+      .from(member)
+      .where(and(eq(member.organizationId, workspaceId), eq(member.userId, assigneeId)))
+      .get()
+  )
+    throw new WorkspaceError('Choose a workspace member.')
+  if (labelIds?.length) {
+    const allowed = tx
+      .select()
+      .from(label)
+      .where(
+        and(
+          eq(label.workspaceId, workspaceId),
+          or(isNull(label.projectId), projectId ? eq(label.projectId, projectId) : undefined),
+          inArray(label.id, labelIds),
+        ),
+      )
+      .all()
+    if (allowed.length !== labelIds.length) throw new WorkspaceError('Choose available labels.')
+  }
+}
+
+function replaceLabels(tx: Tx, workspaceId: string, id: string, labelIds?: string[]) {
   if (labelIds) {
     tx.delete(issueLabel)
       .where(and(eq(issueLabel.workspaceId, workspaceId), eq(issueLabel.issueId, id)))
@@ -203,5 +218,65 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
         .values(labelIds.map((labelId) => ({ workspaceId, issueId: id, labelId })))
         .run()
   }
+}
+
+type TodoCommand = Extract<Command, { action: 'todo' | 'editTodo' }>
+export function todoAction(tx: Tx, { actor, workspaceId }: ProjectAccess, command: TodoCommand) {
+  const { done, labelIds, ...values } = command.fields
+  validateAssignment(tx, workspaceId, null, values.assigneeId, labelIds)
+  const now = new Date()
+  const completedAt = done === undefined ? undefined : done ? now : null
+  const id = command.action === 'todo' ? randomUUID() : command.issueId
+  if (command.action === 'todo') {
+    tx.insert(issue)
+      .values({
+        ...values,
+        id,
+        workspaceId,
+        title: command.fields.title,
+        body: '',
+        priority: values.priority ?? 'None',
+        rank: generateKeyBetween(null, null),
+        completedAt,
+        createdBy: actor,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run()
+  } else {
+    const result = tx
+      .update(issue)
+      .set({ ...values, completedAt, updatedAt: now })
+      .where(and(eq(issue.workspaceId, workspaceId), isNull(issue.projectId), eq(issue.id, id)))
+      .run()
+    if (!result.changes) throw new WorkspaceError('Todo not found.')
+  }
+  replaceLabels(tx, workspaceId, id, labelIds)
   return id
+}
+
+export function todoView(db: Database, { workspaceId }: ProjectAccess) {
+  const scope = and(eq(issue.workspaceId, workspaceId), isNull(issue.projectId))
+  const todos = db.select().from(issue).where(scope).orderBy(issue.createdAt).all()
+  const links = db
+    .select({ issueId: issueLabel.issueId, label })
+    .from(issueLabel)
+    .innerJoin(issue, eq(issue.id, issueLabel.issueId))
+    .innerJoin(
+      label,
+      and(
+        eq(label.id, issueLabel.labelId),
+        eq(label.workspaceId, workspaceId),
+        isNull(label.projectId),
+      ),
+    )
+    .where(and(scope, eq(issueLabel.workspaceId, workspaceId)))
+    .all()
+  const labels = new Map<string, (typeof label.$inferSelect)[]>()
+  for (const link of links) {
+    const group = labels.get(link.issueId) ?? []
+    group.push(link.label)
+    labels.set(link.issueId, group)
+  }
+  return todos.map((t) => ({ ...t, labels: labels.get(t.id) ?? [] }))
 }
