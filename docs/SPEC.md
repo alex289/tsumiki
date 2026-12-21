@@ -212,6 +212,9 @@ Der Sync läuft nur von GitHub und Azure DevOps nach Tsumiki. Felder aus der Que
 - **Status-Mapping:** GitHub kennt nur offen und geschlossen. Azure DevOps hat je nach Prozessvorlage (Agile, Scrum, CMMI) eigene States, daher eine Mapping-Tabelle pro Connector.
 - **Aktualisierung:** Polling als Standard (Intervall konfigurierbar), Webhooks optional für öffentlich erreichbare Instanzen
 - **Auth:** Personal Access Token für beide in v1, verschlüsselt gespeichert. Eine GitHub App kann später folgen.
+- **Verwaltung:** Owner und Admins verwalten Connectors für GitHub.com und Azure DevOps Services. Standardintervall sind fünf Minuten.
+- **Import:** Neue Issues und Work Items werden nur im offenen Zustand übernommen. Bereits übernommene Einträge folgen auch beim Schließen der Quelle. GitHub ordnet `open` standardmäßig Todo und `closed` Done zu.
+- **Unterbrechungen:** Beim Trennen oder Wegfall eines Eintrags bleiben das Issue und lokale Änderungen erhalten. Der Eintrag wird als nicht mehr synchronisiert gekennzeichnet. Bei erneuter Verbindung erfolgt der Abgleich über die externe ID.
 - **Zuordnung:** Ein Connector bindet ein Repo bzw. ein DevOps-Projekt an ein Tsumiki-Projekt.
 - **Erweiterbar:** Connectors über ein gemeinsames Interface, damit GitLab oder Gitea später dazukommen können
 

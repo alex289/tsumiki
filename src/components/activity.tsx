@@ -52,6 +52,8 @@ export function Activity() {
     if (after.title) return 'changed the title to “' + after.title + '”'
     if (after.labelIds) return 'changed the labels'
     if ('body' in after) return 'edited the description'
+    if ('sourceLabels' in after) return 'updated source labels'
+    if ('sourceState' in after) return 'updated the source state'
     return 'reordered the issue'
   }
   return (

@@ -1,0 +1,194 @@
+import { createHmac } from 'node:crypto'
+import { expect, test, vi, afterEach } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { cookies, testInstance } from '../auth/test-support'
+import { accountView, WorkspaceError, workspaceAction } from './workspaces'
+import { inviteSchema } from '../../lib/workspace'
+import { githubMapping } from '../../lib/connectors'
+import { projectAction, projectView } from './projects'
+import { connectors } from './connectors'
+import { syncConnector } from './sync'
+import { pollConnectors } from '../jobs/connectors'
+import { githubHook } from '../connectors/hook'
+import { connector, externalReference } from '../db/schema'
+
+afterEach(() => vi.unstubAllGlobals())
+const sample = {
+  id: 1001,
+  number: 8,
+  state: 'open',
+  title: 'Example',
+  body: 'Body',
+  labels: [{ name: 'feature', color: 'aa22bb' }],
+}
+async function setup() {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('owner@example.org')) }
+  const guest = { ...instance, headers: cookies(await instance.signup('member@example.org')) }
+  const other = (await accountView(guest)).account!.active.id
+  await workspaceAction(ctx, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(ctx)).account!.active.id
+  const projectId = await projectAction(ctx, workspaceId, {
+    action: 'project',
+    name: 'Website',
+    key: 'WEB',
+    effortMode: 'points',
+  })
+  const add = {
+    action: 'connect',
+    workspaceId,
+    provider: 'github',
+    projectId,
+    remote: 'org/repo',
+    token: 'example-pat',
+    intervalMinutes: 5,
+    mapping: githubMapping,
+    webhook: true,
+  } as const
+  const remote = {
+    items: [{ ...sample }, { ...sample, id: 1002, number: 9, state: 'closed' }],
+    failed: false,
+  }
+  const fetch = vi.fn(async (url: URL) =>
+    url.pathname.endsWith('/issues')
+      ? remote.failed
+        ? new Response('private error', { status: 403 })
+        : Response.json(remote.items)
+      : Response.json({ id: 42, full_name: 'org/repo' }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  const {
+    entries: [entry],
+    webhookKey,
+  } = await connectors(ctx, add)
+  expect(entry.lastError).toBeNull()
+  const sync = () => connectors(ctx, { workspaceId, action: 'sync', id: entry.id })
+  const view = (issueId?: string) => projectView(ctx, { workspaceId, projectId, issueId })
+  return {
+    ctx,
+    guest,
+    workspaceId,
+    other,
+    projectId,
+    entry,
+    webhookKey,
+    add,
+    remote,
+    fetch,
+    sync,
+    view,
+  }
+}
+test('first import skips closed issues, a scheduled poll closes the same issue and retries do not duplicate history', async () => {
+  const { ctx, workspaceId, entry, remote, view, fetch, sync, webhookKey } = await setup()
+  const { issues, statuses } = await view()
+  expect(issues).toHaveLength(1)
+  const id = issues[0].id
+  const category = (statusId: string | null) => statuses.find((s) => s.id === statusId)?.category
+  expect(category(issues[0].statusId)).toBe('Todo')
+  remote.items[0].state = 'closed'
+  fetch.mockClear()
+  await pollConnectors(ctx.db, ctx.env, new Date(+entry.lastSyncAt! + 299999))
+  expect(fetch).not.toHaveBeenCalled()
+  await pollConnectors(ctx.db, ctx.env, new Date(+entry.lastSyncAt! + 300000))
+  await sync()
+  const after = await view(id)
+  expect(after.issues).toHaveLength(1)
+  expect(after.issues[0].id).toBe(id)
+  expect(category(after.issues[0].statusId)).toBe('Done')
+  expect(after.detail?.history).toHaveLength(2)
+  expect(after.detail?.history[0]).toMatchObject({ source: 'connector', clientName: 'GitHub' })
+  expect(JSON.stringify(entry)).not.toContain('example-pat')
+  const stored = ctx.db
+    .select()
+    .from(connector)
+    .where(eq(connector.workspaceId, workspaceId))
+    .get()!
+  expect(stored.token).not.toContain('example-pat')
+  expect(stored.webhookSecret).not.toBe(webhookKey)
+})
+test('failed reads keep imported data, missing and reconnected items retain their identity and local work', async () => {
+  const { ctx, workspaceId, projectId, remote, sync, entry, view, add } = await setup()
+  const id = (await view()).issues[0].id
+  await projectAction(ctx, workspaceId, {
+    action: 'update',
+    issueId: id,
+    projectId,
+    fields: { priority: 'High', effort: '3' },
+  })
+  remote.failed = true
+  const failed = await sync()
+  expect(failed.entries[0].lastError).toContain('Access denied')
+  expect(JSON.stringify(failed)).not.toContain('private error')
+  remote.failed = false
+  remote.items = []
+  await sync()
+  const row = () =>
+    ctx.db
+      .select()
+      .from(externalReference)
+      .where(eq(externalReference.workspaceId, workspaceId))
+      .get()
+  expect(row()?.missing).toBe(true)
+  await connectors(ctx, { workspaceId, action: 'disconnect', id: entry.id })
+  expect(
+    ctx.db.select().from(connector).where(eq(connector.workspaceId, workspaceId)).get(),
+  ).toMatchObject({ token: null, webhookSecret: null })
+  remote.items = [{ ...sample, title: 'Restored' }]
+  const result = await connectors(ctx, add)
+  expect(result.entries).toHaveLength(1)
+  expect(row()?.missing).toBe(false)
+  expect((await view()).issues).toMatchObject([
+    { id, priority: 'High', effort: '3', title: 'Restored' },
+  ])
+})
+test('members and foreign workspaces cannot access connector controls or trigger sync', async () => {
+  const { ctx, guest, workspaceId, other, add, entry, fetch } = await setup()
+  fetch.mockClear()
+  await expect(connectors(guest, add)).rejects.toThrow(WorkspaceError)
+  await syncConnector(ctx.db, ctx.env, other, entry.id, new Date(), true)
+  const { link } = await workspaceAction(ctx, {
+    action: 'invite',
+    workspaceId,
+    email: 'member@example.org',
+    role: 'member',
+  })
+  await workspaceAction(guest, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  for (const action of ['list', 'sync', 'disconnect'] as const)
+    await expect(connectors(guest, { workspaceId, action, id: entry.id })).rejects.toThrow(
+      WorkspaceError,
+    )
+  await expect(connectors(ctx, { ...add, projectId: 'foreign' })).rejects.toThrow(WorkspaceError)
+  expect(fetch).not.toHaveBeenCalled()
+})
+test('only signed events for the bound repository can accelerate the next poll', async () => {
+  const { entry, webhookKey, ctx, other, fetch, view, remote } = await setup()
+  fetch.mockClear()
+  const hook = (key: string, repo: number, workspaceId?: string) => {
+    const url = new URL(entry.webhookUrl!)
+    if (workspaceId) url.searchParams.set('workspaceId', workspaceId)
+    const body = JSON.stringify({ repository: { id: repo }, issue: { title: 'Untrusted' } })
+    const signature = 'sha256=' + createHmac('sha256', key).update(body).digest('hex')
+    return githubHook(
+      new Request(url, {
+        method: 'POST',
+        headers: { 'x-hub-signature-256': signature, 'x-github-event': 'issues' },
+        body,
+      }),
+      ctx.db,
+      ctx.env,
+    )
+  }
+  expect((await hook('wrong', 42)).status).toBe(401)
+  expect((await hook(webhookKey!, 42, other)).status).toBe(401)
+  expect((await hook(webhookKey!, 43)).status).toBe(403)
+  await pollConnectors(ctx.db, ctx.env)
+  expect(fetch).not.toHaveBeenCalled()
+  remote.items[0].title = 'From API'
+  expect((await hook(webhookKey!, 42)).status).toBe(202)
+  await pollConnectors(ctx.db, ctx.env)
+  expect((await view()).issues[0].title).toBe('From API')
+})

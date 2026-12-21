@@ -9,6 +9,16 @@ export const externalItem = z.object({
   body: z.string(),
   state: stateName,
   labels: z.array(externalLabel),
+  assignees: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        identity: z.string().min(1),
+        email: z.email().optional(),
+      }),
+    )
+    .default([]),
+  dueAt: z.iso.datetime({ offset: true }).nullable().default(null),
 })
 export type ExternalItem = z.infer<typeof externalItem>
 export type Remote = { name: string; id: string }

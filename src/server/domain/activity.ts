@@ -1,7 +1,15 @@
 import { notifyWatchers } from './watchers'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
-import { activity, issue, issueLabel, relation, status, type ChangeSet } from '../db/schema'
+import {
+  externalReference,
+  activity,
+  issue,
+  issueLabel,
+  relation,
+  status,
+  type ChangeSet,
+} from '../db/schema'
 import type { Command } from '../../lib/project'
 import type { Tx } from './issues'
 import type { ProjectAccess } from './projects'
@@ -33,7 +41,23 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         .all()
         .map((l) => l.labelId)
         .sort()
+      const source = tx
+        .select({ state: externalReference.state, labels: externalReference.labels })
+        .from(externalReference)
+        .where(
+          and(
+            eq(externalReference.workspaceId, workspaceId),
+            eq(externalReference.issueId, issueId),
+          ),
+        )
+        .get()
       return {
+        ...(source
+          ? {
+              sourceState: source.state,
+              sourceLabels: source.labels.map((l) => l.name + ':' + l.color),
+            }
+          : {}),
         key: row.key,
         projectId: row.projectId,
         title,

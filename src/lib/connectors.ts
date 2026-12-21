@@ -11,3 +11,41 @@ export const mapping = z.record(stateName, z.enum(categories))
 export type Mapping = z.infer<typeof mapping>
 export const externalLabel = z.object({ name: z.string().min(1), color })
 export type ExternalLabel = z.infer<typeof externalLabel>
+
+export const githubMapping = { open: 'Todo', closed: 'Done' } satisfies Mapping
+const credential = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .regex(/^[!-~]+$/)
+const settings = {
+  intervalMinutes: z.int().min(1).max(1440),
+  mapping,
+  webhook: z.boolean(),
+}
+const scope = { workspaceId: z.string().min(1).max(128) }
+const existing = { ...scope, id: z.uuid() }
+export const connectorCommand = z.discriminatedUnion('action', [
+  z.strictObject({ ...scope, action: z.literal('list') }),
+  z.strictObject({
+    ...scope,
+    action: z.literal('connect'),
+    projectId: z.string().min(1).max(128),
+    provider: z.enum(providers),
+    remote: z.string().trim().min(1).max(256),
+    process: z.enum(processes).optional(),
+    token: credential,
+    ...settings,
+  }),
+  z.strictObject({
+    ...existing,
+    action: z.literal('edit'),
+    token: credential.optional(),
+    process: z.enum(processes).optional(),
+    ...settings,
+  }),
+  z.strictObject({ ...existing, action: z.literal('sync') }),
+  z.strictObject({ ...existing, action: z.literal('disconnect') }),
+])
+export type ConnectorCommand = z.infer<typeof connectorCommand>

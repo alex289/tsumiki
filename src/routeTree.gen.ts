@@ -20,6 +20,7 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TodosRouteImport } from './routes/todos'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
+import { Route as ApiGithubRouteImport } from './routes/api/github'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as SettingsIntegrationsRouteImport } from './routes/settings_.integrations'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -79,6 +80,11 @@ const ApiEventsRoute = ApiEventsRouteImport.update({
   path: '/api/events',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiGithubRoute = ApiGithubRouteImport.update({
+  id: '/api/github',
+  path: '/api/github',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/github': typeof ApiGithubRoute
   '/api/health': typeof ApiHealthRoute
   '/settings/integrations': typeof SettingsIntegrationsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/github': typeof ApiGithubRoute
   '/api/health': typeof ApiHealthRoute
   '/settings/integrations': typeof SettingsIntegrationsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/github': typeof ApiGithubRoute
   '/api/health': typeof ApiHealthRoute
   '/settings_/integrations': typeof SettingsIntegrationsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
     | '/todos'
     | '/.well-known/$'
     | '/api/events'
+    | '/api/github'
     | '/api/health'
     | '/settings/integrations'
     | '/api/auth/$'
@@ -174,6 +184,7 @@ export interface FileRouteTypes {
     | '/todos'
     | '/.well-known/$'
     | '/api/events'
+    | '/api/github'
     | '/api/health'
     | '/settings/integrations'
     | '/api/auth/$'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/todos'
     | '/.well-known/$'
     | '/api/events'
+    | '/api/github'
     | '/api/health'
     | '/settings_/integrations'
     | '/api/auth/$'
@@ -207,6 +219,7 @@ export interface RootRouteChildren {
   TodosRoute: typeof TodosRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiEventsRoute: typeof ApiEventsRoute
+  ApiGithubRoute: typeof ApiGithubRoute
   ApiHealthRoute: typeof ApiHealthRoute
   SettingsIntegrationsRoute: typeof SettingsIntegrationsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -291,6 +304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/github': {
+      id: '/api/github'
+      path: '/api/github'
+      fullPath: '/api/github'
+      preLoaderRoute: typeof ApiGithubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -327,6 +347,7 @@ const rootRouteChildren: RootRouteChildren = {
   TodosRoute: TodosRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiEventsRoute: ApiEventsRoute,
+  ApiGithubRoute: ApiGithubRoute,
   ApiHealthRoute: ApiHealthRoute,
   SettingsIntegrationsRoute: SettingsIntegrationsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
