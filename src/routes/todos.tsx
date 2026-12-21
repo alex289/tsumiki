@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { ArrowRight } from 'lucide-react'
+import { Bell, ArrowRight } from 'lucide-react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Page } from '../components/page'
@@ -154,6 +154,7 @@ function Todos() {
                         {account.workspaces.find((w) => w.id === todo.workspaceId)?.name}
                       </span>
                     )}
+                    {!!todo.reminders.length && <Bell aria-label="Reminder set" size={13} />}
                     <span className={overdue ? 'text-destructive' : ''}>
                       {dueLabel(todo, zone, today)}
                     </span>

@@ -1,3 +1,4 @@
+import { dueLabel } from '../lib/dates'
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { Link2, Pencil } from 'lucide-react'
@@ -138,6 +139,12 @@ export function IssueDetail({ issueId }: { issueId: string }) {
                   ? item.effort
                   : item.effort + (item.effort === '1' ? ' point' : ' points')
                 : 'None'}
+            </Property>
+            <Property name="Due date" edit={edit}>
+              {dueLabel(item, account.timeZone) || 'None'}
+            </Property>
+            <Property name="Reminders" edit={edit}>
+              {item.reminders.length ? item.reminders.length + ' · Only you' : 'None'}
             </Property>
             <Property name="Assignee" edit={edit}>
               <Avatar id={item.assigneeId} />

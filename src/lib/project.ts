@@ -1,3 +1,4 @@
+import { ruleSchema } from './reminders.ts'
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
 export const projectQuery = z.object({
@@ -31,12 +32,13 @@ export const issueFields = z.strictObject({
   effort: z.string().nullable(),
   assigneeId: id.nullable(),
   labelIds: z.array(id),
+  dueDate: z.iso.date().nullable().optional(),
+  dueAt: z.date().nullable().optional(),
+  reminders: z.array(ruleSchema).optional(),
 })
 export type IssueFields = z.infer<typeof issueFields>
 export const todoFields = issueFields.omit({ statusId: true, body: true }).partial().extend({
   done: z.boolean().optional(),
-  dueDate: z.iso.date().nullable().optional(),
-  dueAt: z.date().nullable().optional(),
 })
 export const projectCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('moveTodo'), issueId: id, projectId: id }),

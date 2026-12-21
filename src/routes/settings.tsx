@@ -131,6 +131,52 @@ function Settings() {
           </form>
           {feedback('profile')}
         </Section>
+        <Section title="Default reminders" id="reminders">
+          <p className="text-sm text-subtle">
+            Leave a field empty to turn off automatic reminders. New deadlines use your profile time
+            zone.
+          </p>
+          <form
+            className="flex flex-wrap gap-3 items-end"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const data = new FormData(e.currentTarget)
+              void save(
+                {
+                  action: 'defaults',
+                  timedMinutes: data.get('minutes') ? Number(data.get('minutes')) : null,
+                  allDayTime: data.get('time') || null,
+                },
+                'defaults',
+              )
+            }}
+          >
+            <label htmlFor="default-minutes">
+              Minutes before timed deadlines
+              <Input
+                type="number"
+                min={0}
+                id="default-minutes"
+                placeholder="Off"
+                name="minutes"
+                defaultValue={account.defaults.timedMinutes ?? ''}
+              />
+            </label>
+            <label htmlFor="default-time">
+              Time on all-day deadlines
+              <Input
+                id="default-time"
+                type="time"
+                name="time"
+                defaultValue={account.defaults.allDayTime ?? ''}
+              />
+            </label>
+            <Button type="submit" disabled={pending}>
+              Save reminders
+            </Button>
+          </form>
+          {feedback('defaults')}
+        </Section>
         <Section title="Members" id="invite">
           <p className="text-sm text-subtle">
             {active.name} ·{' '}

@@ -1,3 +1,4 @@
+import { Schedule, readSchedule } from './schedule'
 import { useState } from 'react'
 import { useProject } from './projects'
 import { Button } from './ui/button'
@@ -20,12 +21,12 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
           const parsed = todoFields.safeParse({
+            ...readSchedule(data, account.timeZone),
             title: data.get('title'),
             assigneeId: data.get('assigneeId') || null,
             priority: data.get('priority'),
             effort: data.get('effort') || null,
             labelIds: data.getAll('label'),
-            dueDate: data.get('dueDate') || null,
           })
           if (!parsed.success) return setError('Check the title and due date.')
           const initial = { ...todo, labelIds: todo.labels.map((l) => l.id) }
@@ -50,11 +51,8 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
           Title
           <Input id="todo-title" name="title" defaultValue={todo.title} required />
         </label>
+        <Schedule item={todo} />
         <div className="grid grid-cols-2 gap-3">
-          <label htmlFor="due-date">
-            Due date
-            <Input id="due-date" type="date" name="dueDate" defaultValue={todo.dueDate ?? ''} />
-          </label>
           <label>
             Assignee
             <select className={fieldClass} name="assigneeId" defaultValue={todo.assigneeId ?? ''}>

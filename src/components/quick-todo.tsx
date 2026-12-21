@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { quickDate } from '../lib/quick-date'
 import { dueLabel } from '../lib/dates'
 import { Plus, CalendarDays, X } from 'lucide-react'
@@ -7,6 +7,10 @@ import { Button } from './ui/button'
 
 export function QuickTodo({ close }: { close?: () => void }) {
   const { send, account } = useProject()
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (close) input.current?.focus()
+  }, [close])
   const [value, setValue] = useState('')
   const [ignore, setIgnore] = useState(false)
   const parsed = ignore ? null : quickDate(value, account.timeZone)
@@ -36,6 +40,7 @@ export function QuickTodo({ close }: { close?: () => void }) {
       <div className="flex items-center gap-3 px-3 py-2 text-subtle">
         <Plus size={16} />
         <input
+          ref={input}
           aria-label="New todo"
           className="min-w-0 flex-1 text-foreground outline-none"
           placeholder="New todo… e.g. Review release notes tomorrow at 9am"

@@ -1,3 +1,4 @@
+import type { Rule } from '../../lib/reminders.ts'
 import { categories, priorities } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
 import { check, integer, index, uniqueIndex, sqliteTable, text } from 'drizzle-orm/sqlite-core'
@@ -30,6 +31,8 @@ export const user = sqliteTable(
     image: text('image'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    timedMinutes: integer('timed_minutes'),
+    allDayTime: text('all_day_time'),
     timeZone: text('time_zone').notNull().default('UTC'),
     instanceAdmin: integer('instance_admin', { mode: 'boolean' }).notNull().default(false),
     // Only the first registration can claim the setup slot, even under concurrent signups.
@@ -305,4 +308,27 @@ export const activity = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index('issue_activity').on(t.workspaceId, t.issueId, t.createdAt)],
+)
+
+const issueId = () =>
+  text('issue_id')
+    .notNull()
+    .references(() => issue.id, { onDelete: 'cascade' })
+export const reminder = sqliteTable(
+  'reminder',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    issueId: issueId(),
+    userId: userId(),
+    rule: text('rule', { mode: 'json' }).$type<Rule>().notNull(),
+    fireAt: timestamp('fire_at').notNull(),
+    sentAt: timestamp('sent_at'),
+  },
+  (t) => [
+    index('pending_reminders')
+      .on(t.workspaceId, t.fireAt)
+      .where(sql`${t.sentAt} is null`),
+    index('personal_reminders').on(t.workspaceId, t.userId, t.issueId),
+  ],
 )

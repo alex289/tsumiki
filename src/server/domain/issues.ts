@@ -1,3 +1,4 @@
+import { personalRules, syncReminders } from './reminders'
 import type { ProjectAccess } from './projects'
 import { randomUUID } from 'node:crypto'
 import { and, eq, or, isNull, desc, inArray, lt, ne } from 'drizzle-orm'
@@ -25,7 +26,8 @@ function visibleLabels(db: Database | Tx, workspaceId: string, projectId: string
     .all()
 }
 
-export function issueView(db: Database, { workspaceId }: ProjectAccess, projectId?: string) {
+export function issueView(db: Database, grant: ProjectAccess, projectId?: string) {
+  const { workspaceId } = grant
   const issues = projectId
     ? db
         .select()
@@ -54,13 +56,19 @@ export function issueView(db: Database, { workspaceId }: ProjectAccess, projectI
     labels.push(row.labelId)
     byIssue.set(row.issueId, labels)
   }
+  const rules = personalRules(db, grant, issues)
   return {
-    issues: issues.map((i) => ({ ...i, labelIds: byIssue.get(i.id) ?? [] })),
+    issues: issues.map((i) => ({
+      ...i,
+      reminders: rules.get(i.id) ?? [],
+      labelIds: byIssue.get(i.id) ?? [],
+    })),
     labels: visibleLabels(db, workspaceId, projectId ?? null),
   }
 }
 
-export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, command: IssueCommand) {
+export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand) {
+  const { workspaceId, actor } = grant
   const { projectId } = command
   const current = projectId
     ? tx
@@ -134,7 +142,8 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
           .get()
       : undefined
   if (command.action === 'update' && !previous) throw new WorkspaceError('Issue not found.')
-  const { labelIds, ...values } = command.fields
+  const { labelIds, reminders, ...values } = command.fields
+  normalizeDue(values)
   const { effort, statusId, assigneeId } = values
   if (
     statusId &&
@@ -186,6 +195,8 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
         workspaceId,
         projectId,
         key: allocateKey(tx, current),
+        dueAt: values.dueAt,
+        dueDate: values.dueDate,
         title,
         body,
         statusId,
@@ -204,6 +215,13 @@ export function issueAction(tx: Tx, { workspaceId, actor }: ProjectAccess, comma
       .where(and(scope, eq(issue.id, id)))
       .run()
   }
+  syncReminders(
+    tx,
+    grant,
+    id,
+    reminders,
+    values.dueAt !== undefined || values.dueDate !== undefined,
+  )
   replaceLabels(tx, workspaceId, id, labelIds)
   return id
 }
@@ -253,11 +271,10 @@ function replaceLabels(tx: Tx, workspaceId: string, id: string, labelIds?: strin
 }
 
 type TodoCommand = Extract<Command, { action: 'todo' | 'editTodo' }>
-export function todoAction(tx: Tx, { actor, workspaceId }: ProjectAccess, command: TodoCommand) {
-  const { done, labelIds, ...values } = command.fields
-  if (values.dueAt && values.dueDate) throw new WorkspaceError('Choose one deadline.')
-  if (values.dueAt) values.dueDate = null
-  if (values.dueDate) values.dueAt = null
+export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand) {
+  const { workspaceId, actor } = grant
+  const { done, labelIds, reminders, ...values } = command.fields
+  normalizeDue(values)
   validateAssignment(tx, workspaceId, null, values.assigneeId, labelIds)
   const now = new Date()
   const completedAt = done === undefined ? undefined : done ? now : null
@@ -286,11 +303,19 @@ export function todoAction(tx: Tx, { actor, workspaceId }: ProjectAccess, comman
       .run()
     if (!result.changes) throw new WorkspaceError('Todo not found.')
   }
+  syncReminders(
+    tx,
+    grant,
+    id,
+    reminders,
+    values.dueAt !== undefined || values.dueDate !== undefined,
+  )
   replaceLabels(tx, workspaceId, id, labelIds)
   return id
 }
 
-export function todoView(db: Database, { workspaceId }: ProjectAccess) {
+export function todoView(db: Database, grant: ProjectAccess) {
+  const { workspaceId } = grant
   const scope = and(eq(issue.workspaceId, workspaceId), isNull(issue.projectId))
   const todos = db
     .select({ item: issue, assignee: user.name })
@@ -323,7 +348,17 @@ export function todoView(db: Database, { workspaceId }: ProjectAccess) {
     group.push(link.label)
     labels.set(link.issueId, group)
   }
-  return todos.map(({ item: t, assignee }) => ({ ...t, assignee, labels: labels.get(t.id) ?? [] }))
+  const rules = personalRules(
+    db,
+    grant,
+    todos.map((t) => t.item),
+  )
+  return todos.map(({ item: t, assignee }) => ({
+    ...t,
+    reminders: rules.get(t.id) ?? [],
+    assignee,
+    labels: labels.get(t.id) ?? [],
+  }))
 }
 function validateEffort(current: typeof project.$inferSelect, effort?: string | null) {
   if (effort != null) {
@@ -340,4 +375,10 @@ function allocateKey(tx: Tx, current: typeof project.$inferSelect) {
     .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
     .run()
   return current.key + '-' + current.nextNumber
+}
+
+function normalizeDue(values: { dueDate?: string | null; dueAt?: Date | null }) {
+  if (values.dueAt && values.dueDate) throw new WorkspaceError('Choose one deadline.')
+  if (values.dueAt) values.dueDate = null
+  if (values.dueDate) values.dueAt = null
 }

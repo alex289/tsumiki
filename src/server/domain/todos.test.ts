@@ -1,3 +1,6 @@
+import { and, eq } from 'drizzle-orm'
+import { reminder } from '../db/schema'
+import { workspaceAction } from './workspaces'
 import { expect, test } from 'vitest'
 import { testInstance, cookies } from '../auth/test-support'
 import { accountView, WorkspaceError } from './workspaces'
@@ -75,4 +78,41 @@ test('moving an existing todo assigns one sequential key and the first Todo stat
     { id: issueId, key: 'TO-1', statusId: first.id, effort: '5' },
     { key: 'TO-2', statusId: first.id },
   ])
+})
+test('private defaults start off, and only relative reminders move with deadlines or profile zones', async () => {
+  const { a, b } = await setup()
+  const dueAt = new Date('2099-04-04T13:00Z')
+  const issueId = await a.run({ ...todo, fields: { ...todo.fields, dueAt } })
+  const get = () =>
+    a.ctx.db
+      .select()
+      .from(reminder)
+      .where(and(eq(reminder.workspaceId, a.workspaceId), eq(reminder.issueId, issueId)))
+      .orderBy(reminder.fireAt)
+      .all()
+      .map((row) => row.fireAt.toISOString())
+  expect(get()).toEqual([])
+  await workspaceAction(a.ctx, { action: 'defaults', timedMinutes: 30, allDayTime: '09:00' })
+  const edit = { action: 'editTodo', issueId } as const
+  const reminders = [
+    { kind: 'absolute' as const, at: '2099-04-01T10:00:00.000Z' },
+    { kind: 'before' as const, minutes: 60 },
+    { kind: 'calendar' as const, days: 1, time: '18:00' },
+  ]
+  await expect(b.run({ ...edit, fields: { reminders } })).rejects.toThrow(WorkspaceError)
+  await a.run({ ...edit, fields: { reminders } })
+  expect(get()).toEqual([reminders[0].at, '2099-04-03T18:00:00.000Z', '2099-04-04T12:00:00.000Z'])
+  await workspaceAction(a.ctx, { action: 'profile', name: 'Alice', timeZone: 'Asia/Tokyo' })
+  expect(get()[1]).toBe('2099-04-03T09:00:00.000Z')
+  await a.run({ ...edit, fields: { dueAt: new Date('2099-04-05T13:00Z') } })
+  expect(get()).toEqual([reminders[0].at, '2099-04-04T09:00:00.000Z', '2099-04-05T12:00:00.000Z'])
+  const next = await a.run({ ...todo, fields: { title: 'Next', dueAt } })
+  expect((await a.view()).todos.find((t) => t.id === next)?.reminders).toEqual([
+    { kind: 'before', minutes: 30 },
+  ])
+  const allDay = await a.run({ ...todo, fields: { title: 'All day', dueDate: '2099-03-01' } })
+  expect((await a.view()).todos.find((t) => t.id === allDay)?.reminders).toEqual([
+    { kind: 'calendar', days: 0, time: '09:00' },
+  ])
+  expect((await b.view()).todos).toEqual([])
 })

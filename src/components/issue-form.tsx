@@ -1,3 +1,4 @@
+import { Schedule, readSchedule } from './schedule'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from './ui/button'
@@ -37,6 +38,7 @@ export function IssueForm({ issue: initial, close }: { issue?: Issue; close: () 
           e.preventDefault()
           const data = new FormData(e.currentTarget)
           const parsed = issueFields.safeParse({
+            ...readSchedule(data, account.timeZone),
             title: data.get('title'),
             body: data.get('body'),
             priority: data.get('priority'),
@@ -86,6 +88,7 @@ export function IssueForm({ issue: initial, close }: { issue?: Issue; close: () 
           className="p-3 border rounded-md resize-y font-mono text-[13px]"
           placeholder="Description in Markdown…"
         />
+        <Schedule item={issue} />
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1">
             Status

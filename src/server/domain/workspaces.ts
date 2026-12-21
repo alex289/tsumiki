@@ -1,3 +1,4 @@
+import { reschedule } from './reminders'
 import { randomUUID } from 'node:crypto'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import type { WorkspaceAction } from '../../lib/workspace'
@@ -54,6 +55,11 @@ export async function accountView({ auth, db, env, headers }: Context) {
   if (!session) return { policy, account: null }
   const { id, name, email, timeZone, instanceAdmin } = session.user
   const active = requireWorkspace(db, session)
+  const defaults = db
+    .select({ timedMinutes: user.timedMinutes, allDayTime: user.allDayTime })
+    .from(user)
+    .where(eq(user.id, id))
+    .get()!
   const workspaces = db
     .select({
       id: organization.id,
@@ -81,7 +87,7 @@ export async function accountView({ auth, db, env, headers }: Context) {
     .all()
   return {
     policy,
-    account: { id, name, email, timeZone, instanceAdmin, active, workspaces, members },
+    account: { defaults, id, name, email, timeZone, instanceAdmin, active, workspaces, members },
   }
 }
 export type Account = NonNullable<Awaited<ReturnType<typeof accountView>>['account']>
@@ -127,11 +133,23 @@ export async function workspaceAction(
       await auth.api.acceptInvitation({ headers, body: { invitationId: target.id } })
       return {}
     }
-    case 'profile':
+    case 'defaults':
+      requireWorkspace(db, session)
       db.update(user)
-        .set({ name: input.name, timeZone: input.timeZone })
+        .set({ timedMinutes: input.timedMinutes, allDayTime: input.allDayTime })
         .where(eq(user.id, actor.id))
         .run()
+      return {}
+    case 'profile':
+      requireWorkspace(db, session)
+      db.transaction((tx) => {
+        tx.update(user)
+          .set({ name: input.name, timeZone: input.timeZone })
+          .where(eq(user.id, actor.id))
+          .run()
+        if (input.timeZone !== actor.timeZone)
+          for (const id of accessibleIds(db, actor.id)) reschedule(tx, id, { userId: actor.id })
+      })
       return {}
     case 'registration':
       if (!actor.instanceAdmin)

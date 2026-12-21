@@ -1,3 +1,4 @@
+import { minutes, clockTime } from './reminders.ts'
 import { z } from 'zod'
 export const registrationModes = ['open', 'invite', 'oidc-only'] as const
 const id = z.string().trim().min(1).max(128)
@@ -21,6 +22,11 @@ export const actionSchema = z.discriminatedUnion('action', [
   inviteSchema.extend({ action: z.literal('accept') }),
   z.object({ action: z.literal('invite'), workspaceId: id, email: z.email().max(254), role }),
   z.object({ action: z.literal('role'), workspaceId: id, memberId: id, role }),
+  z.object({
+    action: z.literal('defaults'),
+    timedMinutes: minutes.nullable(),
+    allDayTime: clockTime.nullable(),
+  }),
   z.object({ action: z.literal('profile'), name, timeZone }),
   z.object({ action: z.literal('registration'), mode: z.enum(registrationModes) }),
 ])
