@@ -28,3 +28,16 @@ export const changeSketch = createServerFn({ method: 'POST' })
       }
     }
   })
+import { vaultRequest } from './vault'
+import { projectVault } from '../server/domain/vault'
+export const transferVault = createServerFn({ method: 'POST' })
+  .validator(vaultRequest)
+  .handler(async ({ data }) => {
+    try {
+      return { entries: await projectVault(context(), data) }
+    } catch (error) {
+      return {
+        error: error instanceof WorkspaceError ? error.message : 'Could not transfer the vault.',
+      }
+    }
+  })

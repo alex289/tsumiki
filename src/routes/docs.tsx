@@ -1,3 +1,4 @@
+import { Vault } from '../components/vault'
 import { DocEditor } from '../components/doc-editor'
 import { createFileRoute } from '@tanstack/react-router'
 import { FileText } from 'lucide-react'
@@ -17,7 +18,8 @@ function Docs() {
         title="Docs"
         project
         actions={
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <Vault />
             <DocActions />
           </div>
         }
