@@ -18,7 +18,7 @@ export function lookup(targets: WikiTarget[]) {
 }
 
 // Read source spans so a rename can preserve every byte outside the links.
-export function wikiSpans(body: string) {
+export function wikiSpans(body: string, embeds = false) {
   const spans: { from: number; to: number; key: string }[] = []
   if (!body.includes('[[')) return spans
   // The brackets must be ordinary text. The title between them may itself
@@ -33,18 +33,25 @@ export function wikiSpans(body: string) {
     } else if ('children' in n) n.children.forEach(visit)
   }
   visit(parseMarkdown(body))
-  for (const match of body.matchAll(/(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g)) {
+  for (const match of body.matchAll(
+    embeds ? /(?<![\\])!\[\[([^\]\r\n[]+\.excalidraw)\]\]/gi : /(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g,
+  )) {
     const from = match.index
     const to = from + match[0].length
     const key = titleKey(match[1])
-    if (key && brackets.has(from) && brackets.has(to - 2)) spans.push({ from, to, key })
+    if (key && brackets.has(embeds ? from + 1 : from) && brackets.has(to - 2))
+      spans.push({ from, to, key })
   }
   return spans
 }
-export function replaceWiki(body: string, replace: (key: string) => string | undefined) {
+export function replaceWiki(
+  body: string,
+  replace: (key: string) => string | undefined,
+  embeds = false,
+) {
   let out = '',
     cursor = 0
-  for (const { from, to, key } of wikiSpans(body)) {
+  for (const { from, to, key } of wikiSpans(body, embeds)) {
     const replacement = replace(key)
     if (replacement !== undefined) {
       out += body.slice(cursor, from) + replacement

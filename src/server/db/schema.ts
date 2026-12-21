@@ -770,3 +770,25 @@ export const externalReference = sqliteTable(
     uniqueIndex('external_issue').on(t.workspaceId, t.issueId),
   ],
 )
+
+export const sketch = sqliteTable(
+  'sketch',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id').references(() => doc.id),
+    name: text('name').notNull(),
+    nameKey: text('name_key').notNull(),
+    scene: text('scene').notNull(),
+    svg: text('svg').notNull(),
+    revision: integer('revision').notNull().default(1),
+    updatedBy: text('updated_by')
+      .notNull()
+      .references(() => user.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('project_sketch_name').on(t.workspaceId, t.projectId, t.nameKey)],
+)

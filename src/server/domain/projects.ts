@@ -8,7 +8,7 @@ import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray, desc } from 'drizzle-orm'
-import { project, status, issue, externalReference } from '../db/schema'
+import { project, status, issue, externalReference, sketch } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
 import {
   accessibleIds,
@@ -88,6 +88,20 @@ export async function projectView(
     backlinks: links,
     targets: current && (docs || detail) ? wikiTargets(db, grant, current.id) : [],
     library,
+    sketches:
+      current && (docs || detail)
+        ? db
+            .select({
+              id: sketch.id,
+              name: sketch.name,
+              revision: sketch.revision,
+              parentId: sketch.parentId,
+            })
+            .from(sketch)
+            .where(and(eq(sketch.workspaceId, workspaceId), eq(sketch.projectId, current.id)))
+            .orderBy(sketch.nameKey)
+            .all()
+        : [],
     ...inboxView(db, grant, inbox),
     todos: todos
       ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))

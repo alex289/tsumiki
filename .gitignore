@@ -13,3 +13,4 @@ test-results/
 coverage/
 backups/
 restore.sqlite
+public/excalidraw/

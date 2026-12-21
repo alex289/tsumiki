@@ -122,7 +122,7 @@ Erledigte Aufgaben werden hier abgehakt.
 ### M8 · Diagramme, Skizzen und Export
 
 - [x] Mermaid-Codeblöcke in der Vorschau, nur bei Bedarf geladen, Theme folgt Hell/Dunkel
-- [ ] Excalidraw-Skizzen: anlegen, bearbeiten, einbetten per `![[name.excalidraw]]`, SVG-Vorschau
+- [x] Excalidraw-Skizzen: anlegen, bearbeiten, einbetten per `![[name.excalidraw]]`, SVG-Vorschau
 - [ ] Vault-Export und -Import (Skizzen als `.excalidraw.md`)
 - [ ] ICS-Kalender-Feed pro User mit geheimem Token
 - [ ] Gespeicherte Ansichten und Filter

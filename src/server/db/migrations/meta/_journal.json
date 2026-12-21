@@ -169,6 +169,13 @@
       "when": 1797888166488,
       "tag": "0023_connector_identity_mappings",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797889393165,
+      "tag": "0024_sketches",
+      "breakpoints": true
     }
   ]
 }

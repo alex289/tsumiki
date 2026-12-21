@@ -13,3 +13,18 @@ export const changeDoc = createServerFn({ method: 'POST' })
       throw error
     }
   })
+
+import { sketchRequest } from './sketch'
+import { sketches } from '../server/domain/sketches'
+export const changeSketch = createServerFn({ method: 'POST' })
+  .validator(sketchRequest)
+  .handler(async ({ data }) => {
+    try {
+      return { item: await sketches(context(), data) }
+    } catch (error) {
+      return {
+        error:
+          error instanceof WorkspaceError ? error.message : 'Could not open or save the sketch.',
+      }
+    }
+  })

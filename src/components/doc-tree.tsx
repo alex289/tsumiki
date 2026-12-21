@@ -1,3 +1,4 @@
+import { Sketch } from './sketches'
 import { useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronRight, Ellipsis, FilePlus2, FolderPlus, Plus } from 'lucide-react'
@@ -28,6 +29,7 @@ export function DocActions({ compact = false }: { compact?: boolean }) {
   if (!view?.library) return null
   return (
     <>
+      <Sketch compact={compact} />
       <Button
         size={compact ? 'icon-xs' : 'sm'}
         variant={compact ? 'ghost' : 'outline'}
@@ -67,50 +69,60 @@ export function DocTree() {
   const { nodes } = view.library
   const project = view.current.id
   function branch(parent: string | null) {
-    return nodes
-      .filter((n) => n.parentId === parent)
-      .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'folder' ? -1 : 1))
-      .map((node) => {
-        const selected = doc === node.id
-        const more = (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            className="shrink-0 md:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100"
-            aria-label={'Rename or move ' + node.title}
-            onClick={() => setEdit({ kind: node.kind, node })}
-          >
-            <Ellipsis />
-          </Button>
-        )
-        return node.kind === 'folder' ? (
-          <details key={node.id} open className="relative group/folder">
-            <summary className="flex items-center gap-1 list-none py-1.5 pl-1 pr-6 rounded-md cursor-pointer hover:bg-accent">
-              <ChevronRight size={14} className="shrink-0 group-open/folder:rotate-90" />
-              <span className="truncate">{node.title}</span>
-            </summary>
-            <div className="group/row absolute top-1 right-0">{more}</div>
-            <div className="pl-4">{branch(node.id)}</div>
-          </details>
-        ) : (
-          <div
-            key={node.id}
-            className={
-              'group/row flex items-center rounded-md ' +
-              (selected ? 'text-agent bg-brand/10 font-medium' : 'hover:bg-accent')
-            }
-          >
-            <Link
-              to="/docs"
-              search={{ project, doc: node.id }}
-              className="py-1.5 pl-2 min-w-0 flex-1 truncate"
-            >
-              {node.title}
-            </Link>
-            {more}
-          </div>
-        )
-      })
+    return (
+      <>
+        {' '}
+        {nodes
+          .filter((n) => n.parentId === parent)
+          .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'folder' ? -1 : 1))
+          .map((node) => {
+            const selected = doc === node.id
+            const more = (
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                className="shrink-0 md:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+                aria-label={'Rename or move ' + node.title}
+                onClick={() => setEdit({ kind: node.kind, node })}
+              >
+                <Ellipsis />
+              </Button>
+            )
+            return node.kind === 'folder' ? (
+              <details key={node.id} open className="relative group/folder">
+                <summary className="flex items-center gap-1 list-none py-1.5 pl-1 pr-6 rounded-md cursor-pointer hover:bg-accent">
+                  <ChevronRight size={14} className="shrink-0 group-open/folder:rotate-90" />
+                  <span className="truncate">{node.title}</span>
+                </summary>
+                <div className="group/row absolute top-1 right-0">{more}</div>
+                <div className="pl-4">{branch(node.id)}</div>
+              </details>
+            ) : (
+              <div
+                key={node.id}
+                className={
+                  'group/row flex items-center rounded-md ' +
+                  (selected ? 'text-agent bg-brand/10 font-medium' : 'hover:bg-accent')
+                }
+              >
+                <Link
+                  to="/docs"
+                  search={{ project, doc: node.id }}
+                  className="py-1.5 pl-2 min-w-0 flex-1 truncate"
+                >
+                  {node.title}
+                </Link>
+                {more}
+              </div>
+            )
+          })}{' '}
+        {view?.sketches
+          .filter((s) => s.parentId === parent)
+          .map((s) => (
+            <Sketch key={s.id} name={s.name} />
+          ))}
+      </>
+    )
   }
   return (
     <nav aria-label="Document tree" className="border-t pt-3 text-[13px]">
