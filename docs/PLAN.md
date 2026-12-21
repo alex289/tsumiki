@@ -24,7 +24,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M1 · Auth und Workspaces
 
-- [x] Better Auth mit E-Mail und Passwort
+- [x] Better Auth mit E-Mail und Passkey (WebAuthn)
 - [x] OIDC über Generic OAuth, nur aktiv wenn die OIDC-Variablen gesetzt sind
 - [x] Erster registrierter User wird Instanz-Admin, bei `invite` mit einmaligem Setup-Token
 - [x] Registrierungsmodus `open`, `invite` oder `oidc-only`

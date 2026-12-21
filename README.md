@@ -2,7 +2,7 @@
 
 Self-hosted Markdown documentation and issue tracking for individuals and small teams.
 
-The English interface supports email and password sign-in, optional OIDC, and personal and shared workspaces. The board, issue list, todos, inbox, and docs are empty views pending the next [milestones](docs/PLAN.md).
+The English interface supports email and passkey sign-in, optional OIDC, and personal and shared workspaces. The board, issue list, todos, inbox, and docs are empty views pending the next [milestones](docs/PLAN.md).
 
 ## Run with Docker Compose
 
@@ -19,6 +19,10 @@ curl --fail http://127.0.0.1:3000/api/health
 Open [Tsumiki](http://localhost:3000) and press Ctrl+K or ⌘K to jump to a page. Compose binds to loopback and keeps SQLite in the named volume mounted at `/data`. Use `docker compose down` to stop the app and preserve the volume.
 
 ## First sign-in
+
+Use the exact origin in `TSUMIKI_URL`. For local development, open `http://localhost:3000`. For a hosted instance, set the public HTTPS URL before you register. Passkeys are tied to the hostname.
+
+Enter your name and email address, select **Create passkey**, and follow the device prompt. To sign in again, enter the same email address and select **Sign in with passkey**. Keep access to your passkey provider. There is no password fallback or email recovery.
 
 By default, the first account requires the one-time setup token from `.env` and becomes the instance administrator. Keep the token private. After setup, remove `TSUMIKI_SETUP_TOKEN` from the configuration. The server rejects it for all subsequent signups.
 
@@ -50,7 +54,7 @@ pnpm test:e2e
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `TSUMIKI_SECRET`                                                              | Required random secret, at least 32 characters. Keep it private.                                   |
 | `TSUMIKI_SETUP_TOKEN`                                                         | Independent random secret, at least 32 characters. Needed for the first admin in invite mode only. |
-| `TSUMIKI_URL`                                                                 | HTTP or HTTPS base URL. Defaults to `http://localhost:3000`.                                       |
+| `TSUMIKI_URL`                                                                 | Public HTTPS origin or local development URL. Defaults to `http://localhost:3000`.                 |
 | `TSUMIKI_DATA_DIR`                                                            | SQLite directory. Compose sets this to `/data`.                                                    |
 | `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.                                                 |
 | `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                                                  |

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { register } from './passkey'
 
 test('two accounts can share a workspace and switch back to Personal', async ({
   page,
@@ -7,15 +8,7 @@ test('two accounts can share a workspace and switch back to Personal', async ({
   test.setTimeout(60_000)
   const email = crypto.randomUUID() + '@example.org'
   const partner = crypto.randomUUID() + '@example.org'
-  const password = 'testing-login-42'
-  await page.goto('/')
-  const signUp = page.getByRole('button', { name: 'Create account', exact: true })
-  await expect(page.getByRole('heading')).toBeVisible()
-  if (await page.getByRole('heading', { name: 'Sign in' }).isVisible()) await signUp.click()
-  await page.getByLabel('Name', { exact: true }).fill('Alex')
-  await page.getByLabel('Email', { exact: true }).fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  await signUp.click()
+  await register(page, email)
   await page.getByRole('button', { name: 'Switch workspace, Personal' }).click()
   await page.getByRole('menuitem', { name: 'Create workspace' }).click()
   await page.getByLabel('Workspace name').fill('Open Source')
@@ -26,11 +19,7 @@ test('two accounts can share a workspace and switch back to Personal', async ({
   const link = await page.getByLabel('Share this link', { exact: false }).inputValue()
   const guest = await browser.newPage()
   try {
-    await guest.goto(link)
-    await guest.getByLabel('Name', { exact: true }).fill('Robin')
-    await guest.getByLabel('Email', { exact: true }).fill(partner)
-    await guest.getByLabel('Password', { exact: true }).fill(password)
-    await guest.getByRole('button', { name: 'Create account', exact: true }).click()
+    await register(guest, partner, link)
     await guest.getByRole('button', { name: 'Accept invitation' }).click()
     await expect(guest.getByRole('button', { name: 'Switch workspace, Open Source' })).toBeVisible()
     await expect(guest.getByText(email)).toBeVisible()
@@ -46,6 +35,15 @@ test('two accounts can share a workspace and switch back to Personal', async ({
     await expect(guest.getByLabel('Time zone')).toHaveValue('Europe/Berlin')
     await guest.getByRole('button', { name: 'Sign out' }).click()
     await expect(guest.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+    const signIn = guest.getByRole('button', { name: 'Sign in with passkey' })
+    await guest.getByLabel('Email', { exact: true }).fill(email)
+    await signIn.click()
+    await expect(guest.getByRole('alert')).toContainText('passkey for this email')
+    await guest.getByLabel('Email', { exact: true }).fill(partner.toUpperCase())
+    await signIn.click()
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Personal' })).toBeEnabled()
+    await guest.getByRole('link', { name: 'Settings', exact: true }).click()
+    await expect(guest.getByLabel('Time zone')).toHaveValue('Europe/Berlin')
   } finally {
     await guest.close()
   }

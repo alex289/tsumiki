@@ -1,8 +1,8 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { handleAuth } from './index'
 import { expect, test, vi } from 'vitest'
-import { member, organization, user } from '../db/schema'
-import { cookies, testInstance } from './test-support'
+import { account, member, organization, passkey, user, verification } from '../db/schema'
+import { cookies, registrationResponse, testInstance } from './test-support'
 import { authorizeRegistration } from './registration'
 
 test('invite-only bootstrap needs the setup token and cannot reuse it', async () => {
@@ -29,7 +29,7 @@ test('concurrent setup attempts provision only one admin', async () => {
   expect(responses.filter((r) => r.ok)).toHaveLength(1)
   expect(db.select().from(user).all()).toHaveLength(1)
 })
-test('open registration creates independent owners and email login sessions', async () => {
+test('open registration creates independent owners and passkey sessions', async () => {
   const { auth, send, signup, db } = testInstance({ TSUMIKI_REGISTRATION: 'open' })
   const email = 'bob@example.org'
   expect((await signup('alice@example.org')).ok).toBe(true)
@@ -49,8 +49,36 @@ test('open registration creates independent owners and email login sessions', as
   expect((await send('organization/invite-member', {}, cookies(result))).status).toBe(404)
   expect((await send('sign-out', {}, cookies(result))).ok).toBe(true)
   expect(await auth.api.getSession({ headers: cookies(result) })).toBeNull()
-  const login = await send('sign-in/email', { email, password: 'password-for-test' })
-  expect((await auth.api.getSession({ headers: cookies(login) }))?.user.email).toBe(email)
+  expect(db.select().from(account).all()).toHaveLength(0)
+  expect(db.select().from(passkey).all()).toHaveLength(2)
+  expect((await signup(email.toUpperCase())).status).toBe(403)
+  for (const path of ['sign-up/email', 'sign-in/email', 'set-password', 'request-password-reset']) {
+    expect((await send(path, { email, password: 'password-for-test' })).status).toBe(404)
+  }
+})
+
+test('setup is checked again after verification and its secret stays out of stored challenges', async () => {
+  const { env, beginSignup, db, send } = testInstance()
+  const setupToken = env.TSUMIKI_SETUP_TOKEN!
+  const options = await beginSignup('admin@example.org', { setupToken })
+  expect(options.status).toBe(200)
+  expect(JSON.stringify(db.select().from(verification).all())).not.toContain(setupToken)
+  expect(db.select().from(user).all()).toHaveLength(0)
+  const { challenge, authenticatorSelection } = await options.json()
+  expect(authenticatorSelection.userVerification).toBe('required')
+  const response = registrationResponse(challenge)
+  const finish = (registration: object) =>
+    send(
+      'passkey/verify-registration',
+      {
+        createSession: true,
+        response: { ...response, registration },
+      },
+      cookies(options),
+    )
+  expect((await finish({})).status).toBe(403)
+  expect((await finish({ setupToken })).ok).toBe(false)
+  expect(db.select().from(user).all()).toHaveLength(0)
 })
 test('OIDC-only registration checks the server-side callback method', () => {
   const { db, env } = testInstance()
@@ -66,7 +94,7 @@ test('without an IdP the social endpoint cannot start OIDC sign-in', async () =>
   expect(result.ok).toBe(false)
 })
 
-test('configured OIDC starts discovery with a verified callback and blocks password registration', async ({
+test('configured OIDC starts discovery with a verified callback and blocks passkey registration', async ({
   onTestFinished,
 }) => {
   const issuer = 'https://id.example.org'
@@ -136,4 +164,22 @@ test('configured OIDC starts discovery with a verified callback and blocks passw
   const session = await auth.api.getSession({ headers: cookies(response) })
   expect(session?.user.email).toBe('alice@example.org')
   expect(session?.user.instanceAdmin).toBe(true)
+})
+
+test('two pending registrations for one address cannot add a second passkey', async () => {
+  const { db, beginSignup, signup, send } = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const email = 'alex@example.org'
+  const pending = await beginSignup(email)
+  const { challenge } = await pending.json()
+  expect((await signup(email)).ok).toBe(true)
+  const duplicate = await send(
+    'passkey/verify-registration',
+    {
+      createSession: true,
+      response: registrationResponse(challenge),
+    },
+    cookies(pending),
+  )
+  expect(duplicate.status).toBe(403)
+  expect(db.select().from(passkey).all()).toHaveLength(1)
 })

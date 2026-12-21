@@ -17,7 +17,7 @@ If the spec and this file disagree, the spec wins. If something is not decided i
 | --- | --- |
 | Framework | TanStack Start (React, Vite), file-based routing, server functions, server routes for API, MCP and webhooks |
 | UI | shadcn/ui with Base UI primitives, Tailwind CSS, Geist and Geist Mono, lucide-react icons |
-| Auth | Better Auth: email/password, Generic OAuth for OIDC, Organization plugin (workspaces), API Key plugin, MCP plugin (needs the JWT plugin) |
+| Auth | Better Auth: email and passkey via the Passkey plugin, Generic OAuth for OIDC, Organization plugin (workspaces), API Key plugin, MCP plugin (needs the JWT plugin) |
 | Database | SQLite via Drizzle ORM and better-sqlite3, WAL mode, FTS5 for search |
 | Editor | CodeMirror 6 (Markdown) |
 | Realtime | Server-Sent Events |

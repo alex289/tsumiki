@@ -253,7 +253,7 @@ function Settings() {
         </Section>
         <Section title="Login & OIDC">
           <div className="flex justify-between">
-            <span>Email and password</span>
+            <span>Email and passkey</span>
             <span className="text-subtle">Enabled</span>
           </div>
           <div className="flex justify-between">

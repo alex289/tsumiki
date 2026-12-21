@@ -90,7 +90,7 @@ Docs werden als rohes Markdown in CodeMirror 6 geschrieben und in SQLite gespeic
 
 Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niemand ohne eigenen Identity Provider ausgesperrt wird.
 
-- **Login-Methoden:** E-Mail und Passwort immer verfügbar, OIDC über das Generic-OAuth- bzw. SSO-Plugin (z. B. Keycloak, Authentik, Pocket ID)
+- **Login-Methoden:** E-Mail und Passkey (WebAuthn mit Benutzerverifizierung), OIDC über das Generic-OAuth- bzw. SSO-Plugin (z. B. Keycloak, Authentik, Pocket ID)
 - **Erster Start:** Der erste registrierte User wird Admin der Instanz. Im Modus `invite` muss der erste Admin das einmalige Setup-Token aus `TSUMIKI_SETUP_TOKEN` angeben. Nach der ersten Registrierung gilt nur noch eine Einladung.
 - **Registrierungsmodus:** offen, nur mit Einladung oder nur über OIDC, per Env-Variable und in den Admin-Einstellungen
 - **Rollen:** Owner, Admin und Mitglied pro Workspace über das Organization-Plugin. Eigene Rollen sind per Access Control möglich.
@@ -237,7 +237,7 @@ services:
 
 | Phase | Inhalt |
 | --- | --- |
-| 1 · Kern (MVP) | Auth (E-Mail + OIDC), Workspaces und Teilen, Projekte, Issues, Todos, Kanban mit eigenen Status, Docs mit Wikilinks, Backlinks, Suche, Hell und Dunkel |
+| 1 · Kern (MVP) | Auth (E-Mail mit Passkey, optional OIDC), Workspaces und Teilen, Projekte, Issues, Todos, Kanban mit eigenen Status, Docs mit Wikilinks, Backlinks, Suche, Hell und Dunkel |
 | 2 · Agents & Inbox | MCP-Server, OAuth + API-Keys, Scopes read/write, Activity Log, Benachrichtigungen (Inbox, Discord, Erinnerungen) |
 | 3 · Connectors | GitHub-Sync, Azure-DevOps-Sync, Status-Mapping, Polling + Webhooks |
 | 4 · Ausbau | Mermaid-Diagramme, Excalidraw-Skizzen, Command Palette, gespeicherte Views, Graph-Ansicht, Vault-Export |

@@ -1,13 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { register } from './passkey'
+
 test.beforeEach(async ({ page }) => {
-  const result = await page.request.post('/api/auth/sign-up/email', {
-    data: {
-      name: 'Tester',
-      email: crypto.randomUUID() + '@example.org',
-      password: 'test-password',
-    },
-  })
-  expect(result.ok()).toBe(true)
+  await register(page, crypto.randomUUID() + '@example.org')
 })
 
 test('renders Tsumiki with the bundled UI font', async ({ page }) => {

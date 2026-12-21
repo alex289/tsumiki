@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useHydrated } from '@tanstack/react-router'
+import { Fingerprint } from 'lucide-react'
+import {
+  browserSupportsWebAuthn,
+  startAuthentication,
+  startRegistration,
+  WebAuthnError,
+} from '@simplewebauthn/browser'
 import { z } from 'zod'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -106,7 +113,7 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
   const hydrated = useHydrated()
   const title = setup ? 'Set up Tsumiki' : create ? 'Create account' : 'Sign in'
 
-  async function submit(method: 'email' | 'social', data?: FormData) {
+  async function submit(method: 'passkey' | 'social', data?: FormData) {
     setBusy(true)
     setError('')
     try {
@@ -124,21 +131,47 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         location.assign(result.data.url)
         return
       }
-      const response = await authRequest(create ? 'sign-up/email' : 'sign-in/email', {
-        ...Object.fromEntries(data!),
-        ...invite,
-      })
+      if (!window.isSecureContext || !browserSupportsWebAuthn()) {
+        setError('Passkeys require a supported browser and HTTPS or localhost.')
+        return
+      }
+      const { email, name, ...fields } = Object.fromEntries(data!)
+      const registration = { ...fields, ...invite }
+      const options = create
+        ? await authRequest('passkey/generate-register-options', { email, name, ...registration })
+        : await fetch('/api/auth/passkey/generate-authenticate-options', { cache: 'no-store' })
+      if (!options.ok) {
+        setError(
+          create
+            ? 'Check your registration details or sign in with an existing account.'
+            : 'Unable to start sign-in. Please try again.',
+        )
+        return
+      }
+      const optionsJSON = await options.json()
+      const response = create
+        ? await authRequest('passkey/verify-registration', {
+            createSession: true,
+            response: { ...(await startRegistration({ optionsJSON })), registration },
+          })
+        : await authRequest('passkey/verify-authentication', {
+            response: { ...(await startAuthentication({ optionsJSON })), email },
+          })
       if (!response.ok) {
         setError(
           create
-            ? 'Check your registration details and try again.'
-            : 'Check your email and password and try again.',
+            ? 'Unable to create your account. Check your registration details and try again.'
+            : 'Choose the passkey for this email address and try again.',
         )
         return
       }
       location.reload()
-    } catch {
-      setError('Unable to sign in. Please try again.')
+    } catch (error) {
+      setError(
+        error instanceof WebAuthnError || error instanceof DOMException
+          ? 'The passkey prompt was canceled or unavailable. Please try again.'
+          : 'Unable to sign in. Please try again.',
+      )
     } finally {
       setBusy(false)
     }
@@ -156,6 +189,11 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
       {invite && (
         <p className="mt-2 text-subtle">Use the email address that received this invitation.</p>
       )}
+      {create && (
+        <p className="mt-2 text-subtle">
+          Save a passkey on your device or in a password manager to sign in with your email.
+        </p>
+      )}
       {!setup && policy.oidc && (
         <Button
           disabled={busy || !hydrated}
@@ -170,14 +208,14 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         className="mt-5 grid gap-4"
         onSubmit={(event) => {
           event.preventDefault()
-          void submit('email', new FormData(event.currentTarget))
+          void submit('passkey', new FormData(event.currentTarget))
         }}
       >
         {create && (
           <label htmlFor="name" className="grid gap-1.5 font-medium">
             Name
             <Input
-              disabled={!hydrated}
+              disabled={!hydrated || busy}
               id="name"
               name="name"
               autoComplete="name"
@@ -189,24 +227,12 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         <label htmlFor="email" className="grid gap-1.5 font-medium">
           Email
           <Input
-            disabled={!hydrated}
+            disabled={!hydrated || busy}
             id="email"
             name="email"
             type="email"
             autoComplete="email"
-            required
-          />
-        </label>
-        <label htmlFor="password" className="grid gap-1.5 font-medium">
-          Password
-          <Input
-            disabled={!hydrated}
-            id="password"
-            name="password"
-            type="password"
-            autoComplete={create ? 'new-password' : 'current-password'}
-            minLength={8}
-            maxLength={128}
+            maxLength={254}
             required
           />
         </label>
@@ -214,7 +240,7 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
           <label htmlFor="setupToken" className="grid gap-1.5 font-medium">
             Setup token
             <Input
-              disabled={!hydrated}
+              disabled={!hydrated || busy}
               id="setupToken"
               name="setupToken"
               type="password"
@@ -233,13 +259,14 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
           type="submit"
           disabled={!hydrated || busy || (setup && !policy.setupConfigured)}
         >
-          {setup ? 'Create administrator' : title}
+          <Fingerprint />
+          {busy ? 'Please wait…' : create ? 'Create passkey' : 'Sign in with passkey'}
         </Button>
       </form>
       {canCreate && !setup && (
         <Button
           variant="link"
-          disabled={!hydrated}
+          disabled={!hydrated || busy}
           className="mt-3 w-full text-subtle"
           onClick={() => {
             setError('')

@@ -5,6 +5,7 @@ import { getOAuthState } from 'better-auth/api'
 import { genericOAuth, organization } from 'better-auth/plugins'
 import { getDatabase } from '../db/client'
 import * as schema from '../db/schema'
+import { passkeys } from './passkeys'
 import { readEnv } from '../env'
 import { authorizeRegistration, type Database, type Environment } from './registration'
 
@@ -41,7 +42,7 @@ export function createAuth(db: Database, env: Environment) {
     baseURL: env.TSUMIKI_URL,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     telemetry: { enabled: false },
-    emailAndPassword: { enabled: true },
+    emailAndPassword: { enabled: false },
     account: { encryptOAuthTokens: true, accountLinking: { enabled: false } },
     user: {
       additionalFields: {
@@ -50,7 +51,11 @@ export function createAuth(db: Database, env: Environment) {
         timeZone: { type: 'string', input: false, defaultValue: 'UTC' },
       },
     },
-    plugins: [organization({ requireEmailVerificationOnInvitation: false }), ...oidc],
+    plugins: [
+      passkeys(db, env),
+      organization({ requireEmailVerificationOnInvitation: false }),
+      ...oidc,
+    ],
     databaseHooks: {
       user: {
         create: {
@@ -61,7 +66,7 @@ export function createAuth(db: Database, env: Environment) {
               env,
               user.email,
               isOidc,
-              isOidc ? await getOAuthState() : ctx?.body,
+              isOidc ? await getOAuthState() : ctx?.body?.response?.registration,
             )
           },
           after: async (user) => {
@@ -110,11 +115,22 @@ export function getAuth() {
 // Organization and profile changes go through the workspace domain, never the raw plugin routes.
 export function handleAuth(request: Request, service: Auth = getAuth()) {
   const path = new URL(request.url).pathname
+  // Accept JSON POSTs so registration details stay out of URLs and access logs.
+  if (request.method === 'POST' && path === '/api/auth/passkey/generate-register-options') {
+    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
+      return new Response(null, { status: 415 })
+    return service.api.generatePasskeyRegistrationOptions({
+      request,
+      headers: request.headers,
+      asResponse: true,
+    })
+  }
   if (
+    (request.method === 'GET' && path === '/api/auth/passkey/generate-authenticate-options') ||
     (request.method === 'POST' &&
       [
-        '/api/auth/sign-up/email',
-        '/api/auth/sign-in/email',
+        '/api/auth/passkey/verify-registration',
+        '/api/auth/passkey/verify-authentication',
         '/api/auth/sign-out',
         '/api/auth/sign-in/social',
       ].includes(path)) ||

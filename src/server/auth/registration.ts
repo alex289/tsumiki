@@ -22,7 +22,7 @@ export function registrationPolicy(db: Database, env: Environment) {
   }
 }
 
-const credentials = z.object({
+export const credentials = z.object({
   setupToken: z.string().max(512).optional(),
   workspaceId: z.string().min(1).max(128).optional(),
   invitationId: z.string().min(1).max(128).optional(),
