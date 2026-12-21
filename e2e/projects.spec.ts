@@ -55,8 +55,18 @@ test('dragging a card updates a second board without reload and persists its sta
   await expect(review.getByText('WEB-1')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('new')
-  await expect(page.getByRole('dialog', { name: 'Create project' })).toBeVisible()
+  await page.getByRole('button', { name: /Switch project or workspace, Website/ }).click()
+  await page.getByRole('menuitem', { name: 'New project' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Create project' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Project name').fill('App')
+  await dialog.getByLabel('Project key').fill('APP')
+  await dialog.getByRole('button', { name: 'Create project' }).click()
+  await page.getByRole('button', { name: /Switch project or workspace, App/ }).click()
+  await page.getByRole('menuitem', { name: 'Website' }).click()
+  await expect(
+    page.getByRole('button', { name: /Switch project or workspace, Website/ }),
+  ).toBeVisible()
 })
 
 test('the issue list combines status, label, priority and assignee filters', async ({ page }) => {

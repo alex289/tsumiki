@@ -1,5 +1,5 @@
 import { useProject } from './projects'
-import { useNavigate, Link } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -18,8 +18,7 @@ export function Page({
   actions?: ReactNode
   children: ReactNode
 }) {
-  const { view, createProject } = useProject()
-  const navigate = useNavigate()
+  const { view } = useProject()
   return (
     <>
       <header className="flex min-h-[63px] flex-wrap items-center gap-2 border-b px-4 py-3.5 md:px-6">
@@ -28,25 +27,7 @@ export function Page({
             <span className="hidden max-w-48 truncate text-muted-foreground md:inline">
               {view?.current?.name ?? 'Tsumiki'}
             </span>
-            {view?.projects.length ? (
-              <select
-                className="max-w-36 bg-background md:hidden"
-                aria-label="Project"
-                value={view.current?.id ?? ''}
-                onChange={(e) => {
-                  if (e.target.value === 'new') createProject()
-                  else void navigate({ to: '/', search: { project: e.target.value } })
-                }}
-              >
-                {view.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                {view.canManage && <option value="new">+ New project</option>}
-              </select>
-            ) : null}
-            <span className="hidden text-divider sm:inline">/</span>
+            <span className="hidden text-divider md:inline">/</span>
           </>
         )}
         <h1 className="font-semibold">{title}</h1>

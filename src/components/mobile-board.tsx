@@ -2,14 +2,13 @@ import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { useProject } from './projects'
-import { useFilters } from './filters'
+import type { useFilters } from './filters'
 import { Card } from './board'
 import { IssueForm } from './issue-form'
 import { Button } from './ui/button'
 import { cn } from '../lib/utils'
 
-export function MobileBoard() {
-  const { issues, button, panel } = useFilters()
+export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilters>) {
   const { view } = useProject()
   const [selected, setSelected] = useState('')
   const [creating, setCreating] = useState(false)
@@ -21,7 +20,7 @@ export function MobileBoard() {
     statuses.find((s) => s.category === 'In Progress') ??
     statuses[0]
   useEffect(() => {
-    currentChip.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    currentChip.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [status?.id])
   if (!view?.current || !status) return null
   const cards = issues.filter((i) => i.statusId === status.id)

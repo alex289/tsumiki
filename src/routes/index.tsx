@@ -10,7 +10,7 @@ import { ProjectStart, useProject } from '../components/projects'
 export const Route = createFileRoute('/')({ component: Board })
 function Board() {
   const { view } = useProject()
-  const { button, panel, issues } = useFilters()
+  const filters = useFilters()
   const [mobile, setMobile] = useState(false)
   useEffect(() => {
     const breakpoint = matchMedia('(width < 48rem)')
@@ -19,7 +19,8 @@ function Board() {
     breakpoint.addEventListener('change', sync)
     return () => breakpoint.removeEventListener('change', sync)
   }, [])
-  if (mobile && view?.current) return <MobileBoard />
+  if (mobile && view?.current) return <MobileBoard {...filters} />
+  const { button, panel, issues } = filters
   return (
     <Page
       title="Board"

@@ -135,7 +135,7 @@ function Settings() {
             <div className="inline-flex rounded-lg bg-accent p-1">
               {themes.map((theme) => (
                 <button
-                  key={theme[0].toUpperCase() + theme.slice(1)}
+                  key={theme}
                   type="button"
                   aria-pressed={account.theme === theme}
                   className="min-h-9 rounded-md px-4 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:shadow-xs aria-pressed:text-foreground"
