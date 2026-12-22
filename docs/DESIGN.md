@@ -17,6 +17,15 @@ Schlicht im Stil von shadcn/ui: neutrale Zinc-Töne, eine Akzentfarbe, Geist als
 
 Die Quelldateien sind Mockups in einem Design-Tool-Format (HTML mit Platzhaltern wie `{{accent}}` und einem kleinen Skript am Ende). Sie sind nicht zum Einbauen gedacht, sondern zum Nachschlagen von Struktur, Texten, Farben und Abständen. Umgesetzt wird mit shadcn-Komponenten auf Basis von Base UI und Tailwind.
 
+## Navigation und Bedienung
+
+- Die globale Seitenleiste bleibt beim Seitenwechsel gleich. Unter der Workspace-Auswahl stehen „My issues“, „Inbox“ und „Todos“. Der Projektumschalter bündelt die Projekte. „Board“, „Issues“ und „Docs“ bleiben darunter direkt erreichbar.
+- „Docs“ öffnet die Projektdateien im Hauptbereich. Im Editor steht der kompakte Dateibaum bei den Dokumentdetails. Die Verknüpfung „Docs“ im Header führt zurück zur Übersicht.
+- „Settings“ enthält die Bereiche „Account“, „Notifications“, „Workspace“ und „Integrations“. Ein Strich in Akzentfarbe markiert den aktuellen Bereich. „Sign out“ liegt im Kontomenü, mobil unter „More“.
+- Umschalter für Ansichten und Filter haben eine gemeinsame Fläche in z100 mit 2 px Innenabstand. Das ausgewählte Segment hat eine eigene Rundung und eine Fläche in z0.
+- Umschalt+D wechselt zwischen Hell und Dunkel. In Eingabefeldern bleibt das Kürzel inaktiv. Die Einstellung „System“ lässt sich im Profil wählen.
+- Fälligkeit und absolute Erinnerungen haben ein Datumsfeld mit Kalender-Popover. Das Datum lässt sich auch als `YYYY-MM-DD` eingeben. Die Pfeiltaste nach unten öffnet den Kalender.
+
 ## Farben
 
 shadcn mit Basisfarbe Zinc. Die Mockups nutzen diese Skala, im Dark Mode gespiegelt:

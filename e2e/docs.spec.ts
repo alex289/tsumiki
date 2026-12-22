@@ -31,7 +31,8 @@ test('docs autosave in folders and flush before navigation', async ({ page }) =>
   await page.keyboard.type(' updated')
   await page.getByRole('link', { name: 'Issues', exact: true }).click()
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
-  await page.getByRole('link', { name: 'Roadmap' }).click()
+  await expect(page.getByRole('complementary').getByText('Roadmap')).toHaveCount(0)
+  await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).click()
   await expect(editor).toContainText('First draft updated')
 })
 
@@ -113,7 +114,7 @@ test('a renamed doc updates its referring Markdown and backlink', async ({ page 
   await expect(
     page
       .getByRole('complementary', { name: 'Document details' })
-      .getByRole('link', { name: /Notes/ }),
+      .getByRole('link', { name: 'Doc Notes', exact: true }),
   ).toBeVisible()
 })
 
@@ -334,4 +335,41 @@ test('Escape and an accidental close keep an unsaved sketch', async ({ page }) =
   page.once('dialog', (dialog) => dialog.accept())
   await cancel.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('switching project in Docs opens the new file list and drops the previous selection', async ({
+  page,
+}) => {
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await createDoc(page, 'Website notes')
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByLabel('Project name').fill('App')
+  await page.getByLabel('Project key').fill('APP')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await createDoc(page, 'App notes')
+  await page.getByRole('button', { name: 'Switch project, App' }).click()
+  await page.getByRole('menuitem', { name: /Website/ }).click()
+  await expect(page.getByRole('heading', { name: 'Project files' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Website notes' })).toBeVisible()
+  await expect(page.getByText('App notes')).toHaveCount(0)
+})
+
+test('sign out waits for the current document and keeps a failed draft open', async ({ page }) => {
+  await project(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Draft')
+  await page.route('**/_serverFn/**', (route) => route.abort())
+  await editor.click()
+  await page.keyboard.insertText('Keep this edit')
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByText('Not saved', { exact: true })).toBeVisible()
+  await expect(editor).toContainText('Keep this edit')
+  await page.unroute('**/_serverFn/**')
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })

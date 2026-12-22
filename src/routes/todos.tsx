@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu'
-import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
+import { Segments, Segment } from '../components/ui/segments'
 import { Priority } from '../components/issue-badges'
 import { QuickTodo } from '../components/quick-todo'
 import { TodoForm, type Todo } from '../components/todo-form'
@@ -64,27 +64,21 @@ function Todos() {
     <Page
       title="Todos"
       tabs={
-        <ToggleGroup
+        <Segments
           aria-label="Todo scope"
           disabled={!hydrated}
-          spacing={0}
           value={[all ? 'All workspaces' : 'This workspace']}
           onValueChange={(values) => {
             if (values[0]) setAll(values[0] === 'All workspaces')
           }}
-          className="rounded-lg bg-accent p-0.5 max-sm:order-last sm:ml-4"
+          className="max-sm:order-last sm:ml-4"
         >
           {['This workspace', 'All workspaces'].map((name) => (
-            <ToggleGroupItem
-              key={name}
-              value={name}
-              size="sm"
-              className="h-7 rounded-md px-3 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-            >
+            <Segment key={name} value={name}>
               {name}
-            </ToggleGroupItem>
+            </Segment>
           ))}
-        </ToggleGroup>
+        </Segments>
       }
       actions={
         <Button

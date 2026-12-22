@@ -7,8 +7,16 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Link, useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from './ui/dropdown-menu'
+import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip'
+import { Check, ChevronsUpDown, Plus } from 'lucide-react'
 import { loadAccount } from '../lib/account'
 import { changeInbox, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command } from '../lib/project'
@@ -32,6 +40,7 @@ type ProjectContextValue = {
   reload: () => Promise<void>
   notify: (command: InboxCommand) => Promise<void>
   send: (command: Command) => Promise<string>
+  saveDocumentRef: React.RefObject<(() => Promise<boolean>) | null>
   createProject: () => void
 }
 const ProjectContext = createContext<ProjectContextValue | null>(null)
@@ -50,6 +59,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
   const [view, setView] = useState<ProjectView | null>(null)
   const [failed, setFailed] = useState(false)
   const [create, setCreate] = useState(false)
+  const saveDocumentRef = useRef<(() => Promise<boolean>) | null>(null)
   const revision = useRef(0)
   const newest = useRef<Promise<void>>(undefined)
   const fetchView = useCallback(async () => {
@@ -124,7 +134,15 @@ export function ProjectProvider({ account, children }: { account: Account; child
   }
   return (
     <ProjectContext
-      value={{ account, view, send, notify, reload, createProject: () => setCreate(true) }}
+      value={{
+        account,
+        view,
+        send,
+        notify,
+        reload,
+        saveDocumentRef,
+        createProject: () => setCreate(true),
+      }}
     >
       {failed && view && (
         <Alert className="fixed top-2 right-2 z-50 w-auto shadow-md">
@@ -227,34 +245,81 @@ function NewProject({ close }: { close: () => void }) {
     </Modal>
   )
 }
+export function useSwitchProject() {
+  const navigate = useNavigate()
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  return (project: string) =>
+    navigate({
+      to: path === '/docs' || path === '/issues' ? path : '/',
+      search: { project },
+    })
+}
+
 export function ProjectNav({ children }: { children: ReactNode }) {
   const { view, createProject } = useProject()
+  const current = view?.current
+  const switchProject = useSwitchProject()
   return (
-    <nav aria-label="Projects" className="min-h-0 overflow-y-auto">
-      <div className="flex items-center justify-between px-2.5 py-1 text-xs font-medium text-muted-foreground">
-        Projects
+    <nav aria-label="Projects" className="grid gap-0.5">
+      <div className="flex items-center justify-between pl-2.5 pr-1 text-xs font-medium text-muted-foreground">
+        Project
         {view?.canManage && (
-          <Button size="icon-xs" variant="ghost" aria-label="New project" onClick={createProject}>
-            <Plus />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label="New project"
+                  onClick={createProject}
+                />
+              }
+            >
+              <Plus />
+            </TooltipTrigger>
+            <TooltipContent>New project</TooltipContent>
+          </Tooltip>
         )}
       </div>
-      {view?.projects.map((p) => (
-        <div key={p.id}>
-          <Link
-            to="/"
-            search={{ project: p.id }}
-            className="flex h-8 items-center gap-2.5 rounded-md px-2.5 font-semibold hover:bg-accent"
+      {!!view?.projects.length && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="mb-1 flex h-9 min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left font-semibold hover:bg-accent aria-expanded:bg-accent"
+            aria-label={'Switch project, ' + (current?.name ?? 'Select a project')}
           >
-            <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-brand text-[10px] text-white">
-              {p.key[0]}
-            </span>
-            <span className="truncate">{p.name}</span>
-          </Link>
-          {view.current?.id === p.id && children}
-        </div>
-      ))}
-      {!view?.current && children}
+            {current && (
+              <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-brand text-[10px] text-white">
+                {current.key[0]}
+              </span>
+            )}
+            <span className="flex-1 truncate">{current?.name ?? 'Select a project'}</span>
+            <ChevronsUpDown size={14} className="text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="min-w-56">
+            {view.projects.map((p) => (
+              <DropdownMenuItem
+                key={p.id}
+                className="gap-2 p-2"
+                onClick={() => switchProject(p.id)}
+              >
+                <span className="font-mono text-xs text-subtle">{p.key}</span>
+                <span className="truncate">{p.name}</span>
+                {p.id === current?.id && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            ))}
+            {view.canManage && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="p-2" onClick={createProject}>
+                  <Plus />
+                  New project
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {children}
     </nav>
   )
 }

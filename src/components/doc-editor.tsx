@@ -24,17 +24,17 @@ import { markdown } from '@codemirror/lang-markdown'
 import { Check } from 'lucide-react'
 import type { ProjectView } from '../server/domain/projects'
 import { changeDoc } from '../lib/doc-api'
-import { folderPath } from './doc-tree'
+import { DocTree, folderPath } from './doc-tree'
 import { useProject } from './projects'
 import { Button } from './ui/button'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import { Segments, Segment } from './ui/segments'
 
 type Library = NonNullable<ProjectView['library']>
 type Item = NonNullable<Library['selected']>
 type Props = { item: Item; project: ProjectView['projects'][number]; nodes: Library['nodes'] }
 
 function useDocument(item: Item, projectId: string, workspaceId: string) {
-  const { reload } = useProject()
+  const { reload, saveDocumentRef } = useProject()
   const [body, setBody] = useState(item.body)
   const [state, setState] = useState('Saved')
   const [error, setError] = useState('')
@@ -87,6 +87,13 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
     },
     [flush],
   )
+  // Session changes bypass router blockers and must wait for pending writes too.
+  useEffect(() => {
+    saveDocumentRef.current = flush
+    return () => {
+      saveDocumentRef.current = null
+    }
+  }, [saveDocumentRef, flush])
   useBlocker({ shouldBlockFn: async () => dirty() && !(await flush()), enableBeforeUnload: dirty })
   useEffect(
     () => () => {
@@ -209,38 +216,36 @@ export function DocEditor({ item, project, nodes }: Props) {
   return (
     <>
       <header className="flex min-h-[63px] flex-wrap gap-2 border-b px-4 py-3.5 md:px-6 items-center text-[13px]">
-        <Link to="/docs" search={{ project: project.id }} className="text-subtle hover:underline">
-          {project.name}
+        <Link
+          to="/docs"
+          search={{ project: project.id }}
+          aria-label="All project docs"
+          className="shrink-0 text-subtle hover:underline"
+        >
+          Docs
         </Link>
-        {path && <span className="truncate text-subtle">/ {path}</span>}
+        {path && <span className="max-w-40 truncate text-subtle">/ {path}</span>}
         <span className="text-divider">/</span>
-        <h1 className="truncate font-semibold">{item.title}</h1>
+        <h1 className="max-w-full truncate font-semibold">{item.title}</h1>
         <output className="ml-auto flex gap-1 items-center text-xs text-subtle">
           {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
           {doc.state}
         </output>
         <Graph />
         <Vault flush={doc.flush} />
-        <ToggleGroup
+        <Segments
           aria-label="Document mode"
           value={[preview ? 'Preview' : 'Edit']}
           onValueChange={(values) => {
             if (values[0]) setPreview(values[0] === 'Preview')
           }}
-          spacing={0}
-          className="rounded-lg bg-accent p-0.5"
         >
           {['Edit', 'Preview'].map((name) => (
-            <ToggleGroupItem
-              key={name}
-              value={name}
-              size="sm"
-              className="h-7 rounded-md px-3 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-            >
+            <Segment key={name} value={name}>
               {name}
-            </ToggleGroupItem>
+            </Segment>
           ))}
-        </ToggleGroup>
+        </Segments>
       </header>
       {doc.error && (
         <div role="alert" className="flex flex-wrap gap-3 items-center p-4 text-destructive">
@@ -297,6 +302,7 @@ export function DocEditor({ item, project, nodes }: Props) {
           aria-label="Document details"
           className="p-5 border-t lg:border-l lg:border-t-0 text-[13px]"
         >
+          <DocTree compact />
           <Backlinks />
           {!!headings.length && (
             <nav aria-label="Outline" className="mb-6 grid gap-1">

@@ -1,3 +1,4 @@
+import { segmentGroup, segment } from './ui/segments'
 import { useProject } from './projects'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -30,10 +31,10 @@ export function Page({
             <span className="hidden text-divider md:inline">/</span>
           </>
         )}
-        <h1 className="font-semibold">{title}</h1>
+        <h1 className="text-base font-semibold tracking-tight">{title}</h1>
         {tabs}
         {issueViews && (
-          <nav aria-label="Issue view" className="ml-4 flex rounded-md bg-accent p-[3px]">
+          <nav aria-label="Issue view" className={segmentGroup + ' ml-3'}>
             {(
               [
                 ['/', 'Board'],
@@ -45,14 +46,16 @@ export function Page({
                 to={to}
                 search={view?.current ? { project: view.current.id } : {}}
                 activeOptions={{ exact: true, includeSearch: false }}
-                className="rounded-sm px-3 py-1 text-[13px] text-subtle aria-[current=page]:bg-background aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+                className={segment}
               >
                 {label}
               </Link>
             ))}
           </nav>
         )}
-        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+        {actions && (
+          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">{actions}</div>
+        )}
       </header>
       {children}
     </>

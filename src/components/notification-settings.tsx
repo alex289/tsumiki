@@ -23,7 +23,7 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
       </p>
       {view && (
         <form
-          className="grid gap-4"
+          className="grid min-w-0 gap-4"
           onSubmit={(event) => {
             event.preventDefault()
             setState('saving')
@@ -56,7 +56,7 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
             <TableBody>
               {groups.map((group) => (
                 <TableRow key={group} className="hover:bg-transparent">
-                  <TableCell className="px-0 py-2 font-normal" scope="row">
+                  <TableCell className="px-0 py-2 font-normal whitespace-normal" scope="row">
                     {groupLabels[group]}
                   </TableCell>
                   {channels.map((channel) => {

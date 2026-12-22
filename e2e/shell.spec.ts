@@ -94,3 +94,41 @@ test('a missing page gives a safe way back to the board', async ({ page }) => {
   await page.getByRole('link', { name: 'Back to board' }).click()
   await expect(page.getByRole('heading', { name: 'Board' })).toBeVisible()
 })
+
+test('Shift+D changes the theme once and leaves typing alone', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.keyboard.press('Shift+d')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.goto('/settings')
+  await expect(page.getByRole('button', { name: 'Dark', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByLabel('Display name').click()
+  await page.keyboard.press('Shift+D')
+  await expect(page.getByLabel('Display name')).toHaveValue(/D/)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('heading', { name: 'Profile' }).click()
+  await page.keyboard.press('Shift+d')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+})
+
+test('settings sections are linkable and indicate the current section', async ({ page }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const sections = page.getByRole('navigation', { name: 'Settings sections' })
+  for (const name of ['Workspace', 'Notifications', 'Integrations', 'Account']) {
+    await sections.getByRole('link', { name }).click()
+    await expect(sections.locator('[aria-current="page"]')).toHaveText(name)
+  }
+  await page.goto('/settings#reminders')
+  await expect(page.getByRole('heading', { name: 'Default reminders' })).toBeVisible()
+  await expect(sections.locator('[aria-current="page"]')).toHaveText('Notifications')
+})
+
+test('mobile account menu signs out from More', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('button', { name: /Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+})

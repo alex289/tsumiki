@@ -1,15 +1,11 @@
 import { Calendar } from '../components/calendar'
 import { NotificationSettings } from '../components/notification-settings'
-import {
-  Link,
-  createFileRoute,
-  useLoaderData,
-  useRouter,
-  useHydrated,
-} from '@tanstack/react-router'
+import { createFileRoute, useLoaderData, useRouter, useHydrated } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Check, Copy, LogOut, Plus, UserPlus, X } from 'lucide-react'
-import { authRequest } from '../components/account-access'
+import { Check, Copy, Plus, UserPlus, X } from 'lucide-react'
+import { SettingsNav, useSettingsSection } from '../components/settings-nav'
+import { TimeZoneInput } from '../components/time-zone-input'
+import { Kbd } from '../components/ui/kbd'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
@@ -22,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../components/ui/select'
-import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
+import { Segments, Segment } from '../components/ui/segments'
 import { updateAccount } from '../lib/account'
 import { actionSchema, themes, registrationModes } from '../lib/workspace'
 
@@ -38,10 +34,10 @@ const buttonClass = 'h-9 gap-2 text-[13px]'
 
 function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <section id={id} className="scroll-mt-5">
+    <section id={id} className="min-w-0 scroll-mt-5">
       <h2 className="mb-3 text-lg font-semibold tracking-tight">{title}</h2>
       <Card className="py-0 shadow-xs">
-        <CardContent className="grid gap-4 p-5">{children}</CardContent>
+        <CardContent className="grid min-w-0 gap-4 p-4 sm:p-5">{children}</CardContent>
       </Card>
     </section>
   )
@@ -49,6 +45,7 @@ function Section({ title, children, id }: { title: string; children: ReactNode; 
 
 function Settings() {
   const hydrated = useHydrated()
+  const section = useSettingsSection()
   const { account, policy } = useLoaderData({ from: '__root__' })
   const router = useRouter()
   const [link, setLink] = useState('')
@@ -106,180 +103,291 @@ function Settings() {
   }
 
   return (
-    <Page
-      title="Settings"
-      tabs={
-        <Link
-          className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent"
-          to="/settings/integrations"
-        >
-          Integrations
-        </Link>
-      }
-    >
-      <fieldset disabled={!hydrated} className="grid max-w-3xl gap-7 p-4 md:p-8">
-        <Section title="Profile">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate font-medium">{account.email}</p>
-              <p className="text-xs text-muted-foreground">
-                {account.instanceAdmin ? 'Instance administrator' : 'Account'}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              onClick={async () => {
-                if ((await authRequest('sign-out')).ok) location.replace('/')
-              }}
-            >
-              <LogOut />
-              Sign out
-            </Button>
-          </div>
-          <form
-            onSubmit={(event) => submit(event, 'profile')}
-            className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
-          >
-            <div className="grid gap-1.5">
-              <Label htmlFor="name">Display name</Label>
-              <Input name="name" id="name" required maxLength={100} defaultValue={account.name} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="zone">Time zone</Label>
-              <Input
-                id="zone"
-                name="timeZone"
-                list="zones"
-                required
-                defaultValue={account.timeZone}
-              />
-            </div>
-            <datalist id="zones">
-              {hydrated &&
-                ['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zone}
-                  </option>
-                ))}
-            </datalist>
-            <Button className={buttonClass} type="submit" disabled={pending}>
-              Save profile
-            </Button>
-          </form>
-          {feedback('profile')}
-          <div className="grid gap-1.5">
-            <span className="text-sm font-medium">Theme</span>
-            <ToggleGroup
-              aria-label="Theme"
-              disabled={pending}
-              spacing={0}
-              value={[account.theme]}
-              onValueChange={(values) => {
-                if (values[0]) void save({ action: 'theme', theme: values[0] }, 'theme')
-              }}
-              className="inline-flex rounded-lg bg-accent p-1"
-            >
-              {themes.map((theme) => (
-                <ToggleGroupItem
-                  key={theme}
-                  value={theme}
-                  className="min-h-9 rounded-md px-4 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
-                >
-                  {theme[0].toUpperCase() + theme.slice(1)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-          {feedback('theme')}
-        </Section>
-        <Section title="Default reminders" id="reminders">
-          <p className="text-sm text-subtle">
-            Leave a field empty to turn off automatic reminders. New deadlines use your profile time
-            zone.
-          </p>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const data = new FormData(e.currentTarget)
-              void save(
-                {
-                  action: 'defaults',
-                  timedMinutes: data.get('minutes') ? Number(data.get('minutes')) : null,
-                  allDayTime: data.get('time') || null,
-                },
-                'defaults',
-              )
-            }}
-          >
-            <div className="grid gap-1.5">
-              <Label htmlFor="default-minutes">Minutes before timed deadlines</Label>
-              <Input
-                type="number"
-                min={0}
-                id="default-minutes"
-                placeholder="Off"
-                name="minutes"
-                defaultValue={account.defaults.timedMinutes ?? ''}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="default-time">Time on all-day deadlines</Label>
-              <Input
-                id="default-time"
-                type="time"
-                name="time"
-                defaultValue={account.defaults.allDayTime ?? ''}
-              />
-            </div>
-            <Button type="submit" disabled={pending}>
-              Save reminders
-            </Button>
-          </form>
-          {feedback('defaults')}
-        </Section>
-        <Section title="Calendar subscription">
-          <Calendar workspaceId={active.id} enabled={account.calendarEnabled} />
-        </Section>
-        <Section title="Notifications" id="notifications">
-          <NotificationSettings workspaceId={active.id} />
-        </Section>
-        <Section title="Members" id="invite">
-          <p className="text-sm text-subtle">
-            {active.name} ·{' '}
-            {active.personalOwnerId
-              ? 'Only you'
-              : account.members.length === 1
-                ? '1 member'
-                : account.members.length + ' members'}
-          </p>
-          <ul className="divide-y">
-            {account.members.map((person) => (
-              <li key={person.id} className="flex items-center justify-between gap-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{person.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{person.email}</p>
+    <Page title="Settings" tabs={<SettingsNav />}>
+      <fieldset disabled={!hydrated} className="grid min-w-0 max-w-4xl gap-7 p-4 md:p-8">
+        {section === 'Account' && (
+          <>
+            <Section title="Profile">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{account.email}</p>
+                <p className="text-xs text-muted-foreground">
+                  {account.instanceAdmin ? 'Instance administrator' : 'Account'}
+                </p>
+              </div>
+              <form
+                onSubmit={(event) => submit(event, 'profile')}
+                className="grid items-end gap-3 lg:grid-cols-[1fr_1fr_auto]"
+              >
+                <div className="grid gap-1.5">
+                  <Label htmlFor="name">Display name</Label>
+                  <Input
+                    name="name"
+                    id="name"
+                    required
+                    maxLength={100}
+                    defaultValue={account.name}
+                  />
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {active.role === 'owner' && person.role !== 'owner' ? (
-                    <Select
-                      disabled={pending}
-                      value={person.role}
-                      items={roleItems}
-                      onValueChange={(value) => {
-                        if (value)
-                          void save(
-                            {
-                              action: 'role',
-                              role: value,
-                              workspaceId: active.id,
-                              memberId: person.id,
-                            },
-                            'role',
-                          )
-                      }}
-                    >
-                      <SelectTrigger aria-label={'Role for ' + person.email} className="w-28">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="zone">Time zone</Label>
+                  <TimeZoneInput value={account.timeZone} />
+                </div>
+                <Button className={buttonClass} type="submit" disabled={pending}>
+                  Save profile
+                </Button>
+              </form>
+              {feedback('profile')}
+              <div className="grid gap-1.5">
+                <span className="flex items-center gap-2 font-medium">
+                  Theme <Kbd className="font-mono">Shift D</Kbd>
+                </span>
+                <Segments
+                  aria-label="Theme"
+                  disabled={pending}
+                  value={[account.theme]}
+                  onValueChange={(values) => {
+                    if (values[0]) void save({ action: 'theme', theme: values[0] }, 'theme')
+                  }}
+                >
+                  {themes.map((theme) => (
+                    <Segment key={theme} value={theme} className="h-8 px-4">
+                      {theme[0].toUpperCase() + theme.slice(1)}
+                    </Segment>
+                  ))}
+                </Segments>
+              </div>
+              {feedback('theme')}
+            </Section>
+            <Section title="Calendar subscription">
+              <Calendar workspaceId={active.id} enabled={account.calendarEnabled} />
+            </Section>
+            <Section title="Login & OIDC">
+              <div className="flex justify-between">
+                <span>Email and passkey</span>
+                <span className="text-subtle">Enabled</span>
+              </div>
+              <div className="flex justify-between">
+                <span>OpenID Connect</span>
+                <span className="text-subtle">{policy.oidc ? 'Configured' : 'Not configured'}</span>
+              </div>
+              {account.instanceAdmin && (
+                <form
+                  className="flex flex-wrap items-center gap-2"
+                  onSubmit={(event) => submit(event, 'registration')}
+                >
+                  <Label className="mr-auto font-normal" htmlFor="registration">
+                    Registration
+                  </Label>
+                  <Select name="mode" defaultValue={policy.mode} items={modeItems}>
+                    <SelectTrigger id="registration" className="w-36">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {modeItems.map((item) => (
+                        <SelectItem
+                          key={item.value}
+                          value={item.value}
+                          disabled={item.value === 'oidc-only' && !policy.oidc}
+                        >
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button type="submit" className={buttonClass} disabled={pending}>
+                    Save registration
+                  </Button>
+                </form>
+              )}
+              {feedback('registration')}
+            </Section>
+          </>
+        )}
+        {section === 'Notifications' && (
+          <>
+            <Section title="Default reminders" id="reminders">
+              <p className="text-sm text-subtle">
+                Leave a field empty to turn off automatic reminders. New deadlines use your profile
+                time zone.
+              </p>
+              <form
+                className="grid items-end gap-3 lg:grid-cols-[1fr_1fr_auto]"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const data = new FormData(e.currentTarget)
+                  void save(
+                    {
+                      action: 'defaults',
+                      timedMinutes: data.get('minutes') ? Number(data.get('minutes')) : null,
+                      allDayTime: data.get('time') || null,
+                    },
+                    'defaults',
+                  )
+                }}
+              >
+                <div className="grid gap-1.5">
+                  <Label htmlFor="default-minutes">Minutes before timed deadlines</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    id="default-minutes"
+                    placeholder="Off"
+                    name="minutes"
+                    defaultValue={account.defaults.timedMinutes ?? ''}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="default-time">Time on all-day deadlines</Label>
+                  <Input
+                    id="default-time"
+                    type="time"
+                    name="time"
+                    defaultValue={account.defaults.allDayTime ?? ''}
+                  />
+                </div>
+                <Button className={buttonClass} type="submit" disabled={pending}>
+                  Save reminders
+                </Button>
+              </form>
+              {feedback('defaults')}
+            </Section>
+            <Section title="Notifications" id="notifications">
+              <NotificationSettings workspaceId={active.id} />
+            </Section>
+          </>
+        )}
+        {section === 'Workspace' && (
+          <>
+            <Section title="Members" id="invite">
+              <p className="text-sm text-subtle">
+                {active.name} ·{' '}
+                {active.personalOwnerId
+                  ? 'Only you'
+                  : account.members.length === 1
+                    ? '1 member'
+                    : account.members.length + ' members'}
+              </p>
+              <ul className="divide-y">
+                {account.members.map((person) => (
+                  <li key={person.id} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{person.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">{person.email}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {active.role === 'owner' && person.role !== 'owner' ? (
+                        <Select
+                          disabled={pending}
+                          value={person.role}
+                          items={roleItems}
+                          onValueChange={(value) => {
+                            if (value)
+                              void save(
+                                {
+                                  action: 'role',
+                                  role: value,
+                                  workspaceId: active.id,
+                                  memberId: person.id,
+                                },
+                                'role',
+                              )
+                          }}
+                        >
+                          <SelectTrigger aria-label={'Role for ' + person.email} className="w-28">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {roleItems.map((r) => (
+                              <SelectItem key={r.value} value={r.value}>
+                                {r.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="text-[13px] text-subtle capitalize">{person.role}</span>
+                      )}
+                      {canInvite &&
+                        (person.role === 'member' ||
+                          (person.role === 'admin' && active.role === 'owner')) && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            disabled={pending}
+                            aria-label={'Remove ' + person.email}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Remove ${person.name} from ${active.name}? Their access, API keys and agent connections for this workspace end immediately. Their issues, docs and comments stay.`,
+                                )
+                              )
+                                void save(
+                                  { action: 'remove', workspaceId: active.id, memberId: person.id },
+                                  'role',
+                                )
+                            }}
+                          >
+                            <X />
+                          </Button>
+                        )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {feedback('role')}
+              {account.invitations.length > 0 && (
+                <div>
+                  <h3 className="font-medium">Pending invitations</h3>
+                  <ul className="divide-y">
+                    {account.invitations.map((invite) => (
+                      <li key={invite.id} className="flex items-center justify-between gap-3 py-2">
+                        <p className="min-w-0 truncate">{invite.email}</p>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-[13px] text-subtle capitalize">{invite.role}</span>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            disabled={pending}
+                            aria-label={'Cancel invitation for ' + invite.email}
+                            onClick={() => {
+                              setLink('')
+                              void save(
+                                {
+                                  action: 'cancelInvite',
+                                  workspaceId: active.id,
+                                  invitationId: invite.id,
+                                },
+                                'cancelInvite',
+                              )
+                            }}
+                          >
+                            <X />
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {feedback('cancelInvite')}
+              {canInvite && (
+                <>
+                  <form
+                    className="flex flex-wrap items-end gap-2"
+                    onSubmit={(event) => submit(event, 'invite')}
+                  >
+                    <div className="grid flex-1 gap-1.5">
+                      <Label htmlFor="recipient">Invite by email address</Label>
+                      <Input
+                        id="recipient"
+                        required
+                        name="email"
+                        type="email"
+                        placeholder="name@example.com"
+                      />
+                    </div>
+                    <Select name="role" defaultValue="member" items={roleItems}>
+                      <SelectTrigger aria-label="Invitation role" className="w-28">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -290,196 +398,64 @@ function Settings() {
                         ))}
                       </SelectContent>
                     </Select>
-                  ) : (
-                    <span className="text-[13px] text-subtle capitalize">{person.role}</span>
-                  )}
-                  {canInvite &&
-                    (person.role === 'member' ||
-                      (person.role === 'admin' && active.role === 'owner')) && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        disabled={pending}
-                        aria-label={'Remove ' + person.email}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Remove ${person.name} from ${active.name}? Their access, API keys and agent connections for this workspace end immediately. Their issues, docs and comments stay.`,
-                            )
-                          )
-                            void save(
-                              { action: 'remove', workspaceId: active.id, memberId: person.id },
-                              'role',
-                            )
-                        }}
-                      >
-                        <X />
-                      </Button>
-                    )}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {feedback('role')}
-          {account.invitations.length > 0 && (
-            <div>
-              <h3 className="font-medium">Pending invitations</h3>
-              <ul className="divide-y">
-                {account.invitations.map((invite) => (
-                  <li key={invite.id} className="flex items-center justify-between gap-3 py-2">
-                    <p className="min-w-0 truncate">{invite.email}</p>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="text-[13px] text-subtle capitalize">{invite.role}</span>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        disabled={pending}
-                        aria-label={'Cancel invitation for ' + invite.email}
-                        onClick={() => {
-                          setLink('')
-                          void save(
-                            {
-                              action: 'cancelInvite',
-                              workspaceId: active.id,
-                              invitationId: invite.id,
-                            },
-                            'cancelInvite',
-                          )
-                        }}
-                      >
-                        <X />
-                      </Button>
+                    <Button type="submit" disabled={pending} className={buttonClass}>
+                      <UserPlus />
+                      Create invite link
+                    </Button>
+                  </form>
+                  {link ? (
+                    <div className="grid gap-2">
+                      <Label htmlFor="invite-link" className="text-[13px] font-normal text-subtle">
+                        Share this link privately with the invited person.
+                      </Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="invite-link"
+                          readOnly
+                          value={link}
+                          onFocus={(event) => event.target.select()}
+                        />
+                        <Button
+                          className={buttonClass}
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(link)
+                              setCopied(true)
+                            } catch {
+                              document.getElementById('invite-link')?.focus()
+                            }
+                          }}
+                        >
+                          {copied ? <Check /> : <Copy />}
+                          {copied ? 'Copied' : 'Copy link'}
+                        </Button>
+                      </div>
                     </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {feedback('cancelInvite')}
-          {canInvite && (
-            <>
+                  ) : (
+                    feedback('invite')
+                  )}
+                </>
+              )}
+            </Section>
+            <Section title="Create a shared workspace" id="create-workspace">
               <form
                 className="flex flex-wrap items-end gap-2"
-                onSubmit={(event) => submit(event, 'invite')}
+                onSubmit={(event) => submit(event, 'create')}
               >
                 <div className="grid flex-1 gap-1.5">
-                  <Label htmlFor="recipient">Invite by email address</Label>
-                  <Input
-                    id="recipient"
-                    required
-                    name="email"
-                    type="email"
-                    placeholder="name@example.com"
-                  />
+                  <Label htmlFor="workspace-name">Workspace name</Label>
+                  <Input name="name" id="workspace-name" required maxLength={100} />
                 </div>
-                <Select name="role" defaultValue="member" items={roleItems}>
-                  <SelectTrigger aria-label="Invitation role" className="w-28">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roleItems.map((r) => (
-                      <SelectItem key={r.value} value={r.value}>
-                        {r.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button type="submit" disabled={pending} className={buttonClass}>
-                  <UserPlus />
-                  Create invite link
+                <Button className={buttonClass} disabled={pending} type="submit">
+                  <Plus />
+                  Create workspace
                 </Button>
               </form>
-              {link ? (
-                <div className="grid gap-2">
-                  <Label htmlFor="invite-link" className="text-[13px] font-normal text-subtle">
-                    Share this link privately with the invited person.
-                  </Label>
-                  <div className="flex gap-2">
-                    <Input
-                      id="invite-link"
-                      readOnly
-                      value={link}
-                      onFocus={(event) => event.target.select()}
-                    />
-                    <Button
-                      className={buttonClass}
-                      variant="outline"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(link)
-                          setCopied(true)
-                        } catch {
-                          document.getElementById('invite-link')?.focus()
-                        }
-                      }}
-                    >
-                      {copied ? <Check /> : <Copy />}
-                      {copied ? 'Copied' : 'Copy link'}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                feedback('invite')
-              )}
-            </>
-          )}
-        </Section>
-        <Section title="Create a shared workspace" id="create-workspace">
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => submit(event, 'create')}
-          >
-            <div className="grid flex-1 gap-1.5">
-              <Label htmlFor="workspace-name">Workspace name</Label>
-              <Input name="name" id="workspace-name" required maxLength={100} />
-            </div>
-            <Button className={buttonClass} disabled={pending} type="submit">
-              <Plus />
-              Create workspace
-            </Button>
-          </form>
-          {feedback('create')}
-        </Section>
-        <Section title="Login & OIDC">
-          <div className="flex justify-between">
-            <span>Email and passkey</span>
-            <span className="text-subtle">Enabled</span>
-          </div>
-          <div className="flex justify-between">
-            <span>OpenID Connect</span>
-            <span className="text-subtle">{policy.oidc ? 'Configured' : 'Not configured'}</span>
-          </div>
-          {account.instanceAdmin && (
-            <form
-              className="flex flex-wrap items-center gap-2"
-              onSubmit={(event) => submit(event, 'registration')}
-            >
-              <Label className="mr-auto font-normal" htmlFor="registration">
-                Registration
-              </Label>
-              <Select name="mode" defaultValue={policy.mode} items={modeItems}>
-                <SelectTrigger id="registration" className="w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {modeItems.map((item) => (
-                    <SelectItem
-                      key={item.value}
-                      value={item.value}
-                      disabled={item.value === 'oidc-only' && !policy.oidc}
-                    >
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button type="submit" className={buttonClass} disabled={pending}>
-                Save registration
-              </Button>
-            </form>
-          )}
-          {feedback('registration')}
-        </Section>
+              {feedback('create')}
+            </Section>
+          </>
+        )}
       </fieldset>
     </Page>
   )

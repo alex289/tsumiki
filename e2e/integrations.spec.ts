@@ -8,6 +8,7 @@ test('create an API key, use it at the advertised endpoint and revoke access', a
 }) => {
   await register(page, crypto.randomUUID() + '@example.org')
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: 'Notifications' }).click()
   await expect(page.getByLabel('Reminders · Inbox')).toBeChecked()
   await page.locator('header').getByRole('link', { name: 'Integrations' }).click()
   await page.getByRole('button', { name: 'New API key' }).click()
@@ -64,6 +65,7 @@ test('notification preferences persist independently and unconfigured channels s
 }) => {
   await register(page, crypto.randomUUID() + '@example.org')
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: 'Notifications' }).click()
   const inbox = page.getByLabel('Mentions · Inbox')
   await expect(inbox).toBeChecked()
   for (const channel of ['Discord', 'Webhook']) {

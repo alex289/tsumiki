@@ -13,40 +13,52 @@ function Docs() {
   const { doc } = Route.useSearch()
   const library = view?.library
   const item = library?.selected
-  if (!view?.current || !library || !item || item.id !== doc)
-    return (
-      <Page
-        title="Docs"
-        project
-        actions={
-          <div className="flex gap-2 flex-wrap">
+  if (view?.current && library && item && item.id === doc)
+    return <DocEditor key={item.id} item={item} project={view.current} nodes={library.nodes} />
+
+  return (
+    <Page
+      title="Docs"
+      project
+      actions={
+        library && (
+          <>
             <Graph />
             <Vault />
-            <DocActions />
+          </>
+        )
+      }
+    >
+      {!view?.current ? (
+        <ProjectStart />
+      ) : !library ? (
+        <output className="block p-5 text-subtle">Loading docs…</output>
+      ) : doc && library.requestedId !== doc ? (
+        <output className="block p-5 text-subtle">Opening document…</output>
+      ) : (
+        <div className="max-w-5xl p-4 md:p-6">
+          {doc && (
+            <p role="alert" className="mb-4 text-subtle">
+              Document unavailable
+            </p>
+          )}
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto text-lg font-semibold tracking-tight">Project files</h2>
+            <div className="flex flex-wrap gap-2">
+              <DocActions />
+            </div>
           </div>
-        }
-      >
-        {!view?.current ? (
-          <ProjectStart />
-        ) : !library ? (
-          <output className="block p-5">Loading docs…</output>
-        ) : (
-          <>
-            <div className="md:hidden p-4">
+          {library.nodes.length || view.sketches.length ? (
+            <div className="rounded-lg border p-2">
               <DocTree />
             </div>
+          ) : (
             <EmptyState icon={FileText}>
-              {!library.nodes.length
-                ? 'No documents yet'
-                : doc
-                  ? library.requestedId === doc
-                    ? 'Document unavailable'
-                    : 'Opening document…'
-                  : 'Select a document or create one'}
+              No documents yet. Create a doc or import a vault to get started.
             </EmptyState>
-          </>
-        )}
-      </Page>
-    )
-  return <DocEditor key={item.id} item={item} project={view.current} nodes={library.nodes} />
+          )}
+        </div>
+      )}
+    </Page>
+  )
 }

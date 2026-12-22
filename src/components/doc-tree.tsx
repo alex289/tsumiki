@@ -1,7 +1,7 @@
 import { Sketch } from './sketches'
 import { useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ChevronRight, Ellipsis, FilePlus2, FolderPlus, Plus } from 'lucide-react'
+import { ChevronRight, Ellipsis, FileText, Folder, FilePlus2, FolderPlus, Plus } from 'lucide-react'
 import type { ProjectView } from '../server/domain/projects'
 import { docRequest } from '../lib/docs'
 import { changeDoc } from '../lib/doc-api'
@@ -83,7 +83,7 @@ export function DocActions({ compact = false }: { compact?: boolean }) {
   )
 }
 
-export function DocTree() {
+export function DocTree({ compact = false }: { compact?: boolean }) {
   const { view } = useProject()
   const { doc } = useSearch({ from: '__root__' })
   const [edit, setEdit] = useState<Edit>()
@@ -93,7 +93,6 @@ export function DocTree() {
   function branch(parent: string | null) {
     return (
       <>
-        {' '}
         {nodes
           .filter((n) => n.parentId === parent)
           .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'folder' ? -1 : 1))
@@ -101,9 +100,9 @@ export function DocTree() {
             const selected = doc === node.id
             const more = (
               <Button
-                size="icon-xs"
+                size={compact ? 'icon-xs' : 'icon'}
                 variant="ghost"
-                className="shrink-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 md:opacity-0"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
                 aria-label={'Rename or move ' + node.title}
                 onClick={() => setEdit({ kind: node.kind, node })}
               >
@@ -112,32 +111,34 @@ export function DocTree() {
             )
             return node.kind === 'folder' ? (
               <details key={node.id} open className="group/folder relative">
-                <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md py-1.5 pr-6 pl-1 hover:bg-accent">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm py-2 pr-9 pl-1 font-medium hover:bg-muted">
                   <ChevronRight size={14} className="shrink-0 group-open/folder:rotate-90" />
+                  <Folder size={15} className="shrink-0 text-subtle" />
                   <span className="truncate">{node.title}</span>
                 </summary>
-                <div className="group/row absolute top-1 right-0">{more}</div>
-                <div className="pl-4">{branch(node.id)}</div>
+                <div className="absolute top-0.5 right-0">{more}</div>
+                <div className="ml-2.5 border-l pl-2">{branch(node.id)}</div>
               </details>
             ) : (
               <div
                 key={node.id}
                 className={
-                  'group/row flex items-center rounded-md ' +
-                  (selected ? 'bg-brand/10 font-medium text-agent' : 'hover:bg-accent')
+                  'flex items-center rounded-sm ' +
+                  (selected ? 'bg-brand/10 font-medium text-agent' : 'hover:bg-muted')
                 }
               >
                 <Link
                   to="/docs"
                   search={{ project, doc: node.id }}
-                  className="min-w-0 flex-1 truncate py-1.5 pl-2"
+                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2"
                 >
-                  {node.title}
+                  <FileText size={15} className="shrink-0 text-muted-foreground" />
+                  <span className="truncate">{node.title}</span>
                 </Link>
                 {more}
               </div>
             )
-          })}{' '}
+          })}
         {view?.sketches
           .filter((s) => s.parentId === parent)
           .map((s) => (
@@ -147,12 +148,17 @@ export function DocTree() {
     )
   }
   return (
-    <nav aria-label="Document tree" className="border-t pt-3 text-[13px]">
-      <div className="mb-1 flex items-center pl-2 text-xs text-subtle">
-        <span className="mr-auto">Docs</span>
-        {doc && <DocActions compact />}
-      </div>
-      {branch(null)}
+    <nav
+      aria-label="Document tree"
+      className={compact ? 'mb-5 border-b pb-4 text-[13px]' : undefined}
+    >
+      {compact && (
+        <div className="mb-1 flex items-center text-xs font-medium text-subtle">
+          <span className="mr-auto">Project files</span>
+          <DocActions compact />
+        </div>
+      )}
+      <div className={compact ? 'max-h-[36dvh] overflow-auto' : undefined}>{branch(null)}</div>
       {edit && <NodeForm edit={edit} close={() => setEdit(undefined)} />}
     </nav>
   )

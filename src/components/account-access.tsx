@@ -69,7 +69,7 @@ function AcceptInvite({ email, invite }: { email: string; invite: Invite }) {
     try {
       const result = await updateAccount({ data: { action: 'accept', ...invite } })
       if (result.error) setError(result.error)
-      else location.replace('/settings')
+      else location.replace('/settings#workspace')
     } catch {
       setError('Unable to accept this invitation.')
     } finally {

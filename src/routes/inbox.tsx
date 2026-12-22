@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Avatar, AvatarFallback } from '../components/ui/avatar'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
+import { Segments, Segment } from '../components/ui/segments'
 import { EmptyState, Page } from '../components/page'
 import { useProject } from '../components/projects'
 import { dueLabel, local, snoozeTime } from '../lib/dates'
@@ -83,27 +83,21 @@ function Inbox() {
     <Page
       title="Inbox"
       tabs={
-        <ToggleGroup
+        <Segments
           aria-label="Inbox filter"
-          spacing={0}
           value={[tab]}
           onValueChange={(values) => {
             if (values[0]) setTab(values[0])
           }}
-          className="rounded-lg bg-accent p-0.5 max-sm:order-last sm:ml-4"
+          className="max-sm:order-last sm:ml-4"
         >
           {['All', 'Unread', 'Mentions'].map((name) => (
-            <ToggleGroupItem
-              key={name}
-              value={name}
-              size="sm"
-              className="h-7 rounded-md px-3 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-            >
+            <Segment key={name} value={name}>
               {name}
               {name === 'Unread' && view?.unread ? ' · ' + view.unread : ''}
-            </ToggleGroupItem>
+            </Segment>
           ))}
-        </ToggleGroup>
+        </Segments>
       }
       actions={
         <Button

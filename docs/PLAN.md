@@ -82,7 +82,8 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Hell, Dunkel und System, gespeichert im Profil und als Cookie, ohne Aufblitzen beim Laden
 - [x] Mobile Ansicht nach Mockup „Board mobil“: Status-Chips oben, Tab-Leiste unten
 - [x] PWA-Manifest und Icons aus `docs/brand`
-- [x] Tastenkürzel (C für neues Issue, ⌘K, Escape)
+- [x] Tastenkürzel (C für neues Issue, ⌘K, Escape, Umschalt+D für den Theme-Wechsel)
+- [x] Navigation und Formulare überarbeiten: Projektumschalter, Dateibaum im Docs-Bereich, Kontomenü, gegliederte Einstellungen, einheitliche Umschalter und Kalender für Fälligkeiten und Erinnerungen
 - [x] Leere Zustände und Fehlerseiten
 - [x] README mit Installation per Docker Compose, Konfiguration und Backup
 - [x] Release `v0.1.0` mit Changesets vorbereiten. GitHub-Release und GHCR-Image erst bei manueller Freigabe veröffentlichen

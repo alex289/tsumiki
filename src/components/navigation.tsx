@@ -2,7 +2,7 @@ import { StatusSettings } from './status-settings'
 import { updateAccount } from '../lib/account'
 import { searchContent } from '../lib/search-api'
 import type { SearchHit } from '../server/domain/search'
-import { DocTree } from './doc-tree'
+import { AccountMenu } from './account-menu'
 import { ProjectNav, useProject } from './projects'
 import { WorkspaceMenu } from './workspace-menu'
 import type { Account } from '../server/domain/workspaces'
@@ -23,8 +23,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { Modal } from './ui/modal'
-import { useEffect, useState, useRef, lazy, Suspense } from 'react'
-import { Avatar, AvatarFallback } from './ui/avatar'
+import { useCallback, useEffect, useState, useRef, lazy, Suspense } from 'react'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
@@ -65,16 +64,20 @@ function Unread() {
     </Badge>
   )
 }
-function NavLink({ page, indented = false }: { page: Page; indented?: boolean }) {
+function NavLink({ page }: { page: Page }) {
   const { view } = useProject()
   return (
     <Link
       to={page.to}
       search={view?.current ? { project: view.current.id } : {}}
-      activeOptions={{ exact: true, includeSearch: false }}
-      className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-secondary-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+      activeOptions={{ exact: page.to !== settings.to, includeSearch: false }}
+      className="group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-secondary-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
     >
-      {!indented && <page.icon size={16} aria-hidden />}
+      <page.icon
+        size={16}
+        aria-hidden
+        className="text-subtle group-aria-[current=page]:text-brand dark:group-aria-[current=page]:text-agent"
+      />
       {page.label}
       {page.to === '/inbox' && <Unread />}
       {page.to === '/todos' && (
@@ -86,57 +89,52 @@ function NavLink({ page, indented = false }: { page: Page; indented?: boolean })
   )
 }
 
-function ThemeButton() {
-  const hydrated = useHydrated()
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState(false)
+function ThemeButton({ pending, toggle }: { pending: boolean; toggle: () => void }) {
   return (
-    <>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              disabled={!hydrated || pending}
-              variant="outline"
-              size="icon-sm"
-              className="max-md:size-11 max-md:border-0 max-md:bg-transparent"
-              aria-label="Toggle dark mode"
-              onClick={async () => {
-                setPending(true)
-                setError(false)
-                try {
-                  const theme = document.documentElement.classList.contains('dark')
-                    ? 'light'
-                    : 'dark'
-                  const result = await updateAccount({ data: { action: 'theme', theme } })
-                  if (result.error) setError(true)
-                  else await router.invalidate()
-                } catch {
-                  setError(true)
-                } finally {
-                  setPending(false)
-                }
-              }}
-            />
-          }
-        >
-          <Moon className="dark:hidden" />
-          <Sun className="hidden dark:block" />
-        </TooltipTrigger>
-        <TooltipContent>Toggle dark mode</TooltipContent>
-      </Tooltip>
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          Could not save theme.
-        </p>
-      )}
-    </>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            disabled={pending}
+            variant="ghost"
+            size="icon"
+            className="text-subtle max-md:size-11"
+            aria-label="Toggle dark mode"
+            aria-keyshortcuts="Shift+d"
+            onClick={toggle}
+          />
+        }
+      >
+        <Moon className="dark:hidden" />
+        <Sun className="hidden dark:block" />
+      </TooltipTrigger>
+      <TooltipContent>
+        Toggle dark mode <Kbd>Shift D</Kbd>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
 export function Navigation({ account }: { account: Account }) {
   const { view } = useProject()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState(false)
+  const toggleTheme = useCallback(async () => {
+    if (pending) return
+    setPending(true)
+    setError(false)
+    try {
+      const theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark'
+      const result = await updateAccount({ data: { action: 'theme', theme } })
+      if (result.error) setError(true)
+      else await router.invalidate()
+    } catch {
+      setError(true)
+    } finally {
+      setPending(false)
+    }
+  }, [router, pending])
   const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
   const [more, setMore] = useState(false)
@@ -162,13 +160,13 @@ export function Navigation({ account }: { account: Account }) {
         setOpen(true)
         return
       }
-      if (event.metaKey || event.ctrlKey || event.shiftKey) return
-      if (event.altKey && event.code === 'KeyT') {
+      if (event.metaKey || event.ctrlKey) return
+      if (event.altKey && !event.shiftKey && event.code === 'KeyT') {
         event.preventDefault()
         setQuick(true)
         return
       }
-      if (!projectId || event.altKey || key !== 'c') return
+      if (event.altKey) return
       const target = event.target
       if (
         target instanceof HTMLElement &&
@@ -178,12 +176,17 @@ export function Navigation({ account }: { account: Account }) {
           ))
       )
         return
-      event.preventDefault()
-      setIssue(true)
+      if (event.shiftKey && key === 'd') {
+        event.preventDefault()
+        void toggleTheme()
+      } else if (projectId && !event.shiftKey && key === 'c') {
+        event.preventDefault()
+        setIssue(true)
+      }
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [open, projectId])
+  }, [open, projectId, toggleTheme])
   return (
     <>
       {issue && projectId && (
@@ -200,7 +203,7 @@ export function Navigation({ account }: { account: Account }) {
           </div>
         </Modal>
       )}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r bg-muted px-3 py-4 md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-3 overflow-y-auto border-r bg-muted px-3 pt-4 pb-2 md:flex">
         <Link
           to="/"
           className="flex items-center gap-2 px-2.5 py-1 text-lg font-semibold tracking-[-0.03em]"
@@ -223,33 +226,22 @@ export function Navigation({ account }: { account: Account }) {
             ⌘K
           </Kbd>
         </Button>
-        <nav aria-label="General" className="grid gap-0.5">
+        <nav aria-label="General" className="mt-1 grid gap-0.5">
           {general.map((page) => (
             <NavLink key={page.to} page={page} />
           ))}
         </nav>
+        <Separator />
         <ProjectNav>
-          <div className="grid gap-0.5 pl-[18px]">
-            {project.map((page) => (
-              <NavLink key={page.to} page={page} indented />
-            ))}
-          </div>
+          {project.map((page) => (
+            <NavLink key={page.to} page={page} />
+          ))}
         </ProjectNav>
-        {view?.library && (
-          <div className="min-h-24 overflow-auto">
-            <DocTree />
-          </div>
-        )}
-        <div className="mt-auto grid gap-1">
+        <div className="mt-auto grid gap-2">
           <NavLink page={settings} />
-          <div className="flex items-center gap-2.5 px-2.5 py-1">
-            <Avatar size="sm" className="size-[22px]">
-              <AvatarFallback className="bg-border text-[10px] font-semibold text-foreground">
-                {account.name.slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <span className="flex-1 truncate">{account.name}</span>
-            <ThemeButton />
+          <div className="flex items-center gap-1 border-t pt-2">
+            <AccountMenu />
+            <ThemeButton pending={!hydrated || pending} toggle={toggleTheme} />
           </div>
         </div>
       </aside>
@@ -266,8 +258,16 @@ export function Navigation({ account }: { account: Account }) {
         >
           <Search />
         </Button>
-        <ThemeButton />
+        <ThemeButton pending={!hydrated || pending} toggle={toggleTheme} />
       </div>
+      {error && (
+        <p
+          role="alert"
+          className="fixed top-3 right-3 z-50 rounded-md border bg-background p-3 text-destructive shadow-md"
+        >
+          Could not save theme.
+        </p>
+      )}
       <nav
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-10 flex h-[calc(68px+env(safe-area-inset-bottom))] border-t bg-background pt-1 pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
@@ -329,6 +329,8 @@ export function Navigation({ account }: { account: Account }) {
               </div>
             </>
           )}
+          <Separator />
+          <AccountMenu onNavigate={() => setMore(false)} />
         </SheetContent>
       </Sheet>
       {open && <CommandPalette close={() => setOpen(false)} />}

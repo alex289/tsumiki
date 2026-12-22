@@ -1,5 +1,5 @@
-import { useProject } from './projects'
-import { useHydrated, useNavigate } from '@tanstack/react-router'
+import { useProject, useSwitchProject } from './projects'
+import { useHydrated, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Check, ChevronsUpDown, Plus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { updateAccount } from '../lib/account'
@@ -35,14 +35,19 @@ function WorkspaceLabel({ workspace }: { workspace: Account['workspaces'][number
 }
 
 export function WorkspaceMenu({ account, mobile = false }: { account: Account; mobile?: boolean }) {
-  const { view, createProject } = useProject()
-  const current = mobile ? view?.current : null
+  const { view, createProject, saveDocumentRef } = useProject()
+  const switchProject = useSwitchProject()
+  const projectPage = useRouterState({
+    select: (s) => ['/', '/issues', '/docs'].includes(s.location.pathname),
+  })
+  const current = mobile && projectPage ? view?.current : null
   const hydrated = useHydrated()
   const navigate = useNavigate()
   const [error, setError] = useState(false)
   const active = account.workspaces.find((w) => w.id === account.active.id)!
   async function switchTo(workspaceId: string) {
     try {
+      if (saveDocumentRef.current && !(await saveDocumentRef.current())) return
       const result = await updateAccount({ data: { action: 'switch', workspaceId } })
       if (result.error) setError(true)
       // The consent page needs its signed request after the switch.
@@ -92,10 +97,10 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
                   <DropdownMenuItem
                     key={p.id}
                     className="gap-2.5 p-2"
-                    onClick={() => navigate({ to: '/', search: { project: p.id } })}
+                    onClick={() => switchProject(p.id)}
                   >
                     <span className="truncate">{p.name}</span>
-                    {current?.id === p.id && <Check size={14} className="ml-auto" />}
+                    {view.current?.id === p.id && <Check size={14} className="ml-auto" />}
                   </DropdownMenuItem>
                 ))}
                 {view.canManage && (

@@ -46,6 +46,7 @@ test('personal reminders survive edits to a timed todo', async ({ page }) => {
 test('a default reminder can be skipped when adding a deadline', async ({ page }) => {
   await register(page, crypto.randomUUID() + '@example.org')
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: 'Notifications' }).click()
   await page.getByLabel('Time on all-day deadlines').fill('09:00')
   await page.getByRole('button', { name: 'Save reminders' }).click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
