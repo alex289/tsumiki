@@ -2,9 +2,14 @@ import { useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import { categories } from '../lib/project'
 import { useProject } from './projects'
-import { Modal, fieldClass } from './ui/modal'
+import { Modal } from './ui/modal'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
+
+const categoryItems = categories.map((c, i) => ({ value: String(i), label: c }))
 
 export function StatusSettings() {
   const { view, send } = useProject()
@@ -17,18 +22,24 @@ export function StatusSettings() {
   const selected = view.statuses.find((s) => s.id === edit)
   return (
     <>
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label="Manage statuses"
-        title="Manage statuses"
-        onClick={() => setOpen(true)}
-      >
-        <Settings2 />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Manage statuses"
+              onClick={() => setOpen(true)}
+            />
+          }
+        >
+          <Settings2 />
+        </TooltipTrigger>
+        <TooltipContent>Manage statuses</TooltipContent>
+      </Tooltip>
       {open && (
         <Modal title="Project statuses" onClose={() => setOpen(false)}>
-          <div className="p-5 grid gap-1">
+          <div className="grid gap-1 p-5">
             {view.statuses.map((s) => (
               <button
                 type="button"
@@ -46,7 +57,7 @@ export function StatusSettings() {
               </button>
             ))}
             <form
-              className="mt-4 border-t pt-4 grid gap-3"
+              className="mt-4 grid gap-3 border-t pt-4"
               key={edit}
               onSubmit={async (e) => {
                 e.preventDefault()
@@ -73,8 +84,8 @@ export function StatusSettings() {
               }}
             >
               <div className="flex items-end gap-3">
-                <label htmlFor="status-name" className="grid gap-1 flex-1">
-                  Status name
+                <div className="grid flex-1 gap-1.5">
+                  <Label htmlFor="status-name">Status name</Label>
                   <Input
                     id="status-name"
                     name="name"
@@ -82,28 +93,33 @@ export function StatusSettings() {
                     required
                     maxLength={60}
                   />
-                </label>
+                </div>
                 <input
                   aria-label="Status color"
-                  className="size-8 bg-background"
+                  className="size-9 shrink-0 rounded-md border bg-background p-0.5"
                   type="color"
                   name="color"
                   defaultValue={selected?.color ?? '#5b5bd6'}
                 />
-                <label className="grid gap-1">
-                  Category
-                  <select
+                <div className="grid gap-1.5">
+                  <Label htmlFor="status-category">Category</Label>
+                  <Select
                     name="category"
-                    className={fieldClass}
-                    defaultValue={selected ? categories.indexOf(selected.category) : 1}
+                    defaultValue={String(selected ? categories.indexOf(selected.category) : 1)}
+                    items={categoryItems}
                   >
-                    {categories.map((c, i) => (
-                      <option key={c} value={i}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger id="status-category" className="min-w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categoryItems.map((c) => (
+                        <SelectItem key={c.value} value={c.value}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               {error && (
                 <p role="alert" className="text-destructive">

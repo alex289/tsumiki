@@ -4,6 +4,9 @@ import { priorities } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Issue } from './issue-form'
 import { useProject } from './projects'
+import { Avatar as UiAvatar, AvatarFallback } from './ui/avatar'
+import { Badge } from './ui/badge'
+
 export type Status = ProjectView['statuses'][number]
 
 export function StatusIcon({ status: s }: { status: Status }) {
@@ -58,52 +61,47 @@ export function Labels({ issue }: { issue: Issue }) {
   return (
     <>
       {issue.external?.labels.map((label, i) => (
-        <span
+        <Badge
           key={'source' + i}
+          variant="outline"
           title={providerNames[issue.external!.provider] + ' · Read-only'}
-          className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] leading-4 text-secondary-foreground max-w-full"
+          className="max-w-full gap-1.5 text-[11px] font-normal text-secondary-foreground"
         >
           <span className="size-1.5 shrink-0 rounded-full" style={{ background: label.color }} />
           <span className="truncate">{label.name}</span>
           <LockKeyhole size={10} aria-label="Source label" />
-        </span>
+        </Badge>
       ))}
       {view?.labels
         .filter((l) => issue.labelIds.includes(l.id))
         .map((l) => (
-          <span
+          <Badge
             key={l.id}
-            className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] leading-4 text-secondary-foreground max-w-full"
+            variant="outline"
+            className="max-w-full gap-1.5 text-[11px] font-normal text-secondary-foreground"
           >
             <span className="size-1.5 shrink-0 rounded-full" style={{ background: l.color }} />
             <span className="truncate">{l.name}</span>
-          </span>
+          </Badge>
         ))}
     </>
   )
 }
-// Keeps the assignment of someone who left when an edit does not touch it.
-export function FormerMember({ id }: { id?: string | null }) {
-  const { account } = useProject()
-  if (!id || account.members.some((m) => m.userId === id)) return null
-  return <option value={id}>Former member</option>
-}
+
 export function Avatar({ id }: { id: string | null }) {
   const { account } = useProject()
   const person = account.members.find((m) => m.userId === id)
   if (!person) return null
   return (
-    <span
-      aria-label={person.name}
-      title={person.name}
-      className="inline-grid size-[22px] shrink-0 place-items-center rounded-full bg-border text-[10px] font-semibold text-secondary-foreground"
-    >
-      {person.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()}
-    </span>
+    <UiAvatar size="sm" aria-label={person.name} title={person.name} className="size-[22px]">
+      <AvatarFallback className="bg-border text-[10px] font-semibold text-secondary-foreground">
+        {person.name
+          .split(' ')
+          .map((n) => n[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase()}
+      </AvatarFallback>
+    </UiAvatar>
   )
 }

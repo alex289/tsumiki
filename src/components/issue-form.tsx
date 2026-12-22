@@ -1,11 +1,14 @@
-import { FormerMember } from './issue-badges'
 import { providerNames } from '../lib/connectors'
 import { Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
-import { fieldClass, Modal } from './ui/modal'
+import { Label } from './ui/label'
+import { Modal } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { Textarea } from './ui/textarea'
 import { useProject } from './projects'
 import { priorities, sizes, issueFields } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
@@ -41,10 +44,25 @@ export function IssueForm({
   const [pending, setPending] = useState(false)
   if (!view?.current) return null
   const projectId = view.current.id
+  const statusItems = view.statuses.map((s) => ({ value: s.id, label: s.name }))
+  const priorityItems = priorities.map((p) => ({ value: p, label: p }))
+  const formerAssignee =
+    issue?.assigneeId && !account.members.some((m) => m.userId === issue.assigneeId)
+      ? [{ value: issue.assigneeId, label: 'Former member' }]
+      : []
+  const assigneeItems = [
+    { value: '', label: source?.assignees.join(', ') || 'Unassigned' },
+    ...formerAssignee,
+    ...account.members.map((m) => ({ value: m.userId, label: m.name })),
+  ]
+  const sizeItems = [{ value: '', label: 'None' }, ...sizes.map((s) => ({ value: s, label: s }))]
+  const defaultStatus =
+    issue?.statusId ?? initialStatus ?? view.statuses.find((s) => s.category === 'Todo')?.id ?? ''
+
   return (
     <Modal title={issue ? 'Edit ' + issue.key : 'New issue'} onClose={close}>
       <form
-        className="p-5 grid gap-4"
+        className="grid gap-4 p-5"
         onSubmit={async (e) => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
@@ -98,63 +116,80 @@ export function IssueForm({
           placeholder="Issue title"
           defaultValue={issue?.title}
         />
-        <textarea
+        <Textarea
           name="body"
           readOnly={!!source}
           aria-label="Description"
           defaultValue={issue?.body}
           rows={5}
-          className="p-3 border rounded-md resize-y font-mono text-[13px]"
+          className="resize-y p-3 font-mono text-[13px]"
           placeholder="Description in Markdown…"
         />
         <Schedule item={issue} locked={!!source?.sourceDueAt} />
         <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1">
-            Status
-            <select
-              className={fieldClass}
+          <div className="grid gap-1.5">
+            <Label htmlFor="issue-status">Status</Label>
+            <Select
               name="statusId"
               disabled={!!source}
-              defaultValue={
-                issue?.statusId ??
-                initialStatus ??
-                view.statuses.find((s) => s.category === 'Todo')?.id
-              }
+              defaultValue={defaultStatus}
+              items={statusItems}
             >
-              {view.statuses.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1">
-            Priority
-            <select className={fieldClass} name="priority" defaultValue={issue?.priority}>
-              {priorities.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1">
-            Assignee
-            <select
-              className={fieldClass}
+              <SelectTrigger id="issue-status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusItems.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="issue-priority">Priority</Label>
+            <Select
+              name="priority"
+              defaultValue={issue?.priority ?? priorities[0]}
+              items={priorityItems}
+            >
+              <SelectTrigger id="issue-priority" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {priorityItems.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="issue-assignee">Assignee</Label>
+            <Select
               name="assigneeId"
               disabled={!!source?.assignees.length}
               defaultValue={issue?.assigneeId ?? ''}
+              items={assigneeItems}
             >
-              <option value="">{source?.assignees.join(', ') || 'Unassigned'}</option>
-              <FormerMember id={issue?.assigneeId} />
-              {account.members.map((m) => (
-                <option value={m.userId} key={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label htmlFor="effort" className="grid gap-1">
-            {view.current.effortMode === 'points' ? 'Story points' : 'T-shirt size'}
+              <SelectTrigger id="issue-assignee" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {assigneeItems.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="effort">
+              {view.current.effortMode === 'points' ? 'Story points' : 'T-shirt size'}
+            </Label>
             {view.current.effortMode === 'points' ? (
               <Input
                 id="effort"
@@ -166,39 +201,37 @@ export function IssueForm({
                 defaultValue={issue?.effort ?? ''}
               />
             ) : (
-              <select
-                id="effort"
-                className={fieldClass}
-                name="effort"
-                defaultValue={issue?.effort ?? ''}
-              >
-                <option value="">None</option>
-                {sizes.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
+              <Select name="effort" defaultValue={issue?.effort ?? ''} items={sizeItems}>
+                <SelectTrigger id="effort" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {sizeItems.map((s) => (
+                    <SelectItem key={s.value} value={s.value}>
+                      {s.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
-          </label>
+          </div>
         </div>
         <fieldset className="flex flex-wrap gap-2">
-          <legend className="mb-2">Labels</legend>
+          <legend className="mb-2 text-sm font-medium">Labels</legend>
           {view.labels.map((l) => (
-            <label
+            <Label
               key={l.id}
-              className="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-normal"
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={selected.includes(l.id)}
-                onChange={(e) =>
-                  setSelected(
-                    e.target.checked ? [...selected, l.id] : selected.filter((id) => id !== l.id),
-                  )
+                onCheckedChange={(checked) =>
+                  setSelected(checked ? [...selected, l.id] : selected.filter((id) => id !== l.id))
                 }
               />
               <span className="size-2 rounded-full" style={{ background: l.color }} />
               {l.name}
-            </label>
+            </Label>
           ))}
           <Button type="button" size="xs" variant="outline" onClick={() => setAdding(true)}>
             <Plus />
@@ -254,7 +287,7 @@ function NewLabel({ done }: { done: (id?: string) => void }) {
           }
         }}
       >
-        <div className="flex gap-3">
+        <div className="flex items-center gap-3">
           <Input
             name="name"
             aria-label="Label name"
@@ -266,14 +299,14 @@ function NewLabel({ done }: { done: (id?: string) => void }) {
             name="color"
             aria-label="Label color"
             type="color"
-            className="size-8 bg-background"
+            className="size-9 shrink-0 rounded-md border bg-background p-0.5"
             defaultValue="#0d9488"
           />
         </div>
-        <label className="flex gap-2">
-          <input name="local" type="checkbox" />
+        <Label className="cursor-pointer font-normal">
+          <Checkbox name="local" />
           Only in this project
-        </label>
+        </Label>
         {error && (
           <p role="alert" className="text-destructive">
             {error}

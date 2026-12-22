@@ -3,6 +3,8 @@ import { Archive } from 'lucide-react'
 import { transferVault } from '../lib/doc-api'
 import { useProject } from './projects'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
 import { Modal } from './ui/modal'
 
 export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
@@ -71,7 +73,7 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
             if (!busy) setOpen(false)
           }}
         >
-          <div className="p-5 grid gap-4 text-sm">
+          <div className="grid gap-4 p-5 text-sm">
             <p>
               Transfer docs, folders and sketches for {project.name} as a ZIP. Imports stop if a
               file conflicts with an existing title or path. Images and other attachments are
@@ -80,10 +82,11 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
             <Button variant="outline" disabled={busy} onClick={() => transfer()}>
               Export ZIP
             </Button>
-            <label className="grid gap-2">
-              Import ZIP
-              <input
-                className="border rounded-md p-2 file:mr-3 file:font-semibold"
+            <div className="grid gap-1.5">
+              <Label htmlFor="vault-zip">Import ZIP</Label>
+              <Input
+                id="vault-zip"
+                className="h-auto py-1.5 file:mr-3 file:font-semibold"
                 type="file"
                 accept=".zip"
                 disabled={busy}
@@ -93,7 +96,7 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
                   if (file) void transfer(file)
                 }}
               />
-            </label>
+            </div>
             <output>{busy ? 'Transferring vault…' : message}</output>
           </div>
         </Modal>

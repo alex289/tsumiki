@@ -7,6 +7,7 @@ import { dueLabel } from '../lib/dates'
 import { Plus, CalendarDays, X } from 'lucide-react'
 import { useProject } from './projects'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 export function QuickTodo({ close }: { close?: () => void }) {
   const { send, account } = useProject()
@@ -49,10 +50,10 @@ export function QuickTodo({ close }: { close?: () => void }) {
     >
       <div className="flex items-center gap-3 px-3 py-2 text-subtle">
         <Plus size={16} />
-        <input
+        <Input
           ref={input}
           aria-label="New todo"
-          className="min-w-0 flex-1 text-foreground outline-none"
+          className="h-auto border-0 bg-transparent px-0 py-0 text-foreground shadow-none focus-visible:ring-0 dark:bg-transparent"
           placeholder="New todo… e.g. Review release notes tomorrow at 9am"
           value={value}
           onChange={(e) => {

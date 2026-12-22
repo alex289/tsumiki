@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Plus, RefreshCw, X } from 'lucide-react'
 import { useProject } from './projects'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Card as UiCard, CardContent } from './ui/card'
+import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
-import { Modal, fieldClass } from './ui/modal'
+import { Label } from './ui/label'
+import { Modal } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { categories } from '../lib/project'
 import { manageConnectors } from '../lib/connector-api'
 import {
@@ -17,6 +22,9 @@ import {
   type Process,
   type Mapping,
 } from '../lib/connectors'
+
+const processItems = processes.map((p) => ({ value: p, label: p }))
+const categoryItems = categories.map((c) => ({ value: c, label: c }))
 
 type Entry = Exclude<
   Awaited<ReturnType<typeof manageConnectors>>,
@@ -85,11 +93,11 @@ function Manager({ workspaceId }: { workspaceId: string }) {
     }
   }
   return (
-    <section aria-label="Connectors" className="grid gap-4 min-w-0">
+    <section aria-label="Connectors" className="grid min-w-0 gap-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold">Connectors</h2>
         {!!entries?.length && (
-          <div className="flex gap-2 flex-wrap">
+          <div className="flex flex-wrap gap-2">
             {providers
               .filter((provider) => entries.some((e) => e.provider === provider))
               .map((provider) => (
@@ -126,7 +134,7 @@ function Manager({ workspaceId }: { workspaceId: string }) {
       {providers.map((provider) => {
         const rows = entries?.filter((e) => e.provider === provider)
         return (rows?.length ? rows : [undefined]).map((entry) => (
-          <Card
+          <ConnectorCard
             key={entry?.id ?? provider}
             provider={provider}
             entry={entry}
@@ -141,29 +149,29 @@ function Manager({ workspaceId }: { workspaceId: string }) {
       )}
       {key && (
         <Modal title="Set up your GitHub webhook" onClose={() => setKey(undefined)}>
-          <div className="p-5 grid gap-4 text-sm">
+          <div className="grid gap-4 p-5 text-sm">
             <p>
               In your repository’s webhook settings, add this URL with content type{' '}
               <code>application/json</code>. Subscribe to Issues and Milestones.
             </p>
-            <label htmlFor="connector-url">
-              Payload URL
+            <div className="grid gap-1.5">
+              <Label htmlFor="connector-url">Payload URL</Label>
               <Input
                 id="connector-url"
                 readOnly
                 value={key.url}
                 onFocus={(e) => e.target.select()}
               />
-            </label>
-            <label htmlFor="connector-secret">
-              Signing secret
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="connector-secret">Signing secret</Label>
               <Input
                 id="connector-secret"
                 readOnly
                 value={key.secret}
                 onFocus={(e) => e.target.select()}
               />
-            </label>
+            </div>
             <p className="text-subtle">
               Copy the secret now. Turn the webhook off and back on to generate a new one.
             </p>
@@ -175,7 +183,7 @@ function Manager({ workspaceId }: { workspaceId: string }) {
   )
 }
 
-function Card({
+function ConnectorCard({
   provider,
   entry,
   edit,
@@ -194,112 +202,114 @@ function Card({
         ? 'Sync failed'
         : 'Connected'
   return (
-    <article
-      aria-label={name + ' connector'}
-      className="grid min-w-0 gap-4 rounded-xl border p-5 shadow-xs"
-    >
-      <div className="flex flex-wrap gap-3 items-center">
-        <span
-          aria-hidden
-          className={
-            'grid size-10 rounded-[10px] place-items-center font-bold ' +
-            (github ? 'bg-foreground text-background' : 'bg-muted text-secondary-foreground')
-          }
-        >
-          {github ? 'GH' : 'AZ'}
-        </span>
-        <div className="flex-1 min-w-40">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[15px] font-semibold">{name}</h3>
+    <UiCard className="min-w-0 py-0 shadow-xs">
+      <CardContent className="grid gap-4 p-5">
+        <article aria-label={name + ' connector'} className="grid min-w-0 gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <span
+              aria-hidden
               className={
-                'text-xs ' +
-                (!active
-                  ? 'text-subtle'
-                  : entry.lastError
-                    ? 'text-destructive'
-                    : 'text-emerald-600 dark:text-emerald-400')
+                'grid size-10 place-items-center rounded-[10px] font-bold ' +
+                (github ? 'bg-foreground text-background' : 'bg-muted text-secondary-foreground')
               }
             >
-              {active && '● '}
-              {status}
+              {github ? 'GH' : 'AZ'}
             </span>
-          </div>
-          <p className="text-[13px] text-subtle wrap-anywhere">
-            {entry ? (
-              <>
-                <span className="font-mono text-foreground">{entry.remote}</span> →{' '}
-                {view?.projects.find((p) => p.id === entry.projectId)?.name}
-                {entry.lastSyncAt &&
-                  ' · Last sync ' +
-                    entry.lastSyncAt.toLocaleString('en-US', {
-                      timeZone: account.timeZone,
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })}
-              </>
-            ) : github ? (
-              'Import issues from a GitHub.com repository.'
-            ) : (
-              'Import work items from Azure DevOps Services with a process template.'
-            )}
-          </p>
-        </div>
-        {active && (
-          <Button disabled={disabled || entry.running} variant="outline" onClick={sync}>
-            <RefreshCw />
-            Sync now
-          </Button>
-        )}
-        <Button
-          disabled={disabled}
-          variant="outline"
-          aria-label={(active ? 'Edit ' : entry ? 'Reconnect ' : 'Connect ') + name}
-          onClick={edit}
-        >
-          {active ? 'Edit' : entry ? 'Reconnect' : 'Connect'}
-        </Button>
-      </div>
-      {entry?.lastError && (
-        <p role="alert" className="text-destructive">
-          {entry.lastError}
-        </p>
-      )}
-      {active && (
-        <>
-          <dl className="grid gap-3 sm:grid-cols-3 text-[13px]">
-            {Object.entries({
-              Polling:
-                'Every ' +
-                entry.intervalMinutes +
-                (entry.intervalMinutes === 1 ? ' minute' : ' minutes'),
-              ...(github
-                ? { Webhook: entry.webhook ? 'Enabled' : 'Off' }
-                : { Process: entry.process }),
-              Access: 'Personal access token',
-            }).map(([field, value]) => (
-              <div className="rounded-lg bg-muted p-3" key={field}>
-                <dt className="text-xs text-subtle">{field}</dt>
-                <dd className="mt-1 font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <div>
-            <h4 className="text-xs font-semibold text-muted-foreground mb-2">Status mapping</h4>
-            <div className="flex flex-wrap gap-2">
-              {Object.entries(entry.mapping).map(([state, category]) => (
+            <div className="min-w-40 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[15px] font-semibold">{name}</h3>
                 <span
-                  className="rounded-full border px-2.5 py-1 text-[13px] wrap-anywhere"
-                  key={state}
+                  className={
+                    'text-xs ' +
+                    (!active
+                      ? 'text-subtle'
+                      : entry.lastError
+                        ? 'text-destructive'
+                        : 'text-emerald-600 dark:text-emerald-400')
+                  }
                 >
-                  <span className="font-mono">{state}</span> → {category}
+                  {active && '● '}
+                  {status}
                 </span>
-              ))}
+              </div>
+              <p className="text-[13px] text-subtle wrap-anywhere">
+                {entry ? (
+                  <>
+                    <span className="font-mono text-foreground">{entry.remote}</span> →{' '}
+                    {view?.projects.find((p) => p.id === entry.projectId)?.name}
+                    {entry.lastSyncAt &&
+                      ' · Last sync ' +
+                        entry.lastSyncAt.toLocaleString('en-US', {
+                          timeZone: account.timeZone,
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                  </>
+                ) : github ? (
+                  'Import issues from a GitHub.com repository.'
+                ) : (
+                  'Import work items from Azure DevOps Services with a process template.'
+                )}
+              </p>
             </div>
+            {active && (
+              <Button disabled={disabled || entry.running} variant="outline" onClick={sync}>
+                <RefreshCw />
+                Sync now
+              </Button>
+            )}
+            <Button
+              disabled={disabled}
+              variant="outline"
+              aria-label={(active ? 'Edit ' : entry ? 'Reconnect ' : 'Connect ') + name}
+              onClick={edit}
+            >
+              {active ? 'Edit' : entry ? 'Reconnect' : 'Connect'}
+            </Button>
           </div>
-        </>
-      )}
-    </article>
+          {entry?.lastError && (
+            <p role="alert" className="text-destructive">
+              {entry.lastError}
+            </p>
+          )}
+          {active && (
+            <>
+              <dl className="grid gap-3 text-[13px] sm:grid-cols-3">
+                {Object.entries({
+                  Polling:
+                    'Every ' +
+                    entry.intervalMinutes +
+                    (entry.intervalMinutes === 1 ? ' minute' : ' minutes'),
+                  ...(github
+                    ? { Webhook: entry.webhook ? 'Enabled' : 'Off' }
+                    : { Process: entry.process }),
+                  Access: 'Personal access token',
+                }).map(([field, value]) => (
+                  <div className="rounded-lg bg-muted p-3" key={field}>
+                    <dt className="text-xs text-subtle">{field}</dt>
+                    <dd className="mt-1 font-medium">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div>
+                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Status mapping</h4>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(entry.mapping).map(([state, category]) => (
+                    <Badge
+                      variant="outline"
+                      className="h-auto px-2.5 py-1 text-[13px] font-normal wrap-anywhere"
+                      key={state}
+                    >
+                      <span className="font-mono">{state}</span> → {category}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </article>
+      </CardContent>
+    </UiCard>
   )
 }
 
@@ -321,10 +331,15 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
   const title =
     (entry?.connected ? 'Edit ' : entry ? 'Reconnect ' : 'Connect ') + providerNames[provider]
   const custom = state.trim()
+  const projectItems = view?.projects.map((p) => ({ value: p.id, label: p.name })) ?? []
+  const memberItems = [
+    { value: '', label: 'Select member' },
+    ...account.members.map((m) => ({ value: m.userId, label: m.name + ' · ' + m.email })),
+  ]
   return (
     <Modal title={title} onClose={close}>
       <form
-        className="p-5 grid gap-4 text-sm"
+        className="grid gap-4 p-5 text-sm"
         onSubmit={(event) => {
           event.preventDefault()
           const form = new FormData(event.currentTarget)
@@ -349,13 +364,13 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
         }}
       >
         {entry ? (
-          <p className="wrap-anywhere font-mono">
+          <p className="font-mono wrap-anywhere">
             {entry.remote} → {view?.projects.find((p) => p.id === entry.projectId)?.name}
           </p>
         ) : (
           <>
-            <label htmlFor="connector-remote">
-              {github ? 'Repository' : 'Azure project'}
+            <div className="grid gap-1.5">
+              <Label htmlFor="connector-remote">{github ? 'Repository' : 'Azure project'}</Label>
               <Input
                 id="connector-remote"
                 name="remote"
@@ -363,26 +378,31 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
                 required
                 maxLength={256}
               />
-            </label>
-            <label>
-              Tsumiki project
-              <select
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="connector-project">Tsumiki project</Label>
+              <Select
                 name="project"
-                className={fieldClass}
-                defaultValue={view?.current?.id}
+                defaultValue={view?.current?.id ?? projectItems[0]?.value ?? ''}
                 required
+                items={projectItems}
               >
-                {view?.projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <SelectTrigger id="connector-project" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {projectItems.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </>
         )}
-        <label htmlFor="connector-pat">
-          Personal access token
+        <div className="grid gap-1.5">
+          <Label htmlFor="connector-pat">Personal access token</Label>
           <Input
             id="connector-pat"
             name="token"
@@ -394,9 +414,9 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
               entry?.connected ? 'Leave blank to keep current token' : 'Read access required'
             }
           />
-        </label>
-        <label htmlFor="connector-interval">
-          Poll every (minutes)
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="connector-interval">Poll every (minutes)</Label>
           <Input
             id="connector-interval"
             name="interval"
@@ -406,18 +426,18 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
             required
             defaultValue={entry?.intervalMinutes ?? 5}
           />
-        </label>
+        </div>
         {github ? (
           <>
-            <label className="flex gap-2">
-              <input name="webhook" type="checkbox" defaultChecked={entry?.webhook} />
+            <Label className="cursor-pointer font-normal">
+              <Checkbox name="webhook" defaultChecked={entry?.webhook} />
               Enable signed webhook
-            </label>
+            </Label>
             {entry?.webhookUrl ? (
-              <label htmlFor="connector-payload">
-                Payload URL
+              <div className="grid gap-1.5">
+                <Label htmlFor="connector-payload">Payload URL</Label>
                 <Input id="connector-payload" readOnly value={entry.webhookUrl} />
-              </label>
+              </div>
             ) : (
               <p className="text-xs text-subtle">
                 Optional for publicly reachable instances. Save to get the URL and signing secret.
@@ -425,25 +445,33 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
             )}
           </>
         ) : (
-          <label>
-            Process template
-            <select
-              className={fieldClass}
+          <div className="grid gap-1.5">
+            <Label htmlFor="connector-process">Process template</Label>
+            <Select
               value={process}
-              onChange={(e) => {
-                const preset = e.target.value as Process
+              items={processItems}
+              onValueChange={(value) => {
+                if (!value) return
+                const preset = value as Process
                 setProcess(preset)
                 setMapping(azureMappings[preset])
               }}
             >
-              {processes.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger id="connector-process" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {processItems.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         )}
         <fieldset className="grid gap-2">
-          <legend className="font-medium mb-1">Assignee mapping</legend>
+          <legend className="mb-1 font-medium">Assignee mapping</legend>
           <p className="text-xs text-subtle">
             Exact email addresses match automatically. These mappings take precedence. The first
             matching assignee appears on the board.
@@ -465,26 +493,32 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
                   )
                 }
               />
-              <select
-                className={fieldClass + ' min-w-0 flex-1'}
-                aria-label={'Workspace member ' + (index + 1)}
+              <Select
                 required
                 value={person.userId}
-                onChange={(event) =>
+                items={memberItems}
+                onValueChange={(value) =>
                   setIdentities(
                     identities.map((row, i) =>
-                      i === index ? { ...row, userId: event.target.value } : row,
+                      i === index ? { ...row, userId: value ?? '' } : row,
                     ),
                   )
                 }
               >
-                <option value="">Select member</option>
-                {account.members.map((m) => (
-                  <option key={m.id} value={m.userId}>
-                    {m.name} · {m.email}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label={'Workspace member ' + (index + 1)}
+                  className="min-w-0 flex-1"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {memberItems.map((m) => (
+                    <SelectItem key={m.value} value={m.value}>
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button
                 type="button"
                 variant="ghost"
@@ -506,24 +540,30 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
           </Button>
         </fieldset>
         <fieldset className="grid gap-2">
-          <legend className="font-medium mb-2">Status mapping</legend>
+          <legend className="mb-2 font-medium">Status mapping</legend>
           {Object.entries(mapping).map(([key, category]) => (
             <div className="flex items-center gap-2" key={key}>
-              <label className="grid grid-cols-2 items-center flex-1 min-w-0">
+              <div className="grid min-w-0 flex-1 grid-cols-2 items-center gap-2">
                 <span className="font-mono wrap-anywhere">{key}</span>
-                <select
-                  aria-label={'Map ' + key}
+                <Select
                   value={category}
-                  className={fieldClass}
-                  onChange={(e) =>
-                    setMapping({ ...mapping, [key]: e.target.value as Mapping[string] })
-                  }
+                  items={categoryItems}
+                  onValueChange={(value) => {
+                    if (value) setMapping({ ...mapping, [key]: value as Mapping[string] })
+                  }}
                 >
-                  {categories.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
+                  <SelectTrigger aria-label={'Map ' + key} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categoryItems.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               {!github && (
                 <Button
                   type="button"

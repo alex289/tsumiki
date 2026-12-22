@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { register } from './passkey'
+import { choose } from './select'
 
 async function project(page: Page) {
   await register(page, crypto.randomUUID() + '@example.org')
@@ -12,7 +13,7 @@ async function project(page: Page) {
 async function createDoc(page: Page, title: string, folder?: string) {
   await page.getByRole('button', { name: 'New doc', exact: true }).click()
   await page.getByLabel('Doc title').fill(title)
-  if (folder) await page.getByLabel('Parent folder').selectOption({ label: folder })
+  if (folder) await choose(page, page.getByRole('combobox', { name: 'Parent folder' }), folder)
   await page.getByRole('button', { name: 'Create doc', exact: true }).click()
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   return page.getByRole('textbox', { name: 'Document Markdown' })

@@ -6,6 +6,7 @@ import { projectSearch } from '../lib/project'
 import { AccountAccess } from '../components/account-access'
 import { loadAccount } from '../lib/account'
 import { Navigation } from '../components/navigation'
+import { TooltipProvider } from '../components/ui/tooltip'
 import appCss from '../styles.css?url'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
 
@@ -36,21 +37,23 @@ function App() {
   const view = Route.useLoaderData()
   const { project } = Route.useSearch()
   return (
-    <AccountAccess view={view}>
-      {view.account && (
-        <ProjectProvider account={view.account} key={view.account.active.id + project}>
-          <div className="min-h-dvh md:flex">
-            <Navigation account={view.account} />
-            <main
-              key={view.account.active.id}
-              className="min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0"
-            >
-              <Outlet />
-            </main>
-          </div>
-        </ProjectProvider>
-      )}
-    </AccountAccess>
+    <TooltipProvider>
+      <AccountAccess view={view}>
+        {view.account && (
+          <ProjectProvider account={view.account} key={view.account.active.id + project}>
+            <div className="min-h-dvh md:flex">
+              <Navigation account={view.account} />
+              <main
+                key={view.account.active.id}
+                className="min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0"
+              >
+                <Outlet />
+              </main>
+            </div>
+          </ProjectProvider>
+        )}
+      </AccountAccess>
+    </TooltipProvider>
   )
 }
 

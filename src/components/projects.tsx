@@ -14,9 +14,17 @@ import { changeInbox, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Account } from '../server/domain/workspaces'
+import { Alert, AlertDescription } from './ui/alert'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { Modal, fieldClass } from './ui/modal'
+import { Label } from './ui/label'
+import { Modal } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+
+const effortModes = [
+  { value: 'points', label: 'Story points' },
+  { value: 'sizes', label: 'T-shirt sizes' },
+]
 
 type ProjectContextValue = {
   account: Account
@@ -119,20 +127,25 @@ export function ProjectProvider({ account, children }: { account: Account; child
       value={{ account, view, send, notify, reload, createProject: () => setCreate(true) }}
     >
       {failed && view && (
-        <div role="alert" className="fixed top-2 right-2 z-50 border bg-background p-3 rounded-lg">
-          Unable to load project. <Button onClick={reload}>Retry</Button>
-        </div>
+        <Alert className="fixed top-2 right-2 z-50 w-auto shadow-md">
+          <AlertDescription className="flex items-center gap-3 text-foreground">
+            Unable to load project.
+            <Button size="sm" onClick={reload}>
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
       {failed && !view ? (
-        <section role="alert" className="mx-auto max-w-md text-center px-6 pt-[18vh]">
+        <section role="alert" className="mx-auto max-w-md px-6 pt-[18vh] text-center">
           <h1 className="text-xl font-semibold">Could not load your workspace</h1>
           <p className="mt-2 mb-4 text-subtle">
             Check your connection or reload to refresh your session.
           </p>
           <Button onClick={reload}>Try again</Button>
-          <button className="ml-4 underline" onClick={() => location.reload()}>
+          <Button variant="link" className="ml-2" onClick={() => location.reload()}>
             Reload
-          </button>
+          </Button>
         </section>
       ) : (
         children
@@ -170,13 +183,13 @@ function NewProject({ close }: { close: () => void }) {
           }
         }}
       >
-        <label htmlFor="project-name" className="grid gap-1.5">
-          Project name
+        <div className="grid gap-1.5">
+          <Label htmlFor="project-name">Project name</Label>
           <Input id="project-name" name="name" required maxLength={100} placeholder="Website" />
-        </label>
+        </div>
         <div className="grid grid-cols-2 gap-3">
-          <label htmlFor="project-key" className="grid gap-1.5">
-            Project key
+          <div className="grid gap-1.5">
+            <Label htmlFor="project-key">Project key</Label>
             <Input
               id="project-key"
               name="key"
@@ -185,14 +198,22 @@ function NewProject({ close }: { close: () => void }) {
               placeholder="WEB"
               pattern="[A-Za-z][A-Za-z0-9]*"
             />
-          </label>
-          <label className="grid gap-1.5">
-            Effort mode
-            <select className={fieldClass} name="effortMode">
-              <option value="points">Story points</option>
-              <option value="sizes">T-shirt sizes</option>
-            </select>
-          </label>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="project-effort">Effort mode</Label>
+            <Select name="effortMode" defaultValue="points" items={effortModes}>
+              <SelectTrigger id="project-effort" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {effortModes.map((mode) => (
+                  <SelectItem key={mode.value} value={mode.value}>
+                    {mode.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         {error && (
           <p role="alert" className="text-destructive">
@@ -223,7 +244,7 @@ export function ProjectNav({ children }: { children: ReactNode }) {
           <Link
             to="/"
             search={{ project: p.id }}
-            className="flex h-8 items-center gap-2.5 px-2.5 font-semibold hover:bg-accent rounded-md"
+            className="flex h-8 items-center gap-2.5 rounded-md px-2.5 font-semibold hover:bg-accent"
           >
             <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-brand text-[10px] text-white">
               {p.key[0]}
@@ -241,8 +262,8 @@ export function ProjectStart() {
   const { view, createProject } = useProject()
   if (!view) return <output className="block p-6 text-subtle">Loading projects…</output>
   return (
-    <div className="mx-auto mt-[16vh] max-w-md text-center px-5">
-      <h2 className="font-semibold text-xl tracking-tight">
+    <div className="mx-auto mt-[16vh] max-w-md px-5 text-center">
+      <h2 className="text-xl font-semibold tracking-tight">
         {view.projects.length ? 'Select a project' : 'Your first project'}
       </h2>
       <p className="my-3 text-subtle">

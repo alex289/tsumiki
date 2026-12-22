@@ -2,7 +2,10 @@ import { useNow } from '../components/use-now'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Bell, Check, Inbox as InboxIcon } from 'lucide-react'
 import { useState } from 'react'
+import { Avatar, AvatarFallback } from '../components/ui/avatar'
+import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
+import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
 import { EmptyState, Page } from '../components/page'
 import { useProject } from '../components/projects'
 import { dueLabel, local, snoozeTime } from '../lib/dates'
@@ -80,22 +83,27 @@ function Inbox() {
     <Page
       title="Inbox"
       tabs={
-        <fieldset
+        <ToggleGroup
           aria-label="Inbox filter"
-          className="flex rounded-lg bg-accent p-0.5 sm:ml-4 max-sm:order-last"
+          spacing={0}
+          value={[tab]}
+          onValueChange={(values) => {
+            if (values[0]) setTab(values[0])
+          }}
+          className="rounded-lg bg-accent p-0.5 max-sm:order-last sm:ml-4"
         >
           {['All', 'Unread', 'Mentions'].map((name) => (
-            <button
+            <ToggleGroupItem
               key={name}
-              className="px-3 py-1 text-[13px] text-subtle rounded-md aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-              onClick={() => setTab(name)}
-              aria-pressed={tab === name}
+              value={name}
+              size="sm"
+              className="h-7 rounded-md px-3 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
             >
               {name}
               {name === 'Unread' && view?.unread ? ' · ' + view.unread : ''}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </fieldset>
+        </ToggleGroup>
       }
       actions={
         <Button
@@ -141,7 +149,7 @@ function Inbox() {
                       }
                     >
                       <button
-                        className="flex items-center text-left gap-3 p-3 w-full min-w-0"
+                        className="flex w-full min-w-0 items-center gap-3 p-3 text-left"
                         onClick={() => act(() => open(entry))}
                       >
                         <span
@@ -149,15 +157,17 @@ function Inbox() {
                             'size-2 shrink-0 rounded-full ' + (event.readAt ? '' : 'bg-brand')
                           }
                         />
-                        <span
-                          className={
-                            'rounded-full size-7 shrink-0 grid place-items-center text-xs ' +
-                            (alarm ? 'bg-amber-500/10 text-amber-600' : 'bg-brand/10 text-brand')
-                          }
-                        >
-                          {alarm ? <Bell size={14} /> : actor?.slice(0, 2).toUpperCase()}
-                        </span>
-                        <span className="grid gap-1 min-w-0 flex-1">
+                        <Avatar className="size-7 after:hidden">
+                          <AvatarFallback
+                            className={
+                              'text-xs ' +
+                              (alarm ? 'bg-amber-500/10 text-amber-600' : 'bg-brand/10 text-brand')
+                            }
+                          >
+                            {alarm ? <Bell size={14} /> : actor?.slice(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="grid min-w-0 flex-1 gap-1">
                           <span className="wrap-anywhere">
                             {!alarm && (
                               <strong>
@@ -172,16 +182,19 @@ function Inbox() {
                               ? ' · Open the invitation link to join.'
                               : event.description && ' · ' + event.description}
                             {event.count > 1 && (
-                              <span className="ml-2 rounded bg-accent px-1.5 text-xs">
+                              <Badge
+                                variant="secondary"
+                                className="ml-2 rounded px-1.5 font-normal"
+                              >
                                 {event.count} updates
                                 {event.kind !== 'mention' && event.included?.includes('mention')
                                   ? ' · Mentioned you'
                                   : ''}
-                              </span>
+                              </Badge>
                             )}
                             {alarm && due && ' · Due ' + due}
                           </span>
-                          <span className="text-xs text-subtle truncate">
+                          <span className="truncate text-xs text-subtle">
                             {workspace} ·{' '}
                             {project ?? (event.kind === 'invitation' ? 'Invitation' : 'Todo')}
                             {key && ' · ' + title}
@@ -278,7 +291,7 @@ function Inbox() {
             </section>
           ))}
         </div>
-        <aside className="border-t p-6 text-[13px] lg:w-64 lg:min-h-[calc(100dvh-64px)] lg:border-l lg:border-t-0">
+        <aside className="border-t p-6 text-[13px] lg:min-h-[calc(100dvh-64px)] lg:w-64 lg:border-t-0 lg:border-l">
           <h2 className="mb-4 text-subtle">Notifications</h2>
           <div className="flex items-center gap-2">
             <InboxIcon size={16} /> In-app <span className="ml-auto text-emerald-600">On</span>

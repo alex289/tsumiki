@@ -2,7 +2,10 @@ import { useRouterState } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
 import { useProject } from './projects'
 import { MarkdownText } from './markdown'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Label } from './ui/label'
+import { Textarea } from './ui/textarea'
 import { Avatar } from './issue-badges'
 import type { ProjectView } from '../server/domain/projects'
 type Entry = NonNullable<ProjectView['detail']>['history'][number]
@@ -60,8 +63,8 @@ export function Activity() {
   }
   return (
     <section className="mt-7 border-t pt-6">
-      <h2 className="font-medium mb-4">Activity</h2>
-      <div className="grid gap-4 mb-5">
+      <h2 className="mb-4 font-medium">Activity</h2>
+      <div className="mb-5 grid gap-4">
         {history
           .slice()
           .reverse()
@@ -77,16 +80,16 @@ export function Activity() {
                 className="flex items-start gap-2 text-[13px] aria-[current=location]:rounded-lg aria-[current=location]:ring-2 aria-[current=location]:ring-brand/50"
               >
                 <Avatar id={entry.actorId} />
-                <div className={'flex-1 min-w-0 ' + (comment ? 'rounded-lg border p-3' : '')}>
-                  <div className="flex flex-wrap gap-1 items-baseline text-subtle wrap-anywhere">
-                    <strong className="text-foreground font-medium">
+                <div className={'min-w-0 flex-1 ' + (comment ? 'rounded-lg border p-3' : '')}>
+                  <div className="flex flex-wrap items-baseline gap-1 text-subtle wrap-anywhere">
+                    <strong className="font-medium text-foreground">
                       {names(entry.actorId)}
                       {entry.source !== 'ui' && entry.clientName && ' via ' + entry.clientName}
                     </strong>
                     {entry.source !== 'ui' && (
-                      <span className="px-1.5 rounded-full bg-brand/10 text-xs text-agent">
+                      <Badge variant="secondary" className="bg-brand/10 px-1.5 text-agent">
                         {sources[entry.source]}
-                      </span>
+                      </Badge>
                     )}
                     {!comment && <span>{describe(entry)}</span>}
                     <time
@@ -107,7 +110,7 @@ export function Activity() {
           })}
       </div>
       <form
-        className="rounded-lg border p-3 grid gap-2"
+        className="grid gap-2 rounded-lg border p-3"
         onSubmit={async (e) => {
           e.preventDefault()
           const form = e.currentTarget
@@ -125,15 +128,15 @@ export function Activity() {
           }
         }}
       >
-        <label htmlFor="comment" className="text-xs font-medium">
+        <Label htmlFor="comment" className="text-xs">
           Comment
-        </label>
-        <textarea
+        </Label>
+        <Textarea
           id="comment"
           name="body"
           placeholder="Write a comment in Markdown…"
           rows={3}
-          className="resize-y px-1"
+          className="resize-y"
           required
           disabled={pending}
         />

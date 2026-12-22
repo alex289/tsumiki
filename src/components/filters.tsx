@@ -1,15 +1,17 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { manageView } from '../lib/project-api'
 import type { ViewCommand, Filters } from '../lib/views'
+import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
+import { Label } from './ui/label'
 import { Modal } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { ListFilter } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from './ui/button'
 import { useProject } from './projects'
 import { priorities } from '../lib/project'
 import type { Issue } from './issue-form'
-import { fieldClass } from './ui/modal'
 
 const empty: Filters = { status: '', label: '', priority: '', assignee: '' }
 
@@ -31,23 +33,36 @@ export function useFilters(mode: 'board' | 'list') {
   const filters = custom ?? active?.filters ?? empty
   const [open, setOpen] = useState(!!saved)
   const count = Object.values(filters).filter(Boolean).length
-  const select = (key: keyof Filters, title: string, options: { id: string; name: string }[]) => (
-    <label className="text-xs text-subtle grid gap-1">
-      {title}
-      <select
-        className={fieldClass + ' max-w-48 text-foreground'}
-        value={filters[key]}
-        onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
-      >
-        <option value="">All</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
+  const select = (key: keyof Filters, title: string, options: { id: string; name: string }[]) => {
+    const items = [
+      { value: '', label: 'All' },
+      ...options.map((o) => ({ value: o.id, label: o.name })),
+    ]
+    const id = 'filter-' + key
+    return (
+      <div className="grid gap-1">
+        <Label htmlFor={id} className="text-xs font-normal text-subtle">
+          {title}
+        </Label>
+        <Select
+          value={filters[key]}
+          items={items}
+          onValueChange={(value) => setFilters({ ...filters, [key]: value ?? '' })}
+        >
+          <SelectTrigger id={id} className="min-w-32 max-w-48 bg-background text-foreground">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    )
+  }
   return {
     issues: filterIssues(view?.issues ?? [], filters),
     button: (
@@ -58,7 +73,7 @@ export function useFilters(mode: 'board' | 'list') {
       </Button>
     ),
     panel: open && (
-      <div className="flex items-end gap-3 flex-wrap border-b px-4 py-3 md:px-6">
+      <div className="flex flex-wrap items-end gap-3 border-b px-4 py-3 md:px-6">
         {select('status', 'Status', view?.statuses ?? [])}
         {select('label', 'Label', view?.labels ?? [])}
         {select(
@@ -107,6 +122,17 @@ function ViewControls({
   const navigate = useNavigate()
   if (!view?.current) return null
   const scope = { workspaceId: account.active.id, projectId: view.current.id }
+  const viewItems = [
+    { value: '', label: 'All issues' },
+    ...view.views.map((row) => ({
+      value: row.id,
+      label:
+        row.name +
+        ' · ' +
+        (row.mode === 'board' ? 'Board' : 'List') +
+        (row.userId ? '' : ' · Shared'),
+    })),
+  ]
   function apply(id?: string, target = mode) {
     reset()
     void navigate({
@@ -131,25 +157,33 @@ function ViewControls({
   }
   return (
     <>
-      <label className="text-xs text-subtle grid gap-1">
-        Saved view
-        <select
+      <div className="grid gap-1">
+        <Label htmlFor="saved-view" className="text-xs font-normal text-subtle">
+          Saved view
+        </Label>
+        <Select
           value={active?.id ?? ''}
-          className={fieldClass + ' max-w-56 text-foreground'}
-          onChange={(e) => {
-            const item = view.views.find((v) => v.id === e.target.value)
+          items={viewItems}
+          onValueChange={(value) => {
+            const item = view.views.find((v) => v.id === value)
             apply(item?.id, item?.mode)
           }}
         >
-          <option value="">All issues</option>
-          {view.views.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name} · {row.mode === 'board' ? 'Board' : 'List'}
-              {row.userId ? '' : ' · Shared'}
-            </option>
-          ))}
-        </select>
-      </label>
+          <SelectTrigger
+            id="saved-view"
+            className="min-w-36 max-w-56 bg-background text-foreground"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {viewItems.map((row) => (
+              <SelectItem key={row.value} value={row.value}>
+                {row.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <Button
         variant="outline"
         onClick={() => {
@@ -191,8 +225,8 @@ function ViewControls({
               })
             }}
           >
-            <label htmlFor="view-name">
-              View name
+            <div className="grid gap-1.5">
+              <Label htmlFor="view-name">View name</Label>
               <Input
                 id="view-name"
                 name="name"
@@ -200,13 +234,13 @@ function ViewControls({
                 maxLength={96}
                 defaultValue={dialog === 'edit' ? active?.name : ''}
               />
-            </label>
+            </div>
             <p className="text-subtle">Save the current {mode} and filters.</p>
             {view.canManage && !account.active.personalOwnerId && dialog === 'new' && (
-              <label className="flex items-center gap-2">
-                <input type="checkbox" name="shared" />
+              <Label className="cursor-pointer font-normal">
+                <Checkbox name="shared" />
                 Share with workspace
-              </label>
+              </Label>
             )}
             {error && (
               <p role="alert" className="text-destructive">

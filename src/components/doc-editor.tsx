@@ -27,6 +27,7 @@ import { changeDoc } from '../lib/doc-api'
 import { folderPath } from './doc-tree'
 import { useProject } from './projects'
 import { Button } from './ui/button'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 type Library = NonNullable<ProjectView['library']>
 type Item = NonNullable<Library['selected']>
@@ -220,18 +221,26 @@ export function DocEditor({ item, project, nodes }: Props) {
         </output>
         <Graph />
         <Vault flush={doc.flush} />
-        <fieldset aria-label="Document mode" className="flex rounded-lg bg-accent p-0.5">
-          {['Edit', 'Preview'].map((name, i) => (
-            <button
+        <ToggleGroup
+          aria-label="Document mode"
+          value={[preview ? 'Preview' : 'Edit']}
+          onValueChange={(values) => {
+            if (values[0]) setPreview(values[0] === 'Preview')
+          }}
+          spacing={0}
+          className="rounded-lg bg-accent p-0.5"
+        >
+          {['Edit', 'Preview'].map((name) => (
+            <ToggleGroupItem
               key={name}
-              aria-pressed={preview === !!i}
-              className="rounded-md px-3 py-1 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-              onClick={() => setPreview(!!i)}
+              value={name}
+              size="sm"
+              className="h-7 rounded-md px-3 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
             >
               {name}
-            </button>
+            </ToggleGroupItem>
           ))}
-        </fieldset>
+        </ToggleGroup>
       </header>
       {doc.error && (
         <div role="alert" className="flex flex-wrap gap-3 items-center p-4 text-destructive">

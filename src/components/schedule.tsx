@@ -4,8 +4,21 @@ import { BellPlus, X } from 'lucide-react'
 import { dueFields, instant, type Due } from '../lib/dates'
 import type { Rule } from '../lib/reminders'
 import { Button } from './ui/button'
-import { fieldClass } from './ui/modal'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { useProject } from './projects'
+
+const ruleTypes = [
+  { value: 'absolute', label: 'At date and time' },
+  { value: 'before', label: 'Minutes before' },
+  { value: 'calendar', label: 'Days before' },
+]
+
+const repeatItems = [
+  { value: '', label: 'Does not repeat' },
+  ...frequencies.map((f) => ({ value: f, label: f[0].toUpperCase() + f.slice(1) })),
+]
 
 type Item = Due & { reminders: Rule[] }
 function absolute(at: string, zone: string) {
@@ -68,12 +81,12 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
     return { kind: 'absolute', at: new Date(Date.now() + 3600000).toISOString() }
   }
   return (
-    <fieldset className="grid gap-2 min-w-0">
+    <fieldset className="grid min-w-0 gap-2">
       <div className="grid grid-cols-2 gap-3">
-        <label>
-          Due date
-          <input
-            className={fieldClass}
+        <div className="grid gap-1.5">
+          <Label htmlFor="schedule-date">Due date</Label>
+          <Input
+            id="schedule-date"
             type="date"
             name="date"
             disabled={locked}
@@ -83,18 +96,18 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
               if (!e.target.value) setTime('')
             }}
           />
-        </label>
-        <label>
-          Time (optional)
-          <input
-            className={fieldClass}
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="schedule-time">Time (optional)</Label>
+          <Input
+            id="schedule-time"
             type="time"
             name="time"
             value={time}
             onChange={(e) => setTime(e.target.value)}
             disabled={locked || !date}
           />
-        </label>
+        </div>
       </div>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-subtle">Only you · {zone}</span>
@@ -130,26 +143,32 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
         const value =
           r.kind === 'absolute' ? absolute(r.at, zone) : r.kind === 'before' ? r.minutes : r.days
         return (
-          <div key={i} className="flex flex-wrap gap-1 items-end">
+          <div key={i} className="flex flex-wrap items-end gap-1.5">
             {/* Forms omit a selected option that is disabled, which would shift all later rules. */}
             <input type="hidden" name="rule" value={r.kind} />
-            <select
-              aria-label="Reminder type"
-              className={fieldClass + ' max-w-36'}
+            <Select
               value={r.kind}
-              onChange={(e) => update(newRule(e.target.value))}
+              items={ruleTypes}
+              onValueChange={(next) => {
+                if (next) update(newRule(next))
+              }}
             >
-              <option value="absolute">At date and time</option>
-              <option value="before" disabled={!time}>
-                Minutes before
-              </option>
-              <option value="calendar" disabled={!date}>
-                Days before
-              </option>
-            </select>
-            <input
+              <SelectTrigger aria-label="Reminder type" className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="absolute">At date and time</SelectItem>
+                <SelectItem value="before" disabled={!time}>
+                  Minutes before
+                </SelectItem>
+                <SelectItem value="calendar" disabled={!date}>
+                  Days before
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
               key={r.kind + value}
-              className={fieldClass + ' min-w-20 flex-1'}
+              className="min-w-20 flex-1"
               aria-label="Reminder value"
               required
               name={'value' + i}
@@ -166,10 +185,10 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
               }}
             />
             {r.kind === 'calendar' && (
-              <input
+              <Input
                 type="time"
                 aria-label="Reminder time"
-                className={fieldClass + ' max-w-28'}
+                className="max-w-28"
                 name={'clock' + i}
                 value={r.time}
                 required
@@ -200,19 +219,22 @@ export function RepeatSelect({
   compact?: boolean
 }) {
   return (
-    <select
-      id={compact ? undefined : 'todo-repeat'}
-      name="repeat"
-      aria-label="Repeat"
-      defaultValue={value ?? ''}
-      className={compact ? 'bg-background text-xs ml-2 mb-2 p-1 rounded-md border' : fieldClass}
-    >
-      <option value="">Does not repeat</option>
-      {frequencies.map((f) => (
-        <option key={f} value={f}>
-          {f[0].toUpperCase() + f.slice(1)}
-        </option>
-      ))}
-    </select>
+    <Select name="repeat" defaultValue={value ?? ''} items={repeatItems}>
+      <SelectTrigger
+        id={compact ? undefined : 'todo-repeat'}
+        aria-label="Repeat"
+        size={compact ? 'sm' : 'default'}
+        className={compact ? 'mb-2 ml-2 inline-flex bg-background text-xs' : 'w-full'}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {repeatItems.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

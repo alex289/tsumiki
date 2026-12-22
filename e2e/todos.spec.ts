@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { register } from './passkey'
+import { choose } from './select'
 test('add, edit, complete and reopen a todo', async ({ page }) => {
   await register(page, crypto.randomUUID() + '@example.org')
   await page.goto('/todos')
@@ -75,7 +76,7 @@ test('completing a repeating monthly todo creates its next occurrence only once'
   await open.click()
   const date = page.getByLabel('Due date', { exact: true })
   await date.fill('2099-01-31')
-  await page.getByRole('combobox', { name: 'Repeat' }).selectOption('monthly')
+  await choose(page, page.getByRole('combobox', { name: 'Repeat' }), 'Monthly')
   const save = page.getByRole('button', { name: 'Save todo' })
   await save.click()
   await expect(page.getByText('monthly', { exact: true })).toBeVisible()

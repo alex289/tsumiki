@@ -24,9 +24,15 @@ import {
 } from 'lucide-react'
 import { Modal } from './ui/modal'
 import { useEffect, useState, useRef, lazy, Suspense } from 'react'
+import { Avatar, AvatarFallback } from './ui/avatar'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
+import { Kbd } from './ui/kbd'
+import { Separator } from './ui/separator'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from './ui/sheet'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import { Dialog } from '@base-ui/react/dialog'
 import mark from '../../docs/brand/tsumiki-mark.svg'
 import darkMark from '../../docs/brand/tsumiki-mark-dark.svg'
 
@@ -51,12 +57,12 @@ function Unread() {
   const { view } = useProject()
   if (!view?.unread) return null
   return (
-    <span
+    <Badge
       aria-hidden
-      className="min-w-5 rounded-full bg-brand px-1.5 py-0.5 text-center text-[11px] font-medium leading-4 text-white md:ml-auto"
+      className="min-w-5 bg-brand px-1.5 text-[11px] leading-4 text-white md:ml-auto"
     >
       {view.unread}
-    </span>
+    </Badge>
   )
 }
 function NavLink({ page, indented = false }: { page: Page; indented?: boolean }) {
@@ -66,15 +72,15 @@ function NavLink({ page, indented = false }: { page: Page; indented?: boolean })
       to={page.to}
       search={view?.current ? { project: view.current.id } : {}}
       activeOptions={{ exact: true, includeSearch: false }}
-      className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-secondary-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground aria-[current=page]:font-medium"
+      className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-secondary-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
     >
       {!indented && <page.icon size={16} aria-hidden />}
       {page.label}
       {page.to === '/inbox' && <Unread />}
       {page.to === '/todos' && (
-        <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
+        <Kbd aria-hidden className="ml-auto bg-transparent px-0 text-[11px]">
           Alt T
-        </kbd>
+        </Kbd>
       )}
     </Link>
   )
@@ -87,31 +93,39 @@ function ThemeButton() {
   const [error, setError] = useState(false)
   return (
     <>
-      <Button
-        disabled={!hydrated || pending}
-        variant="outline"
-        size="icon-sm"
-        className="max-md:size-11 max-md:border-0 max-md:bg-transparent"
-        aria-label="Toggle dark mode"
-        title="Toggle dark mode"
-        onClick={async () => {
-          setPending(true)
-          setError(false)
-          try {
-            const theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark'
-            const result = await updateAccount({ data: { action: 'theme', theme } })
-            if (result.error) setError(true)
-            else await router.invalidate()
-          } catch {
-            setError(true)
-          } finally {
-            setPending(false)
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              disabled={!hydrated || pending}
+              variant="outline"
+              size="icon-sm"
+              className="max-md:size-11 max-md:border-0 max-md:bg-transparent"
+              aria-label="Toggle dark mode"
+              onClick={async () => {
+                setPending(true)
+                setError(false)
+                try {
+                  const theme = document.documentElement.classList.contains('dark')
+                    ? 'light'
+                    : 'dark'
+                  const result = await updateAccount({ data: { action: 'theme', theme } })
+                  if (result.error) setError(true)
+                  else await router.invalidate()
+                } catch {
+                  setError(true)
+                } finally {
+                  setPending(false)
+                }
+              }}
+            />
           }
-        }}
-      >
-        <Moon className="dark:hidden" />
-        <Sun className="hidden dark:block" />
-      </Button>
+        >
+          <Moon className="dark:hidden" />
+          <Sun className="hidden dark:block" />
+        </TooltipTrigger>
+        <TooltipContent>Toggle dark mode</TooltipContent>
+      </Tooltip>
       {error && (
         <p role="alert" className="text-xs text-destructive">
           Could not save theme.
@@ -205,9 +219,9 @@ export function Navigation({ account }: { account: Account }) {
         >
           <Search />
           Search…
-          <kbd aria-hidden className="ml-auto font-mono text-xs">
+          <Kbd aria-hidden className="ml-auto bg-transparent px-0 font-mono">
             ⌘K
-          </kbd>
+          </Kbd>
         </Button>
         <nav aria-label="General" className="grid gap-0.5">
           {general.map((page) => (
@@ -229,15 +243,17 @@ export function Navigation({ account }: { account: Account }) {
         <div className="mt-auto grid gap-1">
           <NavLink page={settings} />
           <div className="flex items-center gap-2.5 px-2.5 py-1">
-            <span className="grid size-[22px] shrink-0 place-items-center rounded-full bg-border text-[10px] font-semibold">
-              {account.name.slice(0, 2).toUpperCase()}
-            </span>
+            <Avatar size="sm" className="size-[22px]">
+              <AvatarFallback className="bg-border text-[10px] font-semibold text-foreground">
+                {account.name.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
             <span className="flex-1 truncate">{account.name}</span>
             <ThemeButton />
           </div>
         </div>
       </aside>
-      <div className="flex items-center pl-4 pr-2 h-16 md:hidden">
+      <div className="flex h-16 items-center pr-2 pl-4 md:hidden">
         <WorkspaceMenu account={account} mobile />
         <Button
           className="size-11"
@@ -254,7 +270,7 @@ export function Navigation({ account }: { account: Account }) {
       </div>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t bg-background h-[calc(68px+env(safe-area-inset-bottom))] pt-1 pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-10 flex h-[calc(68px+env(safe-area-inset-bottom))] border-t bg-background pt-1 pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
       >
         {mobile.map(({ to, label, icon: Icon }) => (
           <Link
@@ -276,7 +292,7 @@ export function Navigation({ account }: { account: Account }) {
           </Link>
         ))}
         <button
-          className="flex flex-1 flex-col justify-center items-center gap-1 text-[11px] text-subtle"
+          className="flex flex-1 flex-col items-center justify-center gap-1 text-[11px] text-subtle"
           onClick={() => setMore(true)}
           aria-expanded={more}
         >
@@ -284,37 +300,37 @@ export function Navigation({ account }: { account: Account }) {
           More
         </button>
       </nav>
-      {more && (
-        <Dialog.Root open onOpenChange={setMore}>
-          <Dialog.Portal>
-            <Dialog.Backdrop className="fixed inset-0 z-20 bg-black/35" />
-            <Dialog.Popup className="fixed inset-x-0 bottom-0 z-30 rounded-t-xl border-t bg-background p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg">
-              <div className="flex justify-between items-center mb-2 px-2">
-                <Dialog.Title className="font-semibold">More</Dialog.Title>
-                <Dialog.Close className="min-h-10 px-2 text-subtle">Close</Dialog.Close>
+      <Sheet open={more} onOpenChange={setMore}>
+        <SheetContent
+          side="bottom"
+          className="gap-1 rounded-t-xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
+          <SheetHeader className="px-2 py-2">
+            <SheetTitle>More</SheetTitle>
+          </SheetHeader>
+          {[general[0], project[1], settings].map(({ to, icon: Icon, label }) => (
+            <Link
+              className="flex h-12 items-center gap-3 rounded-md px-2 hover:bg-accent"
+              key={to}
+              to={to}
+              search={view?.current ? { project: view.current.id } : {}}
+              onClick={() => setMore(false)}
+            >
+              <Icon size={18} />
+              {label}
+            </Link>
+          ))}
+          {view?.current && view.canManage && (
+            <>
+              <Separator className="my-1" />
+              <div className="flex items-center justify-between px-2 py-2">
+                Project statuses
+                <StatusSettings />
               </div>
-              {[general[0], project[1], settings].map(({ to, icon: Icon, label }) => (
-                <Link
-                  className="flex items-center px-2 h-12 gap-3 hover:bg-accent rounded-md"
-                  key={to}
-                  to={to}
-                  search={view?.current ? { project: view.current.id } : {}}
-                  onClick={() => setMore(false)}
-                >
-                  <Icon size={18} />
-                  {label}
-                </Link>
-              ))}
-              {view?.current && view.canManage && (
-                <div className="px-2 flex items-center justify-between border-t mt-2 pt-3">
-                  Project statuses
-                  <StatusSettings />
-                </div>
-              )}
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
-      )}
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
       {open && <CommandPalette close={() => setOpen(false)} />}
     </>
   )
@@ -405,91 +421,86 @@ function CommandPalette({ close }: { close: () => void }) {
       entries.push(option)
     }
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open) close()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/35" />
-        <Dialog.Popup
-          initialFocus={input}
-          className="fixed top-[15dvh] left-1/2 z-50 w-[min(36rem,92vw)] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover shadow-lg"
+      <DialogContent
+        showCloseButton={false}
+        initialFocus={input}
+        className="top-[15dvh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[36rem]"
+      >
+        <DialogTitle className="sr-only">Search pages</DialogTitle>
+        <Autocomplete.Root
+          items={entries}
+          filter={null}
+          value={value}
+          onValueChange={setValue}
+          inline
+          open
+          autoHighlight="always"
+          itemToStringValue={(item) => item.label}
         >
-          <Dialog.Title className="sr-only">Search pages</Dialog.Title>
-          <Autocomplete.Root
-            items={entries}
-            filter={null}
-            value={value}
-            onValueChange={setValue}
-            inline
-            open
-            autoHighlight="always"
-            itemToStringValue={(item) => item.label}
-          >
-            <div className="flex items-center gap-2 border-b px-4">
-              <Search className="size-4 text-muted-foreground" />
-              <Autocomplete.Input
-                ref={input}
-                aria-label="Search pages"
-                className="h-12 flex-1 outline-none min-w-0"
-                maxLength={512}
-                placeholder="Search docs, issues, comments, or pages…"
-              />
-              <Dialog.Close
-                className="rounded-sm border px-1.5 py-0.5 font-mono text-xs text-subtle"
-                aria-label="Close"
+          <div className="flex items-center gap-2 border-b px-4">
+            <Search className="size-4 text-muted-foreground" />
+            <Autocomplete.Input
+              ref={input}
+              aria-label="Search pages"
+              className="h-12 min-w-0 flex-1 bg-transparent outline-none"
+              maxLength={512}
+              placeholder="Search docs, issues, comments, or pages…"
+            />
+            <DialogClose render={<Button variant="outline" size="xs" aria-label="Close" />}>
+              <Kbd className="bg-transparent px-0 font-mono">Esc</Kbd>
+            </DialogClose>
+          </div>
+          {pending || failed ? (
+            <output className="block p-3 text-xs text-subtle">
+              {failed ? 'Could not search this workspace.' : 'Searching…'}
+            </output>
+          ) : (
+            <Autocomplete.Empty className="py-6 text-center text-subtle empty:hidden">
+              No results
+            </Autocomplete.Empty>
+          )}
+          <Autocomplete.List className="max-h-[55dvh] overflow-auto p-1">
+            {(item: Option) => (
+              <Autocomplete.Item
+                key={item.id}
+                value={item}
+                className="flex cursor-pointer items-center gap-2 rounded-md p-2 data-highlighted:bg-accent"
+                render={
+                  <Link
+                    to={item.to}
+                    search={item.search}
+                    hash={item.hash}
+                    onClick={close}
+                    tabIndex={-1}
+                  />
+                }
               >
-                Esc
-              </Dialog.Close>
-            </div>
-            {pending || failed ? (
-              <output className="block p-3 text-xs text-subtle">
-                {failed ? 'Could not search this workspace.' : 'Searching…'}
-              </output>
-            ) : (
-              <Autocomplete.Empty className="text-center text-subtle py-6 empty:hidden">
-                No results
-              </Autocomplete.Empty>
+                <item.icon size={16} className="shrink-0 text-subtle" />
+                <span className="grid min-w-0 flex-1">
+                  <span className="truncate">{item.label}</span>
+                  {item.snippet && (
+                    <span className="truncate text-xs text-subtle">{item.snippet}</span>
+                  )}
+                </span>
+                {item.context && (
+                  <span className="max-w-[35%] truncate text-xs text-subtle">{item.context}</span>
+                )}
+                {item.id === '/todos' && (
+                  <Kbd aria-hidden className="ml-auto bg-transparent px-0 text-[11px]">
+                    Alt T
+                  </Kbd>
+                )}
+              </Autocomplete.Item>
             )}
-            <Autocomplete.List className="max-h-[55dvh] overflow-auto p-1">
-              {(item: Option) => (
-                <Autocomplete.Item
-                  key={item.id}
-                  value={item}
-                  className="flex cursor-pointer items-center gap-2 rounded-md p-2 data-highlighted:bg-accent"
-                  render={
-                    <Link
-                      to={item.to}
-                      search={item.search}
-                      hash={item.hash}
-                      onClick={close}
-                      tabIndex={-1}
-                    />
-                  }
-                >
-                  <item.icon size={16} className="shrink-0 text-subtle" />
-                  <span className="min-w-0 flex-1 grid">
-                    <span className="truncate">{item.label}</span>
-                    {item.snippet && (
-                      <span className="truncate text-xs text-subtle">{item.snippet}</span>
-                    )}
-                  </span>
-                  {item.context && (
-                    <span className="max-w-[35%] truncate text-xs text-subtle">{item.context}</span>
-                  )}
-                  {item.id === '/todos' && (
-                    <kbd aria-hidden className="ml-auto text-[11px] text-muted-foreground">
-                      Alt T
-                    </kbd>
-                  )}
-                </Autocomplete.Item>
-              )}
-            </Autocomplete.List>
-          </Autocomplete.Root>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </Autocomplete.List>
+        </Autocomplete.Root>
+      </DialogContent>
+    </Dialog>
   )
 }

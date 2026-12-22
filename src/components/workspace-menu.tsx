@@ -1,13 +1,18 @@
 import { useProject } from './projects'
-import { Menu } from '@base-ui/react/menu'
 import { useHydrated, useNavigate } from '@tanstack/react-router'
 import { Check, ChevronsUpDown, Plus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { updateAccount } from '../lib/account'
 import type { Account } from '../server/domain/workspaces'
-
-const item =
-  'flex w-full cursor-pointer items-center gap-2.5 rounded-md p-2 text-left outline-none data-highlighted:bg-accent'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu'
 
 function WorkspaceLabel({ workspace }: { workspace: Account['workspaces'][number] }) {
   return (
@@ -51,22 +56,22 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
   }
   return (
     <div className="min-w-0 max-md:flex-1">
-      <Menu.Root>
-        <Menu.Trigger
+      <DropdownMenu>
+        <DropdownMenuTrigger
           disabled={!hydrated}
           aria-label={
             current
               ? 'Switch project or workspace, ' + current.name + ', ' + active.name
               : 'Switch workspace, ' + active.name
           }
-          className="flex h-11 w-full items-center gap-2.5 md:rounded-md md:border bg-background md:px-2.5"
+          className="flex h-11 w-full items-center gap-2.5 bg-background md:rounded-md md:border md:px-2.5"
         >
           {current ? (
             <>
-              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand font-bold text-white text-xs">
+              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white">
                 {current.key[0]}
               </span>
-              <span className="text-left leading-tight min-w-0">
+              <span className="min-w-0 text-left leading-tight">
                 <span className="block truncate text-[17px] font-semibold tracking-tight">
                   {current.name}
                 </span>
@@ -77,64 +82,64 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
             <WorkspaceLabel workspace={active} />
           )}
           <ChevronsUpDown size={14} className="text-muted-foreground" />
-        </Menu.Trigger>
-        <Menu.Portal>
-          <Menu.Positioner align="start" sideOffset={4} className="z-20">
-            <Menu.Popup className="max-h-[var(--available-height)] w-[var(--anchor-width)] overflow-auto rounded-lg border bg-popover p-1 shadow-lg">
-              {mobile && view && view.projects.length > 0 && (
-                <>
-                  <div className="px-2 pt-2 pb-1 text-xs text-muted-foreground">Projects</div>
-                  {view.projects.map((p) => (
-                    <Menu.Item
-                      className={item}
-                      key={p.id}
-                      onClick={() => navigate({ to: '/', search: { project: p.id } })}
-                    >
-                      <span className="truncate">{p.name}</span>
-                      {current?.id === p.id && <Check size={14} />}
-                    </Menu.Item>
-                  ))}
-                  {view.canManage && (
-                    <Menu.Item className={item} onClick={createProject}>
-                      <Plus size={16} />
-                      New project
-                    </Menu.Item>
-                  )}
-                  <Menu.Separator className="my-1 border-t" />
-                </>
-              )}
-              <div className="px-2 pt-2 pb-1 text-xs text-muted-foreground">Workspaces</div>
-              {account.workspaces.map((workspace) => (
-                <Menu.Item
-                  className={item}
-                  key={workspace.id}
-                  onClick={() => switchTo(workspace.id)}
-                >
-                  <WorkspaceLabel workspace={workspace} />
-                  {active.id === workspace.id && <Check size={14} />}
-                </Menu.Item>
-              ))}
-              <Menu.Separator className="my-1 border-t" />
-              <Menu.Item
-                className={item}
-                onClick={() => navigate({ to: '/settings', hash: 'create-workspace' })}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" sideOffset={4} className="w-(--anchor-width)">
+          {mobile && view && view.projects.length > 0 && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Projects</DropdownMenuLabel>
+                {view.projects.map((p) => (
+                  <DropdownMenuItem
+                    key={p.id}
+                    className="gap-2.5 p-2"
+                    onClick={() => navigate({ to: '/', search: { project: p.id } })}
+                  >
+                    <span className="truncate">{p.name}</span>
+                    {current?.id === p.id && <Check size={14} className="ml-auto" />}
+                  </DropdownMenuItem>
+                ))}
+                {view.canManage && (
+                  <DropdownMenuItem className="gap-2.5 p-2" onClick={createProject}>
+                    <Plus size={16} />
+                    New project
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+            {account.workspaces.map((workspace) => (
+              <DropdownMenuItem
+                key={workspace.id}
+                className="gap-2.5 p-2"
+                onClick={() => switchTo(workspace.id)}
               >
-                <Plus size={16} />
-                Create workspace
-              </Menu.Item>
-              {!active.personalOwnerId && account.active.role !== 'member' && (
-                <Menu.Item
-                  className={item}
-                  onClick={() => navigate({ to: '/settings', hash: 'invite' })}
-                >
-                  <UserPlus size={16} />
-                  Invite members
-                </Menu.Item>
-              )}
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+                <WorkspaceLabel workspace={workspace} />
+                {active.id === workspace.id && <Check size={14} />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2.5 p-2"
+            onClick={() => navigate({ to: '/settings', hash: 'create-workspace' })}
+          >
+            <Plus size={16} />
+            Create workspace
+          </DropdownMenuItem>
+          {!active.personalOwnerId && account.active.role !== 'member' && (
+            <DropdownMenuItem
+              className="gap-2.5 p-2"
+              onClick={() => navigate({ to: '/settings', hash: 'invite' })}
+            >
+              <UserPlus size={16} />
+              Invite members
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {error && (
         <p role="alert" className="mt-1 text-xs text-destructive">
           Unable to switch workspaces.

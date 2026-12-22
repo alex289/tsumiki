@@ -8,7 +8,10 @@ import { changeDoc } from '../lib/doc-api'
 import { useProject } from './projects'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { Modal, fieldClass } from './ui/modal'
+import { Label } from './ui/label'
+import { Modal } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 type Node = NonNullable<ProjectView['library']>['nodes'][number]
 type Edit = { kind: Node['kind']; node?: Node }
@@ -27,35 +30,54 @@ export function DocActions({ compact = false }: { compact?: boolean }) {
   const [edit, setEdit] = useState<Edit>()
   const { view } = useProject()
   if (!view?.library) return null
+  const folderBtn = (
+    <Button
+      size={compact ? 'icon-xs' : 'sm'}
+      variant={compact ? 'ghost' : 'outline'}
+      aria-label="New folder"
+      onClick={() => setEdit({ kind: 'folder' })}
+    >
+      <FolderPlus />
+      {!compact && 'New folder'}
+    </Button>
+  )
+  const docBtn = (
+    <Button
+      size={compact ? 'icon-xs' : 'sm'}
+      variant={compact ? 'ghost' : 'default'}
+      aria-label="New doc"
+      onClick={() => setEdit({ kind: 'doc' })}
+    >
+      {compact ? (
+        <Plus />
+      ) : (
+        <>
+          <FilePlus2 />
+          New doc
+        </>
+      )}
+    </Button>
+  )
   return (
     <>
       <Sketch compact={compact} />
-      <Button
-        size={compact ? 'icon-xs' : 'sm'}
-        variant={compact ? 'ghost' : 'outline'}
-        aria-label="New folder"
-        title="New folder"
-        onClick={() => setEdit({ kind: 'folder' })}
-      >
-        <FolderPlus />
-        {!compact && 'New folder'}
-      </Button>
-      <Button
-        size={compact ? 'icon-xs' : 'sm'}
-        variant={compact ? 'ghost' : 'default'}
-        aria-label="New doc"
-        title="New doc"
-        onClick={() => setEdit({ kind: 'doc' })}
-      >
-        {compact ? (
-          <Plus />
-        ) : (
-          <>
-            <FilePlus2 />
-            New doc
-          </>
-        )}
-      </Button>
+      {compact ? (
+        <>
+          <Tooltip>
+            <TooltipTrigger render={folderBtn} />
+            <TooltipContent>New folder</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger render={docBtn} />
+            <TooltipContent>New doc</TooltipContent>
+          </Tooltip>
+        </>
+      ) : (
+        <>
+          {folderBtn}
+          {docBtn}
+        </>
+      )}
       {edit && <NodeForm edit={edit} close={() => setEdit(undefined)} />}
     </>
   )
@@ -81,7 +103,7 @@ export function DocTree() {
               <Button
                 size="icon-xs"
                 variant="ghost"
-                className="shrink-0 md:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+                className="shrink-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 md:opacity-0"
                 aria-label={'Rename or move ' + node.title}
                 onClick={() => setEdit({ kind: node.kind, node })}
               >
@@ -89,8 +111,8 @@ export function DocTree() {
               </Button>
             )
             return node.kind === 'folder' ? (
-              <details key={node.id} open className="relative group/folder">
-                <summary className="flex items-center gap-1 list-none py-1.5 pl-1 pr-6 rounded-md cursor-pointer hover:bg-accent">
+              <details key={node.id} open className="group/folder relative">
+                <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md py-1.5 pr-6 pl-1 hover:bg-accent">
                   <ChevronRight size={14} className="shrink-0 group-open/folder:rotate-90" />
                   <span className="truncate">{node.title}</span>
                 </summary>
@@ -102,13 +124,13 @@ export function DocTree() {
                 key={node.id}
                 className={
                   'group/row flex items-center rounded-md ' +
-                  (selected ? 'text-agent bg-brand/10 font-medium' : 'hover:bg-accent')
+                  (selected ? 'bg-brand/10 font-medium text-agent' : 'hover:bg-accent')
                 }
               >
                 <Link
                   to="/docs"
                   search={{ project, doc: node.id }}
-                  className="py-1.5 pl-2 min-w-0 flex-1 truncate"
+                  className="min-w-0 flex-1 truncate py-1.5 pl-2"
                 >
                   {node.title}
                 </Link>
@@ -126,7 +148,7 @@ export function DocTree() {
   }
   return (
     <nav aria-label="Document tree" className="border-t pt-3 text-[13px]">
-      <div className="flex items-center mb-1 pl-2 text-xs text-subtle">
+      <div className="mb-1 flex items-center pl-2 text-xs text-subtle">
         <span className="mr-auto">Docs</span>
         {doc && <DocActions compact />}
       </div>
@@ -145,6 +167,12 @@ function NodeForm({ edit: { kind, node }, close }: { edit: Edit; close: () => vo
   const { nodes, selected } = view.library
   const projectId = view.current.id
   const action = node ? 'Rename or move ' + kind : 'New ' + kind
+  const folderItems = [
+    { value: '', label: 'Project root' },
+    ...nodes
+      .filter((n) => n.kind === 'folder' && n.id !== node?.id)
+      .map((n) => ({ value: n.id, label: folderPath(nodes, n.id) })),
+  ]
   return (
     <Modal title={action} onClose={close}>
       <form
@@ -182,27 +210,29 @@ function NodeForm({ edit: { kind, node }, close }: { edit: Edit; close: () => vo
           }
         }}
       >
-        <label htmlFor="node-title">
-          {kind === 'doc' ? 'Doc title' : 'Folder name'}
+        <div className="grid gap-1.5">
+          <Label htmlFor="node-title">{kind === 'doc' ? 'Doc title' : 'Folder name'}</Label>
           <Input id="node-title" name="title" defaultValue={node?.title} required />
-        </label>
-        <label>
-          Parent folder
-          <select
-            className={fieldClass}
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="node-parent">Parent folder</Label>
+          <Select
             name="parentId"
             defaultValue={(node ? node.parentId : selected?.parentId) ?? ''}
+            items={folderItems}
           >
-            <option value="">Project root</option>
-            {nodes
-              .filter((n) => n.kind === 'folder' && n.id !== node?.id)
-              .map((n) => (
-                <option key={n.id} value={n.id}>
-                  {folderPath(nodes, n.id)}
-                </option>
+            <SelectTrigger id="node-parent" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {folderItems.map((n) => (
+                <SelectItem key={n.value} value={n.value}>
+                  {n.label}
+                </SelectItem>
               ))}
-          </select>
-        </label>
+            </SelectContent>
+          </Select>
+        </div>
         {error && (
           <p role="alert" className="text-destructive">
             {error}

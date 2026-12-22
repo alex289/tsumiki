@@ -5,6 +5,7 @@ const baseURL = 'http://localhost:3177'
 export default defineConfig({
   testDir: './e2e',
   workers: 1,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   webServer: {
     command:

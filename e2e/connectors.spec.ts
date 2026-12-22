@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { register } from './passkey'
+import { choose } from './select'
 
 test('manage a source, edit local work and reconnect without duplicating an issue', async ({
   page,
@@ -16,11 +17,11 @@ test('manage a source, edit local work and reconnect without duplicating an issu
   await page.goto('/settings/integrations')
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await click('Connect Azure DevOps')
-  await modal.getByLabel('Process template').selectOption('Scrum')
-  await expect(modal.getByLabel('Map Committed')).toHaveValue('In Progress')
+  await choose(page, modal.getByRole('combobox', { name: 'Process template' }), 'Scrum')
+  await expect(modal.getByRole('combobox', { name: 'Map Committed' })).toHaveText('In Progress')
   await modal.getByLabel('Custom state').fill('Verified')
   await click('Add state')
-  await modal.getByLabel('Map Verified').selectOption('Done')
+  await choose(page, modal.getByRole('combobox', { name: 'Map Verified' }), 'Done')
   await click('Close')
   await click('Connect GitHub')
   await modal.getByLabel('Repository').fill('fixture/web')
@@ -28,8 +29,8 @@ test('manage a source, edit local work and reconnect without duplicating an issu
   await expect(modal.getByLabel('Poll every (minutes)')).toHaveValue('5')
   await click('Add mapping')
   await modal.getByLabel('GitHub login 1').fill('contributor')
-  await modal.getByLabel('Workspace member 1').selectOption({ index: 1 })
-  await modal.getByLabel('Enable signed webhook').check()
+  await choose(page, modal.getByRole('combobox', { name: 'Workspace member 1' }), 1)
+  await modal.getByRole('checkbox', { name: 'Enable signed webhook' }).check()
   await click('Connect')
   await expect(modal.getByLabel('Signing secret')).toHaveValue(/^[0-9a-f]{64}$/)
   await click('Done')
@@ -52,7 +53,7 @@ test('manage a source, edit local work and reconnect without duplicating an issu
   await expect(modal.getByRole('combobox', { name: 'Assignee' })).toBeDisabled()
   await expect(modal.getByLabel('Due date')).toBeDisabled()
   await expect(modal.getByLabel('Due date')).toHaveValue('2029-01-03')
-  await expect(modal.getByRole('combobox', { name: 'Assignee' })).not.toHaveValue('')
+  await expect(modal.getByRole('combobox', { name: 'Assignee' })).not.toHaveText('Unassigned')
   await modal.getByLabel('Story points').fill('5')
   await click('Save changes')
   await expect(modal).toHaveCount(0)
@@ -92,7 +93,7 @@ test('Azure custom states and due dates are reflected in issue details', async (
   await modal.getByLabel('Personal access token').fill('fixture-pat')
   await modal.getByLabel('Custom state').fill('In review')
   await modal.getByRole('button', { name: 'Add state' }).click()
-  await modal.getByLabel('Map In review').selectOption('In Progress')
+  await choose(page, modal.getByRole('combobox', { name: 'Map In review' }), 'In Progress')
   await modal.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sync now' })).toBeVisible()
   await page.goto(board)

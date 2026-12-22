@@ -2,7 +2,14 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useProject } from '../components/projects'
 import { Button } from '../components/ui/button'
-import { fieldClass } from '../components/ui/modal'
+import { Label } from '../components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select'
 import { authorizeClient } from '../lib/grants'
 export const Route = createFileRoute('/authorize')({ component: Authorize })
 function Authorize() {
@@ -35,6 +42,10 @@ function Authorize() {
       setFailed(true)
     }
   }
+  const projectItems = [
+    { value: '', label: 'Entire workspace' },
+    ...(view?.projects.map((p) => ({ value: p.id, label: p.name })) ?? []),
+  ]
   return (
     <section className="mx-auto max-w-lg space-y-5 p-8 text-sm">
       <h1 className="text-xl font-semibold">Authorize MCP access</h1>
@@ -48,7 +59,7 @@ function Authorize() {
             <strong>{client.name}</strong> wants to act as {account.email} in{' '}
             <strong>{account.active.name}</strong>. Only approve clients you trust.
           </p>
-          <div className="bg-muted space-y-2 rounded-lg p-4">
+          <div className="space-y-2 rounded-lg bg-muted p-4">
             <p className="break-all">Client ID · {client.clientId}</p>
             <p className="break-all">Return to · {client.redirect}</p>
           </div>
@@ -57,21 +68,25 @@ function Authorize() {
             {client.scopes.includes('write') && <li>Create and edit issues, comments and docs</li>}
             {client.scopes.includes('offline_access') && <li>Renew access while you’re away</li>}
           </ul>
-          <label className="block">
-            Project access
-            <select
-              className={fieldClass}
+          <div className="grid gap-1.5">
+            <Label htmlFor="authorize-project">Project access</Label>
+            <Select
               value={projectId}
-              onChange={(e) => setProject(e.target.value)}
+              items={projectItems}
+              onValueChange={(value) => setProject(value ?? '')}
             >
-              <option value="">Entire workspace</option>
-              {view?.projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger id="authorize-project" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {projectItems.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex justify-end gap-2">
             <Button disabled={busy} variant="outline" onClick={() => choose(false)}>
               Deny

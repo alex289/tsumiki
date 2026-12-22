@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { register } from './passkey'
+import { choose } from './select'
 
 test('create an API key, use it at the advertised endpoint and revoke access', async ({
   page,
@@ -38,11 +39,15 @@ test('manage a filtered Discord destination without revealing its URL', async ({
   await page.goto('/settings/integrations')
   await page.getByRole('button', { name: 'Add destination' }).click()
   await page.getByLabel('Destination name').fill('Releases')
-  await page.getByLabel('Send notifications for').selectOption('workspace')
+  await choose(
+    page,
+    page.getByRole('combobox', { name: 'Send notifications for' }),
+    'Entire workspace',
+  )
   await page
     .getByLabel('Discord webhook URL')
     .fill('https://discord.com/api/webhooks/1234/fake-token')
-  await page.getByLabel('Comments', { exact: true }).check()
+  await page.getByRole('checkbox', { name: 'Comments', exact: true }).check()
   await page.getByRole('button', { name: 'Save destination' }).click()
   await expect(page.getByText('Releases')).toBeVisible()
   await expect(page.getByText('Comments', { exact: true })).toBeVisible()

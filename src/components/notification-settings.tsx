@@ -3,6 +3,8 @@ import { Link } from '@tanstack/react-router'
 import { channels, channelLabels, enabled, groups, groupLabels } from '../lib/notifications'
 import { preferences } from '../lib/notification-api'
 import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 
 export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
   const [view, setView] = useState<Awaited<ReturnType<typeof preferences>>>()
@@ -34,37 +36,39 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
             )
           }}
         >
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-subtle">
-                  <th className="pb-2 text-left font-medium" scope="col">
-                    Event
-                  </th>
-                  {channels.map((channel) => (
-                    <th key={channel} scope="col" className="px-1 pb-2 text-xs font-medium">
-                      {channelLabels[channel]}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((group) => (
-                  <tr key={group} className="border-t">
-                    <th scope="row" className="py-2 text-left font-normal">
-                      {groupLabels[group]}
-                    </th>
-                    {channels.map((channel) => {
-                      const available = view.configured.includes(channel)
-                      return (
-                        <td key={channel} className="text-center">
-                          <input
-                            type="checkbox"
-                            className="size-4 cursor-pointer align-middle accent-brand disabled:cursor-not-allowed"
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="h-auto px-0 pb-2 text-subtle" scope="col">
+                  Event
+                </TableHead>
+                {channels.map((channel) => (
+                  <TableHead
+                    key={channel}
+                    scope="col"
+                    className="h-auto px-1 pb-2 text-center text-xs text-subtle"
+                  >
+                    {channelLabels[channel]}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groups.map((group) => (
+                <TableRow key={group} className="hover:bg-transparent">
+                  <TableCell className="px-0 py-2 font-normal" scope="row">
+                    {groupLabels[group]}
+                  </TableCell>
+                  {channels.map((channel) => {
+                    const available = view.configured.includes(channel)
+                    return (
+                      <TableCell key={channel} className="py-2 text-center">
+                        <div className="inline-flex justify-center">
+                          <Checkbox
                             aria-label={groupLabels[group] + ' · ' + channelLabels[channel]}
                             disabled={!available || state === 'saving'}
                             checked={available && enabled(view.settings, channel, group)}
-                            onChange={(event) => {
+                            onCheckedChange={(checked) => {
                               setState('ready')
                               setView({
                                 ...view,
@@ -72,20 +76,20 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
                                   ...view.settings,
                                   [channel]: {
                                     ...view.settings[channel],
-                                    [group]: event.target.checked,
+                                    [group]: checked,
                                   },
                                 },
                               })
                             }}
                           />
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </div>
+                      </TableCell>
+                    )
+                  })}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={state === 'saving'}>
               Save notifications

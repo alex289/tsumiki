@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
 import { useNavigate } from '@tanstack/react-router'
 import { Network, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { useProject } from './projects'
 import { Button } from './ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
 import type { ProjectView } from '../server/domain/projects'
 
@@ -80,20 +80,20 @@ export function Graph() {
   const { view } = useProject()
   if (!view?.library || !view.current) return null
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger render={<Button variant="outline" aria-label="Graph" />}>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="outline" aria-label="Graph" />}>
         <Network />
         Graph
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-30 bg-black/35" />
-        <Dialog.Popup className="fixed inset-3 md:inset-[6%] z-40 flex flex-col rounded-xl border bg-background shadow-lg overflow-hidden">
-          {open && (
-            <Canvas library={view.library} project={view.current.id} close={() => setOpen(false)} />
-          )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      </DialogTrigger>
+      <DialogContent
+        showCloseButton={false}
+        className="inset-3 top-3 left-3 flex h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-none md:inset-[6%] md:top-[6%] md:left-[6%] md:h-[88dvh] md:w-[88vw]"
+      >
+        {open && (
+          <Canvas library={view.library} project={view.current.id} close={() => setOpen(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 function Canvas({
@@ -114,8 +114,8 @@ function Canvas({
   const matches = (node: Node) => node.title.toLowerCase().includes(query.trim().toLowerCase())
   return (
     <>
-      <div className="flex items-center flex-wrap gap-2 p-4 border-b">
-        <Dialog.Title className="font-semibold mr-auto">Document graph</Dialog.Title>
+      <div className="flex flex-wrap items-center gap-2 border-b p-4">
+        <DialogTitle className="mr-auto font-semibold">Document graph</DialogTitle>
         <Input
           className="max-w-48"
           aria-label="Find a document"
@@ -141,11 +141,11 @@ function Canvas({
         >
           <ZoomIn />
         </Button>
-        <Dialog.Close aria-label="Close graph" className="p-2">
-          <X size={16} />
-        </Dialog.Close>
+        <DialogClose render={<Button size="icon-sm" variant="ghost" aria-label="Close graph" />}>
+          <X />
+        </DialogClose>
       </div>
-      <div className="flex-1 overflow-auto grid bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[18px_18px]">
+      <div className="grid flex-1 overflow-auto bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[18px_18px]">
         {nodes.size ? (
           <svg
             aria-label="Document links"

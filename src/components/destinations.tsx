@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react'
 import { BellRing, Plus, Send } from 'lucide-react'
 import { useProject } from './projects'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
+import { Card, CardContent } from './ui/card'
+import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
-import { Modal, fieldClass } from './ui/modal'
+import { Label } from './ui/label'
+import { Modal } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { manageDestinations } from '../lib/notification-api'
 import {
   defaultSharedEvents,
@@ -12,6 +17,11 @@ import {
   sharedEventLabels,
   type DestinationCommand,
 } from '../lib/notifications'
+
+const channelItems = [
+  { value: 'discord', label: 'Discord' },
+  { value: 'webhook', label: 'Outgoing webhook' },
+]
 
 type Entries = NonNullable<Awaited<ReturnType<typeof manageDestinations>>['entries']>
 type Entry = Entries[number]
@@ -67,221 +77,256 @@ export function Destinations() {
       setBusy(false)
     }
   }
+  const scopeItems = [
+    { value: 'personal', label: 'Only me' },
+    ...(role !== 'member'
+      ? [
+          { value: 'workspace', label: 'Entire workspace' },
+          { value: 'project', label: 'One project' },
+        ]
+      : []),
+  ]
+  const projectItems = [
+    { value: '', label: 'Select a project' },
+    ...(view?.projects.map((p) => ({ value: p.id, label: p.name })) ?? []),
+  ]
   const feedback = error && (
     <p role="alert" className="text-destructive">
       {error}
     </p>
   )
   return (
-    <section className="grid min-w-0 gap-4 rounded-xl border p-5 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <BellRing className="size-4 text-agent" />
-          Discord and webhooks
-        </h2>
-        <Button variant="outline" onClick={() => show('new')} disabled={busy || !entries}>
-          <Plus />
-          Add destination
-        </Button>
-      </div>
-      <p className="text-subtle">
-        Personal destinations follow your notification settings across workspaces. Shared
-        destinations use their own event filters.
-      </p>
-      {entries?.map((entry) => (
-        <div key={entry.id} className="grid gap-3 border-t pt-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-36 flex-1 wrap-anywhere">
-              <p className="font-medium">{entry.name}</p>
-              <p className="text-xs text-subtle">
-                {entry.scope === 'personal'
-                  ? 'Personal'
-                  : entry.scope === 'workspace'
-                    ? account.active.name
-                    : view?.projects.find((p) => p.id === entry.projectId)?.name}{' '}
-                · {entry.channel === 'discord' ? 'Discord' : 'Webhook'} · {entry.hint}
-              </p>
-              {entry.lastError ? (
-                <p className="text-xs text-destructive">{entry.lastError}</p>
-              ) : (
-                entry.lastSentAt && (
-                  <p className="text-xs text-subtle">
-                    Last sent{' '}
-                    {entry.lastSentAt.toLocaleString('en', { timeZone: account.timeZone })}
-                  </p>
-                )
-              )}
-            </div>
-            <Button
-              disabled={busy}
-              variant="outline"
-              onClick={() => run({ action: 'test', workspaceId, id: entry.id })}
-            >
-              <Send />
-              Send test
-            </Button>
-            <Button disabled={busy} variant="outline" onClick={() => show(entry)}>
-              Edit
-            </Button>
-          </div>
-          {entry.scope !== 'personal' && (
-            <div className="flex flex-wrap gap-2">
-              {entry.events.map((e) => (
-                <span className="rounded-full border px-2 py-1 text-xs" key={e}>
-                  {sharedEventLabels[e]}
-                </span>
-              ))}
-              {!entry.events.length && 'No events selected'}
-            </div>
-          )}
+    <Card className="min-w-0 py-0 shadow-xs">
+      <CardContent className="grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <BellRing className="size-4 text-agent" />
+            Discord and webhooks
+          </h2>
+          <Button variant="outline" onClick={() => show('new')} disabled={busy || !entries}>
+            <Plus />
+            Add destination
+          </Button>
         </div>
-      ))}
-      {!dialog && feedback}
-      {notice && <output>{notice}</output>}
-      {dialog && (
-        <Modal
-          title={editing ? 'Edit destination' : 'Add destination'}
-          onClose={() => {
-            if (!busy) show()
-          }}
-        >
-          <form
-            className="grid gap-4 p-5 text-sm"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const form = new FormData(event.currentTarget)
-              const name = form.get('name')
-              const events = form.getAll('events')
-              const data = destinationCommand.safeParse(
-                editing
-                  ? { action: 'update', workspaceId, id: editing.id, name, events }
-                  : {
-                      action: 'create',
-                      workspaceId,
-                      name,
-                      events,
-                      scope,
-                      channel,
-                      projectId: form.get('project') || undefined,
-                      url: form.get('url'),
-                    },
-              )
-              if (data.success) void run(data.data)
-              else setError('Check the name, destination and URL.')
-            }}
-          >
-            <label htmlFor="destination-name" className="grid gap-1.5">
-              Destination name
-              <Input
-                required
-                name="name"
-                id="destination-name"
-                maxLength={64}
-                defaultValue={editing?.name}
-              />
-            </label>
-            {!editing && (
-              <>
-                <label className="grid gap-1.5">
-                  Channel
-                  <select
-                    className={fieldClass}
-                    value={channel}
-                    onChange={(event) => setChannel(event.target.value as Entry['channel'])}
-                  >
-                    <option value="discord">Discord</option>
-                    <option value="webhook">Outgoing webhook</option>
-                  </select>
-                </label>
-                <label className="grid gap-1.5">
-                  Send notifications for
-                  <select
-                    className={fieldClass}
-                    value={scope}
-                    onChange={(e) => setScope(e.target.value as Entry['scope'])}
-                  >
-                    <option value="personal">Only me</option>
-                    {role !== 'member' && (
-                      <>
-                        <option value="workspace">Entire workspace</option>
-                        <option value="project">One project</option>
-                      </>
-                    )}
-                  </select>
-                </label>
-                {scope === 'project' && (
-                  <label className="grid gap-1.5">
-                    Project
-                    <select required className={fieldClass} name="project">
-                      <option value="">Select a project</option>
-                      {view?.projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+        <p className="text-subtle">
+          Personal destinations follow your notification settings across workspaces. Shared
+          destinations use their own event filters.
+        </p>
+        {entries?.map((entry) => (
+          <div key={entry.id} className="grid gap-3 border-t pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-36 flex-1 wrap-anywhere">
+                <p className="font-medium">{entry.name}</p>
+                <p className="text-xs text-subtle">
+                  {entry.scope === 'personal'
+                    ? 'Personal'
+                    : entry.scope === 'workspace'
+                      ? account.active.name
+                      : view?.projects.find((p) => p.id === entry.projectId)?.name}{' '}
+                  · {entry.channel === 'discord' ? 'Discord' : 'Webhook'} · {entry.hint}
+                </p>
+                {entry.lastError ? (
+                  <p className="text-xs text-destructive">{entry.lastError}</p>
+                ) : (
+                  entry.lastSentAt && (
+                    <p className="text-xs text-subtle">
+                      Last sent{' '}
+                      {entry.lastSentAt.toLocaleString('en', { timeZone: account.timeZone })}
+                    </p>
+                  )
                 )}
-                <label className="grid gap-1.5" htmlFor="destination-url">
-                  {channel === 'discord' ? 'Discord webhook URL' : 'Webhook URL'}
-                  <Input
-                    required
-                    autoComplete="off"
-                    type="password"
-                    id="destination-url"
-                    name="url"
-                    maxLength={2048}
-                    placeholder={
-                      channel === 'discord'
-                        ? 'https://discord.com/api/webhooks/…'
-                        : 'https://example.org/notify'
-                    }
-                  />
-                </label>
-              </>
-            )}
-            {scope !== 'personal' && (
-              <fieldset className="flex flex-wrap gap-2">
-                <legend className="mb-2">Events</legend>
-                {sharedEvents.map((e) => (
-                  <label
-                    key={e}
-                    className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
-                  >
-                    <input
-                      type="checkbox"
-                      name="events"
-                      defaultChecked={(editing?.events ?? defaultSharedEvents).includes(e)}
-                      value={e}
-                    />
-                    {sharedEventLabels[e]}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-            {feedback}
-            <div className="flex flex-wrap justify-end gap-2">
-              {editing && (
-                <Button
-                  disabled={busy}
-                  type="button"
-                  className="mr-auto text-destructive"
-                  variant="outline"
-                  onClick={() => {
-                    if (window.confirm('Remove this destination and its queued messages?'))
-                      void run({ action: 'remove', workspaceId, id: editing.id })
-                  }}
-                >
-                  Remove
-                </Button>
-              )}
-              <Button disabled={busy} type="submit">
-                Save destination
+              </div>
+              <Button
+                disabled={busy}
+                variant="outline"
+                onClick={() => run({ action: 'test', workspaceId, id: entry.id })}
+              >
+                <Send />
+                Send test
+              </Button>
+              <Button disabled={busy} variant="outline" onClick={() => show(entry)}>
+                Edit
               </Button>
             </div>
-          </form>
-        </Modal>
-      )}
-    </section>
+            {entry.scope !== 'personal' && (
+              <div className="flex flex-wrap gap-2">
+                {entry.events.map((e) => (
+                  <Badge variant="outline" className="font-normal" key={e}>
+                    {sharedEventLabels[e]}
+                  </Badge>
+                ))}
+                {!entry.events.length && 'No events selected'}
+              </div>
+            )}
+          </div>
+        ))}
+        {!dialog && feedback}
+        {notice && <output>{notice}</output>}
+        {dialog && (
+          <Modal
+            title={editing ? 'Edit destination' : 'Add destination'}
+            onClose={() => {
+              if (!busy) show()
+            }}
+          >
+            <form
+              className="grid gap-4 p-5 text-sm"
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                const name = form.get('name')
+                const events = form.getAll('events')
+                const data = destinationCommand.safeParse(
+                  editing
+                    ? { action: 'update', workspaceId, id: editing.id, name, events }
+                    : {
+                        action: 'create',
+                        workspaceId,
+                        name,
+                        events,
+                        scope,
+                        channel,
+                        projectId: form.get('project') || undefined,
+                        url: form.get('url'),
+                      },
+                )
+                if (data.success) void run(data.data)
+                else setError('Check the name, destination and URL.')
+              }}
+            >
+              <div className="grid gap-1.5">
+                <Label htmlFor="destination-name">Destination name</Label>
+                <Input
+                  required
+                  name="name"
+                  id="destination-name"
+                  maxLength={64}
+                  defaultValue={editing?.name}
+                />
+              </div>
+              {!editing && (
+                <>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="destination-channel">Channel</Label>
+                    <Select
+                      value={channel}
+                      items={channelItems}
+                      onValueChange={(value) => {
+                        if (value) setChannel(value as Entry['channel'])
+                      }}
+                    >
+                      <SelectTrigger id="destination-channel" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {channelItems.map((c) => (
+                          <SelectItem key={c.value} value={c.value}>
+                            {c.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="destination-scope">Send notifications for</Label>
+                    <Select
+                      value={scope}
+                      items={scopeItems}
+                      onValueChange={(value) => {
+                        if (value) setScope(value as Entry['scope'])
+                      }}
+                    >
+                      <SelectTrigger id="destination-scope" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {scopeItems.map((s) => (
+                          <SelectItem key={s.value} value={s.value}>
+                            {s.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {scope === 'project' && (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="destination-project">Project</Label>
+                      <Select name="project" defaultValue="" required items={projectItems}>
+                        <SelectTrigger id="destination-project" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {projectItems.map((p) => (
+                            <SelectItem key={p.value} value={p.value}>
+                              {p.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="destination-url">
+                      {channel === 'discord' ? 'Discord webhook URL' : 'Webhook URL'}
+                    </Label>
+                    <Input
+                      required
+                      autoComplete="off"
+                      type="password"
+                      id="destination-url"
+                      name="url"
+                      maxLength={2048}
+                      placeholder={
+                        channel === 'discord'
+                          ? 'https://discord.com/api/webhooks/…'
+                          : 'https://example.org/notify'
+                      }
+                    />
+                  </div>
+                </>
+              )}
+              {scope !== 'personal' && (
+                <fieldset className="flex flex-wrap gap-2">
+                  <legend className="mb-2 text-sm font-medium">Events</legend>
+                  {sharedEvents.map((e) => (
+                    <Label
+                      key={e}
+                      className="cursor-pointer rounded-full border px-2.5 py-1 text-xs font-normal"
+                    >
+                      <Checkbox
+                        name="events"
+                        defaultChecked={(editing?.events ?? defaultSharedEvents).includes(e)}
+                        value={e}
+                      />
+                      {sharedEventLabels[e]}
+                    </Label>
+                  ))}
+                </fieldset>
+              )}
+              {feedback}
+              <div className="flex flex-wrap justify-end gap-2">
+                {editing && (
+                  <Button
+                    disabled={busy}
+                    type="button"
+                    className="mr-auto text-destructive"
+                    variant="outline"
+                    onClick={() => {
+                      if (window.confirm('Remove this destination and its queued messages?'))
+                        void run({ action: 'remove', workspaceId, id: editing.id })
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
+                <Button disabled={busy} type="submit">
+                  Save destination
+                </Button>
+              </div>
+            </form>
+          </Modal>
+        )}
+      </CardContent>
+    </Card>
   )
 }

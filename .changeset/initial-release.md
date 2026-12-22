@@ -2,11 +2,11 @@
 'tsumiki': minor
 ---
 
-First release of Tsumiki, a self-hosted issue tracker and Markdown workspace.
+Initial release of Tsumiki, a self-hosted issue tracker and Markdown workspace.
 
-- Organize projects in personal and shared workspaces with passkeys, optional OIDC, and invitations.
-- Track issues on a live board or list, with custom statuses, labels, relations, and comments.
-- Write Markdown docs with autosave, wikilinks, backlinks, and full-text search.
-- Manage todos, deadlines, reminders, and an inbox across workspaces.
-- Use the mobile board, install Tsumiki on a home screen, and choose a light, dark, or system theme.
-- Run a single container on amd64 or arm64 with automatic SQLite migrations and online backups.
+- Organize projects in personal and shared workspaces with passkeys, optional OIDC, invitations, and member management.
+- Track issues on a live board or filterable list with custom statuses, saved views, labels, relations, comments, and activity history.
+- Write Markdown docs with autosave, wikilinks, backlinks, Mermaid diagrams, Excalidraw sketches, a document graph, Obsidian vault ZIP transfer, and full-text search.
+- Manage todos, recurring schedules, private calendar subscriptions, reminders, an inbox, and Discord or generic webhooks across workspaces.
+- Connect GitHub and Azure DevOps issue sources and let AI agents work via OAuth or API-key scoped MCP access.
+- Run a single multi-arch container (amd64/arm64) with automatic SQLite migrations and online backups.

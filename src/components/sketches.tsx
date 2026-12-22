@@ -1,12 +1,13 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
-import { Dialog } from '@base-ui/react/dialog'
 import { Pencil, PenTool } from 'lucide-react'
 import { useProject } from './projects'
 import { changeSketch } from '../lib/doc-api'
 import { sketchName } from '../lib/sketch'
 import { Button } from './ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
-import { fieldClass } from './ui/modal'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { folderPath } from './doc-tree'
 import { titleKey } from '../lib/docs'
 
@@ -63,27 +64,44 @@ export function Sketch({
   if (name && !ref) return <span className="text-subtle">Missing sketch · {name}</span>
   const current = item?.id === id ? item : undefined
   const nodes = view?.library?.nodes ?? []
+  const folderItems = [
+    { value: '', label: 'Project root' },
+    ...nodes
+      .filter((n) => n.kind === 'folder')
+      .map((n) => ({ value: n.id, label: folderPath(nodes, n.id) })),
+  ]
   const show = () => {
     // Fetch the latest revision on every open, keeping in-progress edits stable during SSE updates.
     if (name) setItem(undefined)
     setError('')
     setOpen(true)
   }
+  const newSketchButton = (
+    <Button
+      size={compact ? 'icon-xs' : 'sm'}
+      aria-label="New sketch"
+      variant={compact ? 'ghost' : 'outline'}
+      onClick={show}
+    >
+      <PenTool />
+      {!compact && 'New sketch'}
+    </Button>
+  )
   return (
     <>
       {embed ? (
         <button
-          className="block my-4 w-full text-left rounded-xl border overflow-hidden hover:border-brand"
+          className="my-4 block w-full overflow-hidden rounded-xl border text-left hover:border-brand"
           onClick={show}
         >
           <span className="flex items-center gap-2 px-3 py-2 text-xs">
             <Pencil size={14} />
-            <span className="truncate font-mono flex-1">{ref?.name}</span>
+            <span className="flex-1 truncate font-mono">{ref?.name}</span>
             <span className="rounded-md border px-3 py-1">Edit</span>
           </span>
           {current ? (
             <img
-              className="block w-full max-h-[32rem] object-contain border-t bg-muted p-3 dark:invert dark:bg-white"
+              className="block max-h-[32rem] w-full border-t bg-muted object-contain p-3 dark:bg-white dark:invert"
               alt={current.name}
               src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(current.svg)}
             />
@@ -93,26 +111,22 @@ export function Sketch({
         </button>
       ) : name ? (
         <button
-          className="flex items-center w-full text-left gap-2 px-2 py-1.5 hover:bg-accent rounded-md"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
           onClick={show}
         >
           <Pencil size={13} />
           <span className="truncate">{name}</span>
         </button>
+      ) : compact ? (
+        <Tooltip>
+          <TooltipTrigger render={newSketchButton} />
+          <TooltipContent>New sketch</TooltipContent>
+        </Tooltip>
       ) : (
-        <Button
-          size={compact ? 'icon-xs' : 'sm'}
-          title="New sketch"
-          aria-label="New sketch"
-          variant={compact ? 'ghost' : 'outline'}
-          onClick={show}
-        >
-          <PenTool />
-          {!compact && 'New sketch'}
-        </Button>
+        newSketchButton
       )}
       {open && (
-        <Dialog.Root
+        <Dialog
           open
           onOpenChange={(value, details) => {
             // Excalidraw uses Escape itself, for example to finish a text element.
@@ -126,89 +140,88 @@ export function Sketch({
             setOpen(value)
           }}
         >
-          <Dialog.Portal>
-            <Dialog.Backdrop className="fixed inset-0 z-40 bg-background" />
-            <Dialog.Popup className="fixed inset-0 z-50 bg-background flex flex-col text-sm">
-              <div className="flex items-center gap-3 p-3 pr-32 min-h-15 flex-wrap border-b">
-                <Dialog.Close className="text-subtle hover:underline">Cancel</Dialog.Close>
-                <Dialog.Title className="font-semibold truncate">
-                  {name ?? 'New sketch'}
-                </Dialog.Title>
-                {name ? (
-                  <code className="truncate text-xs">![[{name}]]</code>
-                ) : (
-                  <>
-                    <Input
-                      aria-label="Sketch name"
-                      className="max-w-52"
-                      placeholder="Sketch name"
-                      value={title}
-                      onChange={(event) => setTitle(event.target.value)}
-                    />
-                    <select
-                      aria-label="Sketch folder"
-                      className={fieldClass + ' max-w-48'}
-                      value={parent}
-                      onChange={(e) => setParent(e.target.value)}
-                    >
-                      <option value="">Project root</option>
-                      {nodes
-                        .filter((n) => n.kind === 'folder')
-                        .map((n) => (
-                          <option key={n.id} value={n.id}>
-                            {folderPath(nodes, n.id)}
-                          </option>
-                        ))}
-                    </select>
-                  </>
-                )}
-              </div>
-              {error && (
-                <p role="alert" className="px-4 py-2 text-destructive">
-                  {error}
-                </p>
-              )}
-              {(!name || current) && (
-                <Suspense fallback={<output>Loading editor…</output>}>
-                  <Drawing
-                    scene={current?.scene}
-                    changed={(value) => {
-                      changed.current = value
-                    }}
-                    save={async (drawing) => {
-                      const parsed = sketchName.safeParse(
-                        title.trim().replace(/\.excalidraw$/i, '') + '.excalidraw',
-                      )
-                      if (!current && !parsed.success) {
-                        setError('Enter a sketch name without slashes or brackets.')
-                        return
-                      }
-                      const scope = { workspaceId, projectId, ...drawing }
-                      const result = await changeSketch({
-                        data: current
-                          ? { ...scope, action: 'save', id: current.id, revision: current.revision }
-                          : {
-                              ...scope,
-                              action: 'create',
-                              name: parsed.data!,
-                              parentId: parent || null,
-                            },
-                      })
-                      if (!result.item) {
-                        setError(result.error)
-                        return
-                      }
-                      setItem(result.item)
-                      setTitle('')
-                      setOpen(false)
-                      await reload()
-                    }}
+          <DialogContent
+            showCloseButton={false}
+            className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-background p-0 text-sm ring-0 sm:max-w-none"
+          >
+            <div className="flex min-h-15 flex-wrap items-center gap-3 border-b p-3 pr-32">
+              <DialogClose render={<Button variant="ghost" size="sm" />}>Cancel</DialogClose>
+              <DialogTitle className="truncate font-semibold">{name ?? 'New sketch'}</DialogTitle>
+              {name ? (
+                <code className="truncate text-xs">![[{name}]]</code>
+              ) : (
+                <>
+                  <Input
+                    aria-label="Sketch name"
+                    className="max-w-52"
+                    placeholder="Sketch name"
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
                   />
-                </Suspense>
+                  <Select
+                    value={parent}
+                    items={folderItems}
+                    onValueChange={(value) => setParent(value ?? '')}
+                  >
+                    <SelectTrigger aria-label="Sketch folder" className="w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {folderItems.map((n) => (
+                        <SelectItem key={n.value} value={n.value}>
+                          {n.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </>
               )}
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
+            </div>
+            {error && (
+              <p role="alert" className="px-4 py-2 text-destructive">
+                {error}
+              </p>
+            )}
+            {(!name || current) && (
+              <Suspense fallback={<output>Loading editor…</output>}>
+                <Drawing
+                  scene={current?.scene}
+                  changed={(value) => {
+                    changed.current = value
+                  }}
+                  save={async (drawing) => {
+                    const parsed = sketchName.safeParse(
+                      title.trim().replace(/\.excalidraw$/i, '') + '.excalidraw',
+                    )
+                    if (!current && !parsed.success) {
+                      setError('Enter a sketch name without slashes or brackets.')
+                      return
+                    }
+                    const scope = { workspaceId, projectId, ...drawing }
+                    const result = await changeSketch({
+                      data: current
+                        ? { ...scope, action: 'save', id: current.id, revision: current.revision }
+                        : {
+                            ...scope,
+                            action: 'create',
+                            name: parsed.data!,
+                            parentId: parent || null,
+                          },
+                    })
+                    if (!result.item) {
+                      setError(result.error)
+                      return
+                    }
+                    setItem(result.item)
+                    setTitle('')
+                    setOpen(false)
+                    await reload()
+                  }}
+                />
+              </Suspense>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
     </>
   )

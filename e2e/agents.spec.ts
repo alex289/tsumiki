@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import { register } from './passkey'
+import { choose } from './select'
 
 test('OAuth consent lets an agent move an issue with visible attribution', async ({
   page,
@@ -46,7 +47,7 @@ test('OAuth consent lets an agent move an issue with visible attribution', async
   await page.route(redirect_uri + '*', (route) => route.fulfill({ body: 'Connected' }))
   await page.goto(metadata.authorization_endpoint + '?' + params)
   await expect(page.getByText('Build agent', { exact: true })).toBeVisible()
-  await page.getByLabel('Project access').selectOption({ label: 'Website' })
+  await choose(page, page.getByRole('combobox', { name: 'Project access' }), 'Website')
   await page.getByRole('button', { name: 'Allow access' }).click()
   await page.waitForURL(redirect_uri + '*')
   const code = new URL(page.url()).searchParams.get('code')!

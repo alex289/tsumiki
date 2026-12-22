@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { register } from './passkey'
+import { choose } from './select'
 
 async function createProject(page: Page) {
   await register(page, crypto.randomUUID() + '@example.org')
@@ -75,13 +76,9 @@ test('the issue list combines status, label, priority and assignee filters', asy
   await createIssue(page, 'Regular task')
   await page.getByRole('button', { name: 'New issue' }).click()
   await page.getByLabel('Issue title').fill('Review landing page')
-  await page.getByRole('combobox', { name: 'Priority', exact: true }).selectOption('High')
-  await page
-    .getByRole('combobox', { name: 'Status', exact: true })
-    .selectOption({ label: 'In Progress' })
-  await page
-    .getByRole('combobox', { name: 'Assignee', exact: true })
-    .selectOption({ label: 'Tester' })
+  await choose(page, page.getByRole('combobox', { name: 'Priority', exact: true }), 'High')
+  await choose(page, page.getByRole('combobox', { name: 'Status', exact: true }), 'In Progress')
+  await choose(page, page.getByRole('combobox', { name: 'Assignee', exact: true }), 'Tester')
   await page.getByRole('button', { name: 'New label' }).click()
   await page.getByLabel('Label name').fill('Design')
   await page.getByRole('button', { name: 'Create label' }).click()
@@ -97,11 +94,11 @@ test('the issue list combines status, label, priority and assignee filters', asy
     ['Assignee', 'Tester'],
     ['Label', 'Design'],
   ]) {
-    await page.getByRole('combobox', { name: field, exact: true }).selectOption({ label: value })
+    await choose(page, page.getByRole('combobox', { name: field, exact: true }), value)
     await expect(page.getByText('WEB-2')).toBeVisible()
     await expect(page.getByText('WEB-1')).toHaveCount(0)
   }
-  await page.getByRole('combobox', { name: 'Priority' }).selectOption('Low')
+  await choose(page, page.getByRole('combobox', { name: 'Priority' }), 'Low')
   await expect(page.getByText('No issues match these filters')).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByText('WEB-1')).toBeVisible()
@@ -122,9 +119,7 @@ test('issue detail links, comments, edits and activity survive reloads', async (
   await page.getByRole('button', { name: 'Post comment' }).click()
   await expect(page.locator('article strong').filter({ hasText: 'great' })).toBeVisible()
   await page.getByRole('button', { name: 'Edit status' }).click()
-  await page
-    .getByRole('combobox', { name: 'Status', exact: true })
-    .selectOption({ label: 'Review' })
+  await choose(page, page.getByRole('combobox', { name: 'Status', exact: true }), 'Review')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('moved from Todo to Review')).toBeVisible()
   await page.reload()
@@ -178,9 +173,9 @@ test('mobile board switches status by tap and swipe and creates in the active co
   })
   await expect(page.getByRole('heading', { name: 'In Progress' })).toBeVisible()
   await page.getByRole('button', { name: 'Issue in In Progress' }).click()
-  await expect(
-    page.getByRole('dialog').getByRole('combobox', { name: 'Status' }).locator('option:checked'),
-  ).toHaveText('In Progress')
+  await expect(page.getByRole('dialog').getByRole('combobox', { name: 'Status' })).toHaveText(
+    'In Progress',
+  )
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await page.getByRole('button', { name: 'More', exact: true }).click()
@@ -215,10 +210,7 @@ test('empty assignment and board states give way to a real issue', async ({ page
   await expect(page.getByText('No issues assigned to you')).toBeVisible()
   await page.keyboard.press('c')
   await page.getByLabel('Issue title').fill('Review new assignment')
-  await page
-    .getByRole('dialog')
-    .getByRole('combobox', { name: 'Assignee' })
-    .selectOption({ label: 'Tester' })
+  await choose(page, page.getByRole('dialog').getByRole('combobox', { name: 'Assignee' }), 'Tester')
   await page.getByRole('button', { name: 'Create issue' }).click()
   await page.getByRole('button', { name: /Review new assignment/ }).click()
   await expect(page.getByRole('heading', { name: 'Review new assignment' })).toBeVisible()
@@ -231,7 +223,7 @@ test('a saved list view reopens from the board with its original filters', async
   await page.getByRole('link', { name: 'List', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Filter' }).click()
-  await page.getByRole('combobox', { name: 'Priority' }).selectOption('High')
+  await choose(page, page.getByRole('combobox', { name: 'Priority' }), 'High')
   await page.getByRole('button', { name: 'Save view' }).click()
   await page.getByLabel('View name').fill('Important')
   await page.getByRole('button', { name: 'Create view' }).click()
@@ -239,12 +231,10 @@ test('a saved list view reopens from the board with its original filters', async
   await page.getByRole('link', { name: 'Board', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Filter' }).click()
-  await page
-    .getByRole('combobox', { name: 'Saved view' })
-    .selectOption({ label: 'Important · List' })
+  await choose(page, page.getByRole('combobox', { name: 'Saved view' }), 'Important · List')
   await expect(page.getByText('No issues match these filters')).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Priority' })).toHaveValue('High')
+  await expect(page.getByRole('combobox', { name: 'Priority' })).toHaveText('High')
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByText('Regular task')).toBeVisible()
 })

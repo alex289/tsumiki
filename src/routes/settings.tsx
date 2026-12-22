@@ -12,19 +12,37 @@ import { Check, Copy, LogOut, Plus, UserPlus, X } from 'lucide-react'
 import { authRequest } from '../components/account-access'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
+import { Card, CardContent } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { Label } from '../components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group'
 import { updateAccount } from '../lib/account'
 import { actionSchema, themes, registrationModes } from '../lib/workspace'
 
 export const Route = createFileRoute('/settings')({ component: Settings })
 
-const selectClass = 'h-9 max-w-full rounded-md border bg-background px-2.5 text-sm'
+const roleItems = [
+  { value: 'member', label: 'Member' },
+  { value: 'admin', label: 'Admin' },
+]
+const modeLabels = { open: 'Open', invite: 'Invite only', 'oidc-only': 'OIDC only' } as const
+const modeItems = registrationModes.map((mode) => ({ value: mode, label: modeLabels[mode] }))
 const buttonClass = 'h-9 gap-2 text-[13px]'
+
 function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
     <section id={id} className="scroll-mt-5">
       <h2 className="mb-3 text-lg font-semibold tracking-tight">{title}</h2>
-      <div className="grid gap-4 rounded-xl border p-5 shadow-xs">{children}</div>
+      <Card className="py-0 shadow-xs">
+        <CardContent className="grid gap-4 p-5">{children}</CardContent>
+      </Card>
     </section>
   )
 }
@@ -122,12 +140,12 @@ function Settings() {
             onSubmit={(event) => submit(event, 'profile')}
             className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
           >
-            <label htmlFor="name" className="grid gap-1.5">
-              Display name
+            <div className="grid gap-1.5">
+              <Label htmlFor="name">Display name</Label>
               <Input name="name" id="name" required maxLength={100} defaultValue={account.name} />
-            </label>
-            <label htmlFor="zone" className="grid gap-1.5">
-              Time zone
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="zone">Time zone</Label>
               <Input
                 id="zone"
                 name="timeZone"
@@ -135,7 +153,7 @@ function Settings() {
                 required
                 defaultValue={account.timeZone}
               />
-            </label>
+            </div>
             <datalist id="zones">
               {hydrated &&
                 ['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
@@ -149,22 +167,29 @@ function Settings() {
             </Button>
           </form>
           {feedback('profile')}
-          <fieldset disabled={pending}>
-            <legend className="mb-1.5">Theme</legend>
-            <div className="inline-flex rounded-lg bg-accent p-1">
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium">Theme</span>
+            <ToggleGroup
+              aria-label="Theme"
+              disabled={pending}
+              spacing={0}
+              value={[account.theme]}
+              onValueChange={(values) => {
+                if (values[0]) void save({ action: 'theme', theme: values[0] }, 'theme')
+              }}
+              className="inline-flex rounded-lg bg-accent p-1"
+            >
               {themes.map((theme) => (
-                <button
+                <ToggleGroupItem
                   key={theme}
-                  type="button"
-                  aria-pressed={account.theme === theme}
-                  className="min-h-9 rounded-md px-4 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:shadow-xs aria-pressed:text-foreground"
-                  onClick={() => save({ action: 'theme', theme }, 'theme')}
+                  value={theme}
+                  className="min-h-9 rounded-md px-4 text-[13px] text-subtle aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
                 >
                   {theme[0].toUpperCase() + theme.slice(1)}
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
-          </fieldset>
+            </ToggleGroup>
+          </div>
           {feedback('theme')}
         </Section>
         <Section title="Default reminders" id="reminders">
@@ -173,7 +198,7 @@ function Settings() {
             zone.
           </p>
           <form
-            className="flex flex-wrap gap-3 items-end"
+            className="flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
               e.preventDefault()
               const data = new FormData(e.currentTarget)
@@ -187,8 +212,8 @@ function Settings() {
               )
             }}
           >
-            <label htmlFor="default-minutes">
-              Minutes before timed deadlines
+            <div className="grid gap-1.5">
+              <Label htmlFor="default-minutes">Minutes before timed deadlines</Label>
               <Input
                 type="number"
                 min={0}
@@ -197,16 +222,16 @@ function Settings() {
                 name="minutes"
                 defaultValue={account.defaults.timedMinutes ?? ''}
               />
-            </label>
-            <label htmlFor="default-time">
-              Time on all-day deadlines
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="default-time">Time on all-day deadlines</Label>
               <Input
                 id="default-time"
                 type="time"
                 name="time"
                 defaultValue={account.defaults.allDayTime ?? ''}
               />
-            </label>
+            </div>
             <Button type="submit" disabled={pending}>
               Save reminders
             </Button>
@@ -237,26 +262,34 @@ function Settings() {
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {active.role === 'owner' && person.role !== 'owner' ? (
-                    <select
-                      className={selectClass}
+                    <Select
                       disabled={pending}
-                      aria-label={'Role for ' + person.email}
                       value={person.role}
-                      onChange={(event) =>
-                        save(
-                          {
-                            action: 'role',
-                            role: event.target.value,
-                            workspaceId: active.id,
-                            memberId: person.id,
-                          },
-                          'role',
-                        )
-                      }
+                      items={roleItems}
+                      onValueChange={(value) => {
+                        if (value)
+                          void save(
+                            {
+                              action: 'role',
+                              role: value,
+                              workspaceId: active.id,
+                              memberId: person.id,
+                            },
+                            'role',
+                          )
+                      }}
                     >
-                      <option value="member">Member</option>
-                      <option value="admin">Admin</option>
-                    </select>
+                      <SelectTrigger aria-label={'Role for ' + person.email} className="w-28">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {roleItems.map((r) => (
+                          <SelectItem key={r.value} value={r.value}>
+                            {r.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   ) : (
                     <span className="text-[13px] text-subtle capitalize">{person.role}</span>
                   )}
@@ -329,8 +362,8 @@ function Settings() {
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => submit(event, 'invite')}
               >
-                <label htmlFor="recipient" className="grid flex-1 gap-1.5">
-                  Invite by email address
+                <div className="grid flex-1 gap-1.5">
+                  <Label htmlFor="recipient">Invite by email address</Label>
                   <Input
                     id="recipient"
                     required
@@ -338,11 +371,19 @@ function Settings() {
                     type="email"
                     placeholder="name@example.com"
                   />
-                </label>
-                <select name="role" className={selectClass} aria-label="Invitation role">
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                </select>
+                </div>
+                <Select name="role" defaultValue="member" items={roleItems}>
+                  <SelectTrigger aria-label="Invitation role" className="w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roleItems.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Button type="submit" disabled={pending} className={buttonClass}>
                   <UserPlus />
                   Create invite link
@@ -350,9 +391,9 @@ function Settings() {
               </form>
               {link ? (
                 <div className="grid gap-2">
-                  <label htmlFor="invite-link" className="text-[13px] text-subtle">
+                  <Label htmlFor="invite-link" className="text-[13px] font-normal text-subtle">
                     Share this link privately with the invited person.
-                  </label>
+                  </Label>
                   <div className="flex gap-2">
                     <Input
                       id="invite-link"
@@ -388,10 +429,10 @@ function Settings() {
             className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => submit(event, 'create')}
           >
-            <label htmlFor="workspace-name" className="grid flex-1 gap-1.5">
-              Workspace name
+            <div className="grid flex-1 gap-1.5">
+              <Label htmlFor="workspace-name">Workspace name</Label>
               <Input name="name" id="workspace-name" required maxLength={100} />
-            </label>
+            </div>
             <Button className={buttonClass} disabled={pending} type="submit">
               <Plus />
               Create workspace
@@ -413,21 +454,25 @@ function Settings() {
               className="flex flex-wrap items-center gap-2"
               onSubmit={(event) => submit(event, 'registration')}
             >
-              <label className="mr-auto" htmlFor="registration">
+              <Label className="mr-auto font-normal" htmlFor="registration">
                 Registration
-              </label>
-              <select
-                name="mode"
-                className={selectClass}
-                id="registration"
-                defaultValue={policy.mode}
-              >
-                {registrationModes.map((mode) => (
-                  <option key={mode} value={mode} disabled={mode === 'oidc-only' && !policy.oidc}>
-                    {{ open: 'Open', invite: 'Invite only', 'oidc-only': 'OIDC only' }[mode]}
-                  </option>
-                ))}
-              </select>
+              </Label>
+              <Select name="mode" defaultValue={policy.mode} items={modeItems}>
+                <SelectTrigger id="registration" className="w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {modeItems.map((item) => (
+                    <SelectItem
+                      key={item.value}
+                      value={item.value}
+                      disabled={item.value === 'oidc-only' && !policy.oidc}
+                    >
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button type="submit" className={buttonClass} disabled={pending}>
                 Save registration
               </Button>

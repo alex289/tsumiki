@@ -9,7 +9,9 @@ import {
 } from '@simplewebauthn/browser'
 import { z } from 'zod'
 import { Button } from './ui/button'
+import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
+import { Label } from './ui/label'
 import { inviteSchema, type Invite } from '../lib/workspace'
 import { updateAccount, type loadAccount } from '../lib/account'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
@@ -45,13 +47,15 @@ export function AccountAccess({ view, children }: { view: View; children: React.
           <img alt="" src={icon} width={34} height={34} />
           tsumiki
         </div>
-        <div className="rounded-xl border bg-card p-7 shadow-xs">
-          {view.account && invite ? (
-            <AcceptInvite email={view.account.email} invite={invite} />
-          ) : (
-            <Login key={invite?.invitationId} policy={view.policy} invite={invite} />
-          )}
-        </div>
+        <Card className="py-0 shadow-xs">
+          <CardContent className="p-7">
+            {view.account && invite ? (
+              <AcceptInvite email={view.account.email} invite={invite} />
+            ) : (
+              <Login key={invite?.invitationId} policy={view.policy} invite={invite} />
+            )}
+          </CardContent>
+        </Card>
       </div>
     </main>
   )
@@ -212,8 +216,8 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         }}
       >
         {create && (
-          <label htmlFor="name" className="grid gap-1.5 font-medium">
-            Name
+          <div className="grid gap-1.5">
+            <Label htmlFor="name">Name</Label>
             <Input
               disabled={!hydrated || busy}
               id="name"
@@ -222,10 +226,10 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
               required
               maxLength={100}
             />
-          </label>
+          </div>
         )}
-        <label htmlFor="email" className="grid gap-1.5 font-medium">
-          Email
+        <div className="grid gap-1.5">
+          <Label htmlFor="email">Email</Label>
           <Input
             disabled={!hydrated || busy}
             id="email"
@@ -235,10 +239,10 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
             maxLength={254}
             required
           />
-        </label>
+        </div>
         {setup && (
-          <label htmlFor="setupToken" className="grid gap-1.5 font-medium">
-            Setup token
+          <div className="grid gap-1.5">
+            <Label htmlFor="setupToken">Setup token</Label>
             <Input
               disabled={!hydrated || busy}
               id="setupToken"
@@ -247,7 +251,7 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
               autoComplete="off"
               required
             />
-          </label>
+          </div>
         )}
         {error && (
           <p role="alert" className="text-destructive">
