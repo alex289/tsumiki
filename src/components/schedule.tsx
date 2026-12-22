@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { DatePicker } from './date-picker'
 import { frequencies, type Frequency } from '../lib/recurrence'
 import { useState } from 'react'
 import { BellPlus, X } from 'lucide-react'
@@ -21,9 +23,12 @@ const repeatItems = [
 ]
 
 type Item = Due & { reminders: Rule[] }
-function absolute(at: string, zone: string) {
-  const { date, time } = dueFields({ dueAt: new Date(at), dueDate: null }, zone)
-  return date + 'T' + time
+type DraftRule =
+  | Exclude<Rule, { kind: 'absolute' }>
+  | { kind: 'absolute'; date: string; time: string }
+function draft(rule: Rule, zone: string): DraftRule {
+  if (rule.kind !== 'absolute') return rule
+  return { kind: 'absolute', ...dueFields({ dueAt: new Date(rule.at), dueDate: null }, zone) }
 }
 // A deliberate opt-out has to survive a diff against an empty reminder list.
 export function changedFields<T extends object>(initial: object, fields: T, data: FormData) {
@@ -36,7 +41,7 @@ export function changedFields<T extends object>(initial: object, fields: T, data
   )
 }
 
-// Date inputs accept years that the calendar cannot represent.
+// Validate typed dates before converting wall times to instants.
 export function readSchedule(data: FormData, zone: string) {
   try {
     return parseSchedule(data, zone)
@@ -47,13 +52,14 @@ export function readSchedule(data: FormData, zone: string) {
 function parseSchedule(data: FormData, zone: string) {
   const date = String(data.get('date') ?? '')
   const time = String(data.get('time') ?? '')
+  if (date) z.iso.date().parse(date)
   const dueAt = date && time ? instant(date, time, zone) : null
   const dueDate = date && !time ? date : null
   const reminders = data.getAll('rule').map((kind, i): Rule => {
     const value = String(data.get('value' + i))
     if (kind === 'absolute') {
-      const [day, clock] = value.split('T')
-      return { kind, at: instant(day, clock, zone).toISOString() }
+      const day = z.iso.date().parse(value)
+      return { kind, at: instant(day, String(data.get('clock' + i)), zone).toISOString() }
     }
     if (kind === 'calendar')
       return { kind, days: Number(value), time: String(data.get('clock' + i)) }
@@ -68,32 +74,33 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
   const initial = dueFields(item, zone)
   const [date, setDate] = useState(initial.date)
   const [time, setTime] = useState(initial.time)
-  const [rules, setRules] = useState(() => item?.reminders ?? [])
+  const [rules, setRules] = useState(() => item?.reminders.map((rule) => draft(rule, zone)) ?? [])
   const [custom, setCustom] = useState(false)
   const defaultValue = time ? account.defaults.timedMinutes : account.defaults.allDayTime
-  function change(next: Rule[]) {
+  function change(next: DraftRule[]) {
     setCustom(true)
     setRules(next)
   }
-  function newRule(kind: string): Rule {
+  function newRule(kind: string): DraftRule {
     if (kind === 'calendar') return { kind, days: 1, time: '18:00' }
     if (kind === 'before') return { kind, minutes: 30 }
-    return { kind: 'absolute', at: new Date(Date.now() + 3600000).toISOString() }
+    return draft({ kind: 'absolute', at: new Date(Date.now() + 3600000).toISOString() }, zone)
   }
   return (
     <fieldset className="grid min-w-0 gap-2">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3 max-[380px]:grid-cols-1">
         <div className="grid gap-1.5">
           <Label htmlFor="schedule-date">Due date</Label>
-          <Input
+          <DatePicker
             id="schedule-date"
-            type="date"
+            label="Due date"
+            zone={zone}
             name="date"
             disabled={locked}
             value={date}
-            onChange={(e) => {
-              setDate(e.target.value)
-              if (!e.target.value) setTime('')
+            onChange={(next) => {
+              setDate(next)
+              if (!next) setTime('')
             }}
           />
         </div>
@@ -137,13 +144,15 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
           </div>
         )}
       {rules.map((r, i) => {
-        function update(next: Rule) {
+        function update(next: DraftRule) {
           change(rules.map((old, j) => (j === i ? next : old)))
         }
-        const value =
-          r.kind === 'absolute' ? absolute(r.at, zone) : r.kind === 'before' ? r.minutes : r.days
+        const value = r.kind === 'absolute' ? r.date : r.kind === 'before' ? r.minutes : r.days
         return (
-          <div key={i} className="flex flex-wrap items-end gap-1.5">
+          <div
+            key={i}
+            className="flex flex-wrap items-end gap-1.5 max-sm:rounded-md max-sm:bg-muted max-sm:p-2"
+          >
             {/* Forms omit a selected option that is disabled, which would shift all later rules. */}
             <input type="hidden" name="rule" value={r.kind} />
             <Select
@@ -153,7 +162,10 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
                 if (next) update(newRule(next))
               }}
             >
-              <SelectTrigger aria-label="Reminder type" className="w-36">
+              <SelectTrigger
+                aria-label="Reminder type"
+                className="w-36 max-sm:order-first max-sm:w-[calc(100%-2.5rem)]"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -166,29 +178,39 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
                 </SelectItem>
               </SelectContent>
             </Select>
-            <Input
-              key={r.kind + value}
-              className="min-w-20 flex-1"
-              aria-label="Reminder value"
-              required
-              name={'value' + i}
-              type={r.kind === 'absolute' ? 'datetime-local' : 'number'}
-              min={r.kind === 'absolute' ? undefined : 0}
-              defaultValue={value}
-              onBlur={(e) => {
-                if (!e.target.value) return
-                if (r.kind === 'absolute') {
-                  const [day, clock] = e.target.value.split('T')
-                  update({ ...r, at: instant(day, clock, zone).toISOString() })
-                } else if (r.kind === 'before') update({ ...r, minutes: Number(e.target.value) })
-                else update({ ...r, days: Number(e.target.value) })
-              }}
-            />
-            {r.kind === 'calendar' && (
+            {r.kind === 'absolute' ? (
+              <div className="min-w-36 flex-1">
+                <DatePicker
+                  name={'value' + i}
+                  label="Reminder date"
+                  zone={zone}
+                  required
+                  value={r.date}
+                  onChange={(date) => update({ ...r, date })}
+                />
+              </div>
+            ) : (
+              <Input
+                key={r.kind + value}
+                className="min-w-20 flex-1"
+                aria-label="Reminder value"
+                required
+                name={'value' + i}
+                type="number"
+                min={0}
+                defaultValue={value}
+                onBlur={(e) => {
+                  if (!e.target.value) return
+                  if (r.kind === 'before') update({ ...r, minutes: Number(e.target.value) })
+                  else update({ ...r, days: Number(e.target.value) })
+                }}
+              />
+            )}
+            {r.kind !== 'before' && (
               <Input
                 type="time"
                 aria-label="Reminder time"
-                className="max-w-28"
+                className="w-32 max-sm:flex-1"
                 name={'clock' + i}
                 value={r.time}
                 required
@@ -197,6 +219,7 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
             )}
             <Button
               aria-label="Remove reminder"
+              className="max-sm:order-first"
               type="button"
               size="icon"
               variant="ghost"

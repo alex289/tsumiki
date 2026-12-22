@@ -295,11 +295,11 @@ function NewLabel({ done }: { done: (id?: string) => void }) {
             maxLength={64}
             required
           />
-          <input
+          <Input
             name="color"
             aria-label="Label color"
             type="color"
-            className="size-9 shrink-0 rounded-md border bg-background p-0.5"
+            className="size-9 shrink-0 cursor-pointer p-1"
             defaultValue="#0d9488"
           />
         </div>

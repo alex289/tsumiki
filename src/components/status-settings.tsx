@@ -94,9 +94,9 @@ export function StatusSettings() {
                     maxLength={60}
                   />
                 </div>
-                <input
+                <Input
                   aria-label="Status color"
-                  className="size-9 shrink-0 rounded-md border bg-background p-0.5"
+                  className="size-9 shrink-0 cursor-pointer p-1"
                   type="color"
                   name="color"
                   defaultValue={selected?.color ?? '#5b5bd6'}
