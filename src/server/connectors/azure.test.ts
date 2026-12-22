@@ -1,3 +1,4 @@
+import TurndownService from 'turndown'
 import { afterEach, test, expect, vi } from 'vitest'
 import { azure } from './azure'
 import { SyncError } from './interface'
@@ -12,7 +13,10 @@ const fields = {
   'System.AssignedTo': { uniqueName: 'dev@example.com', displayName: 'Developer' },
   'Microsoft.VSTS.Scheduling.DueDate': '2027-02-01T00:00:00Z',
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 test('Services uses project WIQL, encodes the project path and reads complete batches of at most 200', async () => {
   const workItems = Array.from({ length: 200 }, (_, i) => ({ id: i + 1 }))
   const fetch = vi
@@ -75,6 +79,11 @@ test('invalid paths, partial batches and items moved outside the project fail cl
 test('descriptions that are slow to convert keep their text and leave time for other work', async () => {
   const workItems = [{ id: 1 }, { id: 2 }, { id: 3 }]
   const description = 'Visible' + '<div>'.repeat(5000) + 'Text'
+  vi.spyOn(TurndownService.prototype, 'turndown').mockImplementation(() => {
+    for (;;) {
+      // Exceed the per-item conversion budget deterministically regardless of CPU speed.
+    }
+  })
   vi.stubGlobal(
     'fetch',
     vi
