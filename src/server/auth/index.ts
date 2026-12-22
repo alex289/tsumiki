@@ -43,6 +43,7 @@ export function createAuth(db: Database, env: Environment) {
     baseURL: env.TSUMIKI_URL,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     telemetry: { enabled: false },
+    advanced: { ipAddress: { trustedProxies: env.TSUMIKI_TRUSTED_PROXIES } },
     emailAndPassword: { enabled: false },
     account: { encryptOAuthTokens: true, accountLinking: { enabled: false } },
     user: {
@@ -54,9 +55,19 @@ export function createAuth(db: Database, env: Environment) {
     },
     plugins: [
       passkeys(db, env),
-      apiKey({ enableMetadata: true, defaultPrefix: 'tsk_', enableSessionForAPIKeys: false }),
+      apiKey({
+        enableMetadata: true,
+        defaultPrefix: 'tsk_',
+        enableSessionForAPIKeys: false,
+        // The plugin otherwise allows ten requests per key and day.
+        rateLimit: { enabled: false },
+      }),
       ...oauthPlugins(env.TSUMIKI_URL),
-      organization({ requireEmailVerificationOnInvitation: false }),
+      organization({
+        requireEmailVerificationOnInvitation: false,
+        // A new invitation replaces the old link, including the role it granted.
+        cancelPendingInvitationsOnReInvite: true,
+      }),
       ...oidc,
     ],
     databaseHooks: {

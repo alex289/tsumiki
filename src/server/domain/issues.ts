@@ -259,6 +259,8 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
     id,
     reminders,
     values.dueAt !== undefined || values.dueDate !== undefined,
+    // A synced deadline is not a choice of the member who set up the connector.
+    !syncId,
   )
   replaceLabels(tx, workspaceId, id, labelIds)
   return id

@@ -92,7 +92,7 @@ function Issues() {
                           <span className="inline-flex items-center gap-1.5">
                             <Avatar id={i.assigneeId} />
                             {account.members.find((m) => m.userId === i.assigneeId)?.name ??
-                              'Unassigned'}
+                              (i.assigneeId ? 'Former member' : 'Unassigned')}
                           </span>
                         </td>
                       </tr>

@@ -82,7 +82,9 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
       .find(Boolean)
     const assigneeId = assignees.length
       ? (matched ?? null)
-      : localAssigneeId && members.has(localAssigneeId)
+      : localAssigneeId &&
+          // A former member stays assigned until someone changes it, but is not assigned again.
+          (members.has(localAssigneeId) || localAssigneeId === prior?.local.assigneeId)
         ? localAssigneeId
         : null
     const dueAt = sourceDueAt ?? localDueAt
@@ -90,7 +92,7 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
     const dueChanged =
       dueAt?.getTime() !== prior?.local.dueAt?.getTime() ||
       dueDate !== (prior?.local.dueDate ?? null)
-    const fields = { title, body, statusId, assigneeId, ...(dueChanged ? { dueAt, dueDate } : {}) }
+    const fields = { title, body, statusId, ...(dueChanged ? { dueAt, dueDate } : {}) }
     const ref = {
       labels,
       state,
@@ -121,12 +123,18 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
       continue
     }
     const command = prior
-      ? { action: 'update' as const, issueId: prior.local.id, projectId, fields }
+      ? {
+          action: 'update' as const,
+          issueId: prior.local.id,
+          projectId,
+          fields: assigneeId === prior.local.assigneeId ? fields : { ...fields, assigneeId },
+        }
       : {
           action: 'issue' as const,
           projectId,
           fields: {
             ...fields,
+            assigneeId,
             priority: 'None' as const,
             effort: null,
             labelIds: [],

@@ -89,3 +89,27 @@ test('completing a repeating monthly todo creates its next occurrence only once'
   await open.click()
   await expect(date).toHaveValue('2099-03-31')
 })
+test('clearing the time keeps every other reminder intact', async ({ page }) => {
+  await register(page, crypto.randomUUID() + '@example.org')
+  await page.getByRole('link', { name: 'Todos', exact: true }).click()
+  const box = page.getByRole('textbox', { name: 'New todo' })
+  await box.fill('Pack bags')
+  await box.press('Enter')
+  const open = page.getByRole('button', { name: 'Pack bags', exact: true })
+  await open.click()
+  await page.getByLabel('Due date', { exact: true }).fill('2099-04-04')
+  await page.getByRole('button', { name: 'Add reminder' }).click()
+  await page.getByRole('button', { name: 'Add reminder' }).click()
+  await page.getByLabel('Reminder value').nth(1).fill('3')
+  await page.getByRole('button', { name: 'Save todo' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await open.click()
+  await expect(page.getByLabel('Reminder type')).toHaveCount(2)
+  expect(
+    (
+      await page
+        .getByLabel('Reminder value')
+        .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))
+    ).sort(),
+  ).toContain('3')
+})

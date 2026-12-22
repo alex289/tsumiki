@@ -9,8 +9,10 @@ export const changeDoc = createServerFn({ method: 'POST' })
     try {
       return await docAction(context(), data)
     } catch (error) {
-      if (error instanceof WorkspaceError) return { error: error.message }
-      throw error
+      // Database errors include the statement and its values.
+      return {
+        error: error instanceof WorkspaceError ? error.message : 'Could not save your changes.',
+      }
     }
   })
 

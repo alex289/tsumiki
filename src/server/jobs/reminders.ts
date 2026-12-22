@@ -79,7 +79,12 @@ export function deliverDue(db: Database, now = new Date()) {
     .select({ id: organization.id, owner: organization.personalOwnerId })
     .from(organization)
     .all()) {
-    if (db.transaction((tx) => deliver(tx, id, owner, now))) publishChange(db, id)
+    // One workspace that cannot be processed must not hold back the reminders of all others.
+    try {
+      if (db.transaction((tx) => deliver(tx, id, owner, now))) publishChange(db, id)
+    } catch {
+      console.error('Reminder delivery failed for a workspace. Retrying next minute.')
+    }
   }
 }
 

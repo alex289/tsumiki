@@ -1,3 +1,4 @@
+import { FormerMember } from './issue-badges'
 import { RepeatSelect, Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
 import { useProject } from './projects'
@@ -8,7 +9,9 @@ import { priorities, todoFields } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 export type Todo = ProjectView['todos'][number]
 
-export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
+export function TodoForm({ todo: initialTodo, close }: { todo: Todo; close: () => void }) {
+  // Compare against the values shown when the form opened, not against later live updates.
+  const [todo] = useState(initialTodo)
   const { account, view, send } = useProject()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -20,8 +23,10 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
         onSubmit={async (e) => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
+          const schedule = readSchedule(data, account.timeZone)
+          if (!schedule) return setError('Check the due date and reminders.')
           const parsed = todoFields.safeParse({
-            ...readSchedule(data, account.timeZone),
+            ...schedule,
             recurrence: data.get('repeat') || null,
             title: data.get('title'),
             assigneeId: data.get('assigneeId') || null,
@@ -58,6 +63,7 @@ export function TodoForm({ todo, close }: { todo: Todo; close: () => void }) {
             Assignee
             <select className={fieldClass} name="assigneeId" defaultValue={todo.assigneeId ?? ''}>
               <option value="">Unassigned</option>
+              <FormerMember id={todo.assigneeId} />
               {account.members.map((m) => (
                 <option key={m.id} value={m.userId}>
                   {m.name}

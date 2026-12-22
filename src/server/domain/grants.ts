@@ -1,5 +1,5 @@
 import type { GrantCommand } from '../../lib/credentials'
-import { apikey, oauthConsent, oauthRefreshToken, oauthAccessToken } from '../db/schema'
+import { revokeGrant } from './membership'
 import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -46,6 +46,8 @@ export async function consent(
       body: { oauth_query: input.query, accept: input.accept! },
     }),
   )
+  // The member may have been removed in the meantime.
+  memberAccess(ctx.db, actor, workspaceId)
   if (input.accept && new URL(url, ctx.env.TSUMIKI_URL).searchParams.has('code')) {
     ctx.db
       .insert(agentGrant)
@@ -106,6 +108,8 @@ export async function grants(ctx: Context, input: GrantCommand) {
     const key = await auth.api.createApiKey({
       body: { userId: actor, name, metadata: { grant: JSON.stringify([workspaceId, id]) } },
     })
+    // The member may have been removed in the meantime.
+    memberAccess(db, actor, workspaceId)
     db.insert(agentGrant)
       .values({
         id,
@@ -122,30 +126,8 @@ export async function grants(ctx: Context, input: GrantCommand) {
     secret = key.key
   } else if (input.action === 'revoke') {
     db.transaction((tx) => {
-      const row = tx
-        .delete(agentGrant)
-        .where(and(own, eq(agentGrant.id, input.id)))
-        .returning()
-        .get()
-      if (!row) throw new WorkspaceError('Grant unavailable.')
-      if (row.source === 'api_key') {
-        tx.delete(apikey)
-          .where(and(eq(apikey.id, row.credentialId), eq(apikey.referenceId, actor)))
-          .run()
-      } else {
-        const ref = JSON.stringify([workspaceId, row.id])
-        for (const table of [oauthAccessToken, oauthRefreshToken, oauthConsent]) {
-          tx.delete(table)
-            .where(
-              and(
-                eq(table.userId, actor),
-                eq(table.referenceId, ref),
-                eq(table.clientId, row.credentialId),
-              ),
-            )
-            .run()
-        }
-      }
+      if (!revokeGrant(tx, workspaceId, actor, input.id))
+        throw new WorkspaceError('Grant unavailable.')
     })
   }
   const entries = db

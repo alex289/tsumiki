@@ -84,80 +84,121 @@ function prepare(db: Database, env: Environment, row: Row) {
   return { target, message }
 }
 
+const due = (workspaceId: string, now: Date) =>
+  and(
+    eq(delivery.workspaceId, workspaceId),
+    isNull(delivery.failedAt),
+    isNull(delivery.sentAt),
+    lte(delivery.dueAt, now),
+  )
+
+async function deliver(
+  db: Database,
+  env: Environment,
+  { workspaceId, id }: Pick<Row, 'workspaceId' | 'id'>,
+  now: Date,
+  transport: typeof post,
+) {
+  const match = and(eq(delivery.workspaceId, workspaceId), eq(delivery.id, id))
+  // Claim before performing I/O. A restart releases the lease after one minute.
+  const row = db
+    .update(delivery)
+    .set({ attempts: sql`${delivery.attempts}+1`, dueAt: new Date(now.getTime() + 60000) })
+    .where(and(due(workspaceId, now), match))
+    .returning()
+    .get()
+  if (!row) return true
+  const prepared = prepare(db, env, row)
+  if (!prepared) {
+    db.delete(delivery).where(match).run()
+    return true
+  }
+  const { target, message } = prepared
+  let failed = false
+  try {
+    await send(env, target, message, transport)
+  } catch {
+    failed = true
+  }
+  db.transaction((tx) => {
+    tx.update(destination)
+      .set(failed ? { lastError: 'Delivery failed' } : { lastSentAt: now, lastError: null })
+      .where(and(eq(destination.workspaceId, target.workspaceId), eq(destination.id, target.id)))
+      .run()
+    if (failed && row.attempts < 4)
+      tx.update(delivery)
+        .set({ dueAt: new Date(now.getTime() + 60000 * 2 ** (row.attempts - 1)) })
+        .where(match)
+        .run()
+    else tx.delete(delivery).where(match).run()
+  })
+  return !failed
+}
+
+// Destinations served right now, and when each one last had its turn.
+export const lanes = () => ({ active: new Set<string>(), served: new Map<string, number>() })
+const maxLanes = 32
+const turn = 10000
+
 export async function flushDeliveries(
   db: Database,
   env: Environment,
   now = new Date(),
   transport = post,
+  { active, served } = lanes(),
 ) {
+  // Each destination gets its own lane, so a slow or unreachable host only delays itself.
+  const waiting = new Map<string, string[]>()
   for (const { workspaceId } of db
     .select({ workspaceId: organization.id })
     .from(organization)
-    .all()) {
-    const pending = and(
-      eq(delivery.workspaceId, workspaceId),
-      isNull(delivery.failedAt),
-      isNull(delivery.sentAt),
-      lte(delivery.dueAt, now),
-    )
-    const batch = db
-      .select({ id: delivery.id })
+    .all())
+    for (const { id } of db
+      .selectDistinct({ id: delivery.destinationId })
       .from(delivery)
-      .where(pending)
-      .orderBy(delivery.dueAt)
-      .limit(50)
-      .all()
-    for (const { id } of batch) {
-      const match = and(eq(delivery.workspaceId, workspaceId), eq(delivery.id, id))
-      // Claim before performing I/O. A restart releases the lease after one minute.
-      const row = db
-        .update(delivery)
-        .set({ attempts: sql`${delivery.attempts}+1`, dueAt: new Date(now.getTime() + 60000) })
-        .where(and(pending, match))
-        .returning()
-        .get()
-      if (!row) continue
-      const prepared = prepare(db, env, row)
-      if (!prepared) {
-        db.delete(delivery).where(match).run()
-        continue
-      }
-      const { target, message } = prepared
-      let failed = false
-      try {
-        await send(env, target, message, transport)
-      } catch {
-        failed = true
-      }
-      db.transaction((tx) => {
-        tx.update(destination)
-          .set(failed ? { lastError: 'Delivery failed' } : { lastSentAt: now, lastError: null })
-          .where(
-            and(eq(destination.workspaceId, target.workspaceId), eq(destination.id, target.id)),
-          )
-          .run()
-        if (failed && row.attempts < 4)
-          tx.update(delivery)
-            .set({ dueAt: new Date(now.getTime() + 60000 * 2 ** (row.attempts - 1)) })
-            .where(match)
-            .run()
-        else tx.delete(delivery).where(match).run()
-      })
+      .where(due(workspaceId, now))
+      .all())
+      if (!active.has(id)) waiting.set(id, [...(waiting.get(id) ?? []), workspaceId])
+
+  async function serve(destinationId: string, workspaces: string[]) {
+    const started = Date.now()
+    for (const workspaceId of workspaces) {
+      const rows = db
+        .select({ workspaceId: delivery.workspaceId, id: delivery.id })
+        .from(delivery)
+        .where(and(due(workspaceId, now), eq(delivery.destinationId, destinationId)))
+        .orderBy(delivery.dueAt)
+        .limit(50)
+        .all()
+      // The rest waits for the next turn after a failure or when the time is up.
+      for (const row of rows)
+        if (!(await deliver(db, env, row, now, transport)) || Date.now() - started > turn) return
     }
   }
+  const next = [...waiting]
+    .sort(([a], [b]) => (served.get(a) ?? 0) - (served.get(b) ?? 0))
+    .slice(0, Math.max(0, maxLanes - active.size))
+  await Promise.all(
+    next.map(async ([id, workspaces]) => {
+      active.add(id)
+      try {
+        await serve(id, workspaces)
+      } finally {
+        active.delete(id)
+        served.set(id, Date.now())
+      }
+    }),
+  )
 }
 
 export function startDeliveryWorker(db: Database, env: Environment) {
-  let running = false
+  const state = lanes()
+  // Runs overlap on purpose. The shared state keeps every destination in one lane.
   async function tick() {
-    if (running) return
-    running = true
     try {
-      await flushDeliveries(db, env)
+      await flushDeliveries(db, env, new Date(), post, state)
     } catch {
       console.error('Webhook queue unavailable. Retrying shortly.')
-    } finally {
-      running = false
     }
   }
   void tick()

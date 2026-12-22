@@ -12,6 +12,8 @@ cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts', 'public/excalidraw
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  // Requests aborted by a closing page raise the overlay, which would hide the app in e2e tests.
+  server: { hmr: { overlay: !process.env.TSUMIKI_E2E } },
   plugins: [
     tailwindcss(),
     nitro({ plugins: ['./src/server/startup.ts'] }),

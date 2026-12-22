@@ -11,6 +11,7 @@ export default defineConfig({
       'node --import ./e2e/provider.mjs ./node_modules/vite/bin/vite.js dev --host localhost --port 3177 --strictPort',
     url: baseURL,
     env: {
+      TSUMIKI_E2E: '1',
       TSUMIKI_URL: baseURL,
       TSUMIKI_REGISTRATION: 'open',
       TSUMIKI_OIDC_ISSUER: '',

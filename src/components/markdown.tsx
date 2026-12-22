@@ -1,11 +1,12 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
-import { Sketch } from './sketches'
+import { Sketch, SketchOpen } from './sketches'
 import { Diagram } from './diagram'
 import { Link } from '@tanstack/react-router'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { lookup, replaceWiki, type WikiTarget } from '../lib/wiki'
+import { useSafeMarkdown } from './safe-markdown'
 import { FileText } from 'lucide-react'
 
 function WikiChip({ target }: { target: WikiTarget }) {
@@ -64,18 +65,12 @@ const components: Components = {
     )
   },
 }
-export function MarkdownText({
-  children,
-  targets = [],
-}: {
-  children: string
-  targets?: WikiTarget[]
-}) {
+function expand(body: string, targets: WikiTarget[]) {
   const byName = lookup(targets)
   const chips: WikiTarget[] = []
   const sketches: string[] = []
   const embedded = replaceWiki(
-    children,
+    body,
     (key) => '[sketch](#tsumiki-sketch-' + (sketches.push(key) - 1) + ')',
     true,
   )
@@ -83,18 +78,42 @@ export function MarkdownText({
     const target = byName.get(key)
     if (target) return '[wiki](#tsumiki-wiki-' + (chips.push(target) - 1) + ')'
   })
+  return { text, chips, sketches }
+}
+type Source = ReturnType<typeof expand>
+
+const none: WikiTarget[] = []
+export function MarkdownText({
+  children,
+  targets = none,
+}: {
+  children: string
+  targets?: WikiTarget[]
+}) {
+  const source = useMemo(() => expand(children, targets), [children, targets])
+  const safe = useSafeMarkdown(source.text)
+  // Keep the previous version on screen while a longer one is checked.
+  const [shown, setShown] = useState<Source | null>(null)
+  if (safe && shown !== source) setShown(source)
+  // A live update could move the embed and unmount its editor along with the unsaved drawing.
+  const [frozen, setFrozen] = useState<Source | null>(null)
+  const visible = frozen ?? (safe ? source : safe === undefined ? shown : null)
+  if (!visible) return <pre className="whitespace-pre-wrap">{children}</pre>
+  const { text, chips, sketches } = visible
   return (
-    <Links value={{ sketches, chips }}>
-      <div className="markdown">
-        <Markdown
-          skipHtml
-          remarkPlugins={[remarkGfm]}
-          disallowedElements={['img']}
-          components={components}
-        >
-          {text}
-        </Markdown>
-      </div>
-    </Links>
+    <SketchOpen value={(open) => setFrozen(open ? visible : null)}>
+      <Links value={{ sketches, chips }}>
+        <div className="markdown">
+          <Markdown
+            skipHtml
+            remarkPlugins={[remarkGfm]}
+            disallowedElements={['img']}
+            components={components}
+          >
+            {text}
+          </Markdown>
+        </div>
+      </Links>
+    </SketchOpen>
   )
 }

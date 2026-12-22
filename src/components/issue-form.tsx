@@ -1,3 +1,4 @@
+import { FormerMember } from './issue-badges'
 import { providerNames } from '../lib/connectors'
 import { Schedule, readSchedule, changedFields } from './schedule'
 import { useState } from 'react'
@@ -47,8 +48,10 @@ export function IssueForm({
         onSubmit={async (e) => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
+          const schedule = readSchedule(data, account.timeZone)
+          if (!schedule) return setError('Check the due date and reminders.')
           const parsed = issueFields.safeParse({
-            ...readSchedule(data, account.timeZone),
+            ...schedule,
             ...(source?.sourceDueAt ? { dueDate: issue?.dueDate, dueAt: issue?.dueAt } : {}),
             title: source ? issue?.title : data.get('title'),
             body: source ? issue?.body : data.get('body'),
@@ -142,6 +145,7 @@ export function IssueForm({
               defaultValue={issue?.assigneeId ?? ''}
             >
               <option value="">{source?.assignees.join(', ') || 'Unassigned'}</option>
+              <FormerMember id={issue?.assigneeId} />
               {account.members.map((m) => (
                 <option value={m.userId} key={m.id}>
                   {m.name}

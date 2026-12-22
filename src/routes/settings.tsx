@@ -8,7 +8,7 @@ import {
   useHydrated,
 } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Check, Copy, LogOut, Plus, UserPlus } from 'lucide-react'
+import { Check, Copy, LogOut, Plus, UserPlus, X } from 'lucide-react'
 import { authRequest } from '../components/account-access'
 import { Page } from '../components/page'
 import { Button } from '../components/ui/button'
@@ -58,7 +58,8 @@ function Settings() {
       if (result.link) {
         setLink(result.link)
         setCopied(false)
-      } else await router.invalidate()
+      }
+      await router.invalidate()
       setNotice({ section })
     } catch {
       setNotice({ section, error: 'Unable to save. Please try again.' })
@@ -234,34 +235,94 @@ function Settings() {
                   <p className="truncate font-medium">{person.name}</p>
                   <p className="truncate text-xs text-muted-foreground">{person.email}</p>
                 </div>
-                {active.role === 'owner' && person.role !== 'owner' ? (
-                  <select
-                    className={selectClass}
-                    disabled={pending}
-                    aria-label={'Role for ' + person.email}
-                    value={person.role}
-                    onChange={(event) =>
-                      save(
-                        {
-                          action: 'role',
-                          role: event.target.value,
-                          workspaceId: active.id,
-                          memberId: person.id,
-                        },
-                        'role',
-                      )
-                    }
-                  >
-                    <option value="member">Member</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                ) : (
-                  <span className="text-[13px] text-subtle capitalize">{person.role}</span>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  {active.role === 'owner' && person.role !== 'owner' ? (
+                    <select
+                      className={selectClass}
+                      disabled={pending}
+                      aria-label={'Role for ' + person.email}
+                      value={person.role}
+                      onChange={(event) =>
+                        save(
+                          {
+                            action: 'role',
+                            role: event.target.value,
+                            workspaceId: active.id,
+                            memberId: person.id,
+                          },
+                          'role',
+                        )
+                      }
+                    >
+                      <option value="member">Member</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                  ) : (
+                    <span className="text-[13px] text-subtle capitalize">{person.role}</span>
+                  )}
+                  {canInvite &&
+                    (person.role === 'member' ||
+                      (person.role === 'admin' && active.role === 'owner')) && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={pending}
+                        aria-label={'Remove ' + person.email}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Remove ${person.name} from ${active.name}? Their access, API keys and agent connections for this workspace end immediately. Their issues, docs and comments stay.`,
+                            )
+                          )
+                            void save(
+                              { action: 'remove', workspaceId: active.id, memberId: person.id },
+                              'role',
+                            )
+                        }}
+                      >
+                        <X />
+                      </Button>
+                    )}
+                </div>
               </li>
             ))}
           </ul>
           {feedback('role')}
+          {account.invitations.length > 0 && (
+            <div>
+              <h3 className="font-medium">Pending invitations</h3>
+              <ul className="divide-y">
+                {account.invitations.map((invite) => (
+                  <li key={invite.id} className="flex items-center justify-between gap-3 py-2">
+                    <p className="min-w-0 truncate">{invite.email}</p>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[13px] text-subtle capitalize">{invite.role}</span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        disabled={pending}
+                        aria-label={'Cancel invitation for ' + invite.email}
+                        onClick={() => {
+                          setLink('')
+                          void save(
+                            {
+                              action: 'cancelInvite',
+                              workspaceId: active.id,
+                              invitationId: invite.id,
+                            },
+                            'cancelInvite',
+                          )
+                        }}
+                      >
+                        <X />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {feedback('cancelInvite')}
           {canInvite && (
             <>
               <form

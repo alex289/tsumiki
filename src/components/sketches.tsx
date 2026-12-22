@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Pencil, PenTool } from 'lucide-react'
 import { useProject } from './projects'
@@ -13,6 +13,8 @@ import { titleKey } from '../lib/docs'
 const Drawing = lazy(() => import('./drawing'))
 type Item = NonNullable<Awaited<ReturnType<typeof changeSketch>>['item']>
 
+// Lets the surrounding Markdown keep its structure, and this dialog, while a sketch is open.
+export const SketchOpen = createContext<(open: boolean) => void>(() => {})
 export function Sketch({
   name,
   embed = false,
@@ -24,7 +26,14 @@ export function Sketch({
 }) {
   const { view, account, reload } = useProject()
   const ref = name ? view?.sketches.find((s) => titleKey(s.name) === titleKey(name)) : undefined
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  const notifyParent = useContext(SketchOpen)
+  const changed = useRef(false)
+  function setOpen(value: boolean) {
+    changed.current = false
+    setOpenState(value)
+    if (embed) notifyParent(value)
+  }
   const [item, setItem] = useState<Item>()
   const [error, setError] = useState('')
   const [title, setTitle] = useState('')
@@ -103,7 +112,20 @@ export function Sketch({
         </Button>
       )}
       {open && (
-        <Dialog.Root open onOpenChange={(value) => setOpen(value)}>
+        <Dialog.Root
+          open
+          onOpenChange={(value, details) => {
+            // Excalidraw uses Escape itself, for example to finish a text element.
+            if (details.reason === 'escape-key') return details.cancel()
+            if (
+              !value &&
+              changed.current &&
+              !window.confirm('Discard your changes to this sketch?')
+            )
+              return details.cancel()
+            setOpen(value)
+          }}
+        >
           <Dialog.Portal>
             <Dialog.Backdrop className="fixed inset-0 z-40 bg-background" />
             <Dialog.Popup className="fixed inset-0 z-50 bg-background flex flex-col text-sm">
@@ -150,6 +172,9 @@ export function Sketch({
                 <Suspense fallback={<output>Loading editor…</output>}>
                   <Drawing
                     scene={current?.scene}
+                    changed={(value) => {
+                      changed.current = value
+                    }}
                     save={async (drawing) => {
                       const parsed = sketchName.safeParse(
                         title.trim().replace(/\.excalidraw$/i, '') + '.excalidraw',

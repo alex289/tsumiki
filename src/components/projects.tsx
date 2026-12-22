@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { Link, useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
+import { loadAccount } from '../lib/account'
 import { changeInbox, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
@@ -42,7 +43,8 @@ export function ProjectProvider({ account, children }: { account: Account; child
   const [failed, setFailed] = useState(false)
   const [create, setCreate] = useState(false)
   const revision = useRef(0)
-  const reload = useCallback(async () => {
+  const newest = useRef<Promise<void>>(undefined)
+  const fetchView = useCallback(async () => {
     const n = ++revision.current
     try {
       const result = await getProject({
@@ -56,19 +58,52 @@ export function ProjectProvider({ account, children }: { account: Account; child
       if (n === revision.current) setFailed(true)
     }
   }, [workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned])
+  // A live update can overtake a reload. Wait for it, or forms would reopen with old values.
+  const load = useCallback(async () => {
+    let run = (newest.current = fetchView())
+    await run
+    while (run !== newest.current) await (run = newest.current)
+  }, [fetchView])
+  // An action may finish after navigation. It has to refresh the page that is open by then.
+  const latest = useRef(load)
+  useEffect(() => {
+    latest.current = load
+  }, [load])
+  const reload = useCallback(() => latest.current(), [])
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
-    let timer = window.setTimeout(reload, 250)
-    const source = new EventSource('/api/events?' + new URLSearchParams({ workspaceId }))
-    source.onmessage = () => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(reload, 30)
+    let timer = window.setTimeout(load, 250)
+    let retry: number | undefined
+    let delay = 2000
+    let source: EventSource
+    // Someone who lost access continues in their personal workspace.
+    async function leaveIfRemoved() {
+      const { account } = await loadAccount().catch(() => ({ account: null }))
+      if (account && !account.workspaces.some((w) => w.id === workspaceId))
+        window.location.assign('/')
     }
+    function connect() {
+      source = new EventSource('/api/events?' + new URLSearchParams({ workspaceId }))
+      source.onmessage = () => {
+        delay = 2000
+        window.clearTimeout(timer)
+        timer = window.setTimeout(load, 30)
+      }
+      // The browser only reconnects by itself after network errors, not after an error response.
+      source.onerror = () => {
+        if (source.readyState !== EventSource.CLOSED) return
+        void leaveIfRemoved()
+        retry = window.setTimeout(connect, delay)
+        delay = Math.min(delay * 2, 60000)
+      }
+    }
+    connect()
     return () => {
       window.clearTimeout(timer)
+      window.clearTimeout(retry)
       source.close()
     }
-  }, [reload, workspaceId])
+  }, [load, workspaceId])
   async function notify(command: InboxCommand) {
     await changeInbox({ data: { workspaceId, command } })
     await reload()

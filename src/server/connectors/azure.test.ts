@@ -71,3 +71,32 @@ test('invalid paths, partial batches and items moved outside the project fail cl
     await expect(azure.fetch(remote, 'pat', signal)).rejects.toThrow(SyncError)
   }
 })
+
+test('descriptions that are slow to convert keep their text and leave time for other work', async () => {
+  const workItems = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  const description = 'Visible' + '<div>'.repeat(5000) + 'Text'
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ workItems }))
+      .mockResolvedValueOnce(
+        Response.json({
+          value: workItems.map(({ id }) => ({
+            id,
+            fields: { ...fields, 'System.Description': description },
+          })),
+        }),
+      ),
+  )
+  let last = Date.now()
+  let longest = 0
+  const timer = setInterval(() => {
+    longest = Math.max(longest, Date.now() - last)
+    last = Date.now()
+  }, 1)
+  const items = await azure.fetch(remote, 'pat', signal)
+  clearInterval(timer)
+  expect(items.map((item) => item.body)).toEqual(Array(3).fill('VisibleText'))
+  expect(longest).toBeLessThan(700)
+})

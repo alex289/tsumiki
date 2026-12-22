@@ -6,3 +6,15 @@ test('health endpoint checks SQLite and exposes no configuration', async ({ requ
   expect(response.headers()['cache-control']).toBe('no-store')
   expect(await response.json()).toEqual({ status: 'ok' })
 })
+
+test('pages refuse framing and anonymous requests cannot send large bodies', async ({
+  request,
+}) => {
+  const page = await request.get('/')
+  expect(page.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+  expect(page.headers()['x-content-type-options']).toBe('nosniff')
+  const data = Buffer.alloc(300 * 1024, 'a')
+  const headers = { 'content-type': 'application/json' }
+  const response = await request.post('/api/auth/sign-out', { data, headers })
+  expect(response.status()).toBe(413)
+})

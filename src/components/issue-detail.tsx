@@ -59,7 +59,8 @@ export function IssueDetail({ issueId }: { issueId: string }) {
       </div>
     )
   const status = view.statuses.find((s) => s.id === item.statusId)!
-  const name = (id: string | null) => account.members.find((m) => m.userId === id)?.name
+  const name = (id: string | null) =>
+    id ? (account.members.find((m) => m.userId === id)?.name ?? 'Former member') : undefined
   const date = new Intl.DateTimeFormat('en', {
     dateStyle: 'medium',
     timeStyle: 'short',

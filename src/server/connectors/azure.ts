@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises'
+import { withBudget } from '../budget'
 import TurndownService from 'turndown'
 import { z } from 'zod'
 import { type Connector, type ExternalItem, externalItem, SyncError } from './interface'
@@ -61,7 +63,15 @@ async function request(url: string, token: string, signal: AbortSignal, body?: o
   )
   return response.json()
 }
-function convert(root: string, { id, fields, multilineFieldsFormat }: z.infer<typeof workItem>) {
+// Hostile or broken HTML can take very long to convert. Its bare text is still worth importing.
+function toMarkdown(html: string, limit: number) {
+  return withBudget(() => markdown.turndown(html), limit) ?? html.replace(/<[^<>]*>/g, '')
+}
+function convert(
+  root: string,
+  { id, fields, multilineFieldsFormat }: z.infer<typeof workItem>,
+  limit: number,
+) {
   const person = fields['System.AssignedTo']
   const identity =
     typeof person === 'string' ? person : (person?.uniqueName ?? person?.id ?? person?.displayName)
@@ -80,7 +90,7 @@ function convert(root: string, { id, fields, multilineFieldsFormat }: z.infer<ty
     body:
       multilineFieldsFormat?.['System.Description']?.toLowerCase() === 'markdown'
         ? description
-        : markdown.turndown(description),
+        : toMarkdown(description, limit),
     labels: tags.map((name) => ({ name, color: '#71717a' })),
     assignees:
       identity && name ? [{ identity, name, email: z.email().safeParse(identity).data }] : [],
@@ -98,6 +108,7 @@ export const azure: Connector = {
     const api = root + '/_apis/wit/'
     const items: ExternalItem[] = []
     let cursor = 0
+    let slow = 0
     // WIQL has a result limit. Page by the immutable numeric ID and verify every batch
     // before reporting a complete snapshot, including previously imported closed items.
     while (true) {
@@ -122,7 +133,15 @@ export const azure: Connector = {
           row.fields['System.TeamProject'].toLowerCase() !== remote.name.split('/')[1].toLowerCase()
         )
           throw new SyncError('Azure returned a different set of work items. Retry the sync.')
-        items.push(convert(root, row))
+        const started = Date.now()
+        items.push(convert(root, row, slow > 5000 ? 50 : 250))
+        const elapsed = Date.now() - started
+        if (elapsed > 20) {
+          // Give other requests a turn, and spend less on a source full of such descriptions.
+          slow += elapsed
+          await setImmediate()
+          signal.throwIfAborted()
+        }
       }
       if (expected.size) throw new SyncError('Incomplete Azure response. Retry the sync.')
       if (ids.length < 200) break

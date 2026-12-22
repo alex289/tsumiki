@@ -27,6 +27,8 @@ export type Notice = {
   invitationId?: string | null
   actorId?: string | null
   description?: string | null
+  // Text for each event when several apply. Muting one may leave another as the headline.
+  describe?: (kind: Kind) => string | null
   clientName?: string | null
   deliveryKey?: string | null
   // Shown by external channels for events without an issue.
@@ -40,6 +42,7 @@ function name(tx: Tx, id?: string | null) {
 export function who(tx: Tx, actorId?: string | null, clientName?: string | null) {
   return name(tx, actorId) + (clientName ? ' via ' + clientName : '')
 }
+const detailOf = (n: Notice, kind: Kind) => (n.describe ? n.describe(kind) : n.description) ?? null
 function line(tx: Tx, n: Notice) {
   const actor = who(tx, n.actorId, n.clientName)
   const detail = n.description ? ': ' + n.description : ''
@@ -81,7 +84,8 @@ export function notify(tx: Tx, n: Notice) {
   const included = selected('inbox')
   const inbox = included.length > 0
   const bundles = !!n.issueId && bundled.includes(n.kind)
-  const { subject, related: _related, ...values } = n
+  const { subject, related: _related, describe: _describe, ...values } = n
+  const headline = included[0] ?? n.kind
   const open =
     inbox && bundles
       ? tx
@@ -105,8 +109,8 @@ export function notify(tx: Tx, n: Notice) {
       .set({
         count: open.count + 1,
         included: [...new Set([...(open.included ?? [open.kind]), ...included])],
-        kind: included[0],
-        description: n.description ?? null,
+        kind: headline,
+        description: detailOf(n, headline),
         actorId: n.actorId ?? null,
         clientName: n.clientName ?? null,
         createdAt: n.createdAt,
@@ -119,7 +123,8 @@ export function notify(tx: Tx, n: Notice) {
       .values({
         ...values,
         included,
-        kind: included[0] ?? n.kind,
+        kind: headline,
+        description: detailOf(n, headline),
         id: randomUUID(),
         inbox,
         windowStart: bundles ? n.createdAt : null,
@@ -144,7 +149,7 @@ export function notify(tx: Tx, n: Notice) {
     .all()
   for (const target of targets) {
     const events = selected(target.channel)
-    const text = line(tx, { ...n, kind: events[0] })
+    const text = line(tx, { ...n, kind: events[0], description: detailOf(n, events[0]) })
     enqueue(tx, {
       destinationId: target.id,
       workspaceId: n.workspaceId,

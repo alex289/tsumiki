@@ -1,3 +1,4 @@
+import ipaddr from 'ipaddr.js'
 import { z } from 'zod'
 
 import { registrationModes } from '../lib/workspace.ts'
@@ -6,10 +7,18 @@ const webUrl = z.url({ protocol: /^https?$/ }).refine((value) => {
   if (!url) return false
   return !url.username && !url.password && !url.search && !url.hash
 })
+// Passkeys and OAuth need a secure context. Browsers only make an exception for loopback hosts.
+const instanceUrl = webUrl.refine((value) => {
+  const url = URL.parse(value)
+  return (
+    url?.protocol === 'https:' ||
+    /^(([\w-]+\.)*localhost|127(\.\d+){3}|\[::1\])$/.test(url?.hostname ?? '')
+  )
+})
 const optionalSetting = (schema: z.ZodString | typeof webUrl) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
 
-const webhookHosts = z
+const list = z
   .string()
   .default('')
   .transform((value) =>
@@ -18,19 +27,23 @@ const webhookHosts = z
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
   )
-  .pipe(
-    z.array(
-      z.string().refine((host) => {
-        const url = URL.parse('https://' + host)
-        return !!url && url.hostname === host && !host.includes('*')
-      }),
-    ),
-  )
+const trustedProxies = list.pipe(
+  z.array(z.string().refine((s) => ipaddr.isValid(s) || ipaddr.isValidCIDR(s))),
+)
+const webhookHosts = list.pipe(
+  z.array(
+    z.string().refine((host) => {
+      const url = URL.parse('https://' + host)
+      return !!url && url.hostname === host && !host.includes('*')
+    }),
+  ),
+)
 
 const environment = z
   .object({
     TSUMIKI_WEBHOOK_HOSTS: webhookHosts,
-    TSUMIKI_URL: webUrl.default('http://localhost:3000'),
+    TSUMIKI_TRUSTED_PROXIES: trustedProxies,
+    TSUMIKI_URL: instanceUrl.default('http://localhost:3000'),
     TSUMIKI_SECRET: z.string().trim().min(32),
     TSUMIKI_SETUP_TOKEN: optionalSetting(z.string().trim().min(32)),
     TSUMIKI_DATA_DIR: z.string().trim().min(1).default('./data'),

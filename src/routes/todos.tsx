@@ -252,6 +252,7 @@ function Todos() {
       </div>
       {selected && (
         <TodoForm
+          key={selected.id}
           todo={selected}
           close={() => {
             setEditing(undefined)

@@ -1,5 +1,11 @@
 import type { Database } from '../auth/registration'
-import { accessibleIds, type Context, requireWorkspace, WorkspaceError } from './workspaces'
+import {
+  accessibleIds,
+  type Context,
+  currentSession,
+  requireWorkspace,
+  WorkspaceError,
+} from './workspaces'
 
 type Notify = () => void
 // The server route and server functions can live in separate Nitro chunks.
@@ -18,7 +24,7 @@ export async function workspaceStream(
   signal: AbortSignal,
 ) {
   async function check() {
-    const session = await auth.api.getSession({ headers })
+    const session = await currentSession(auth, headers)
     if (!session) throw new WorkspaceError('Sign in to continue.')
     requireWorkspace(db, session, workspaceId)
     return accessibleIds(db, session.user.id)

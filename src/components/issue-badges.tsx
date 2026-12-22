@@ -82,6 +82,12 @@ export function Labels({ issue }: { issue: Issue }) {
     </>
   )
 }
+// Keeps the assignment of someone who left when an edit does not touch it.
+export function FormerMember({ id }: { id?: string | null }) {
+  const { account } = useProject()
+  if (!id || account.members.some((m) => m.userId === id)) return null
+  return <option value={id}>Former member</option>
+}
 export function Avatar({ id }: { id: string | null }) {
   const { account } = useProject()
   const person = account.members.find((m) => m.userId === id)

@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
 import { actionSchema, inviteSchema } from '../../lib/workspace'
+import { agentGrant, apikey, connector, reminder, session } from '../db/schema'
+import { grants } from './grants'
+import { projectAction, projectView } from './projects'
+import { handleMcp } from '../mcp/handler'
 import { testInstance, cookies } from '../auth/test-support'
 import { accountView, requireWorkspace, workspaceAction, WorkspaceError } from './workspaces'
 
@@ -113,4 +117,169 @@ test('theme changes belong to the authenticated user across workspaces', async (
   await expect(
     workspaceAction({ ...instance, headers: new Headers() }, { action: 'theme', theme: 'light' }),
   ).rejects.toThrow(WorkspaceError)
+})
+
+test('a new invitation replaces the previous one together with its role', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const alice = { ...instance, headers: cookies(await instance.signup('alice@example.org')) }
+  const bob = { ...instance, headers: cookies(await instance.signup('bob@example.org')) }
+  await workspaceAction(alice, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(alice)).account!.active.id
+  const invite = async (role: 'admin' | 'member') => {
+    const email = 'bob@example.org'
+    const { link } = await workspaceAction(alice, { action: 'invite', workspaceId, email, role })
+    return inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1))))
+  }
+  const first = await invite('admin')
+  const second = await invite('member')
+  await expect(workspaceAction(bob, { action: 'accept', ...first })).rejects.toThrow()
+  await workspaceAction(bob, { action: 'accept', ...second })
+  expect((await accountView(bob)).account?.active).toMatchObject({
+    id: workspaceId,
+    role: 'member',
+  })
+})
+
+test('reading an account never extends the session without renewing its cookie', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('alice@example.org')) }
+  const expiresAt = new Date(Math.floor(Date.now() / 1000) * 1000 + 5 * 86400000)
+  ctx.db.update(session).set({ expiresAt }).run()
+  await accountView(ctx)
+  expect(ctx.db.select().from(session).get()?.expiresAt).toEqual(expiresAt)
+  const { headers } = await ctx.auth.api.getSession({ headers: ctx.headers, returnHeaders: true })
+  expect(headers.getSetCookie().join()).toContain('session_token')
+  expect(ctx.db.select().from(session).get()!.expiresAt > expiresAt).toBe(true)
+})
+
+async function shared() {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const person = async (name: string) => ({
+    ...instance,
+    headers: cookies(await instance.signup(name + '@example.org')),
+  })
+  const owner = await person('owner')
+  await workspaceAction(owner, { action: 'create', name: 'Shared' })
+  const workspaceId = (await accountView(owner)).account!.active.id
+  const invite = async (actor: typeof owner, name: string, role: 'admin' | 'member') => {
+    const email = name + '@example.org'
+    const { link } = await workspaceAction(actor, { action: 'invite', workspaceId, email, role })
+    return inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1))))
+  }
+  const join = async (name: string, role: 'admin' | 'member') => {
+    const guest = await person(name)
+    await workspaceAction(guest, { action: 'accept', ...(await invite(owner, name, role)) })
+    return guest
+  }
+  const memberId = async (name: string) =>
+    (await accountView(owner)).account!.members.find((m) => m.email === name + '@example.org')!.id
+  return { instance, owner, workspaceId, person, invite, join, memberId }
+}
+
+test('removing a member ends every kind of access and keeps their work', async () => {
+  const { owner, workspaceId, invite, join, memberId, person } = await shared()
+  const bob = await join('bob', 'admin')
+  const account = (await accountView(bob)).account!
+  const run = (command: Parameters<typeof projectAction>[2]) =>
+    projectAction(bob, workspaceId, command)
+  const projectId = await run({ action: 'project', name: 'App', key: 'APP', effortMode: 'points' })
+  await run({
+    action: 'todo',
+    fields: {
+      title: 'Kept',
+      assigneeId: account.id,
+      reminders: [{ kind: 'absolute', at: '2099-01-01T10:00:00.000Z' }],
+    },
+  })
+  const { secret } = await grants(bob, {
+    action: 'create',
+    workspaceId,
+    name: 'CI',
+    scopes: ['read'],
+  })
+  const personal = account.workspaces.find((w) => w.personalOwnerId)!.id
+  bob.db
+    .insert(connector)
+    .values({
+      id: 'source',
+      workspaceId,
+      projectId,
+      userId: account.id,
+      provider: 'github',
+      remote: 'org/repo',
+      remoteId: '1',
+      mapping: {},
+      identities: [{ identity: 'bob', userId: account.id }],
+      intervalMinutes: 5,
+      createdAt: new Date(),
+    })
+    .run()
+  const backdoor = await invite(bob, 'eve', 'admin')
+
+  await workspaceAction(owner, { action: 'remove', workspaceId, memberId: await memberId('bob') })
+  // The browser session lands in the personal workspace instead of breaking.
+  const after = (await accountView(bob)).account!
+  expect(after.active.id).toBe(personal)
+  expect(after.workspaces.map((w) => w.id)).toEqual([personal])
+  await expect(run({ action: 'todo', fields: { title: 'No' } })).rejects.toThrow(WorkspaceError)
+  await expect(workspaceAction(bob, { action: 'switch', workspaceId })).rejects.toThrow(
+    WorkspaceError,
+  )
+  const request = new Request('http://localhost:3000/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + secret },
+  })
+  expect((await handleMcp(request, bob)).status).toBe(401)
+  for (const table of [agentGrant, apikey, reminder])
+    expect(bob.db.select().from(table).all()).toEqual([])
+  const eve = await person('eve')
+  await expect(workspaceAction(eve, { action: 'accept', ...backdoor })).rejects.toThrow()
+
+  const view = (await accountView(owner)).account!
+  expect(view.members).toHaveLength(1)
+  expect(view.invitations).toEqual([])
+  expect(bob.db.select().from(connector).get()).toMatchObject({ userId: view.id, identities: [] })
+  expect((await projectView(owner, { workspaceId, todos: true })).todos).toMatchObject([
+    { title: 'Kept', assigneeId: account.id },
+  ])
+  expect((await grants(bob, { action: 'list', workspaceId: personal })).entries).toEqual([])
+})
+
+test('only managers of the workspace remove members or cancel invitations', async () => {
+  const { owner, workspaceId, invite, join, memberId, person } = await shared()
+  const admin = await join('admin', 'admin')
+  const second = await join('second', 'admin')
+  const guest = await join('guest', 'member')
+  const stranger = await person('stranger')
+  const pending = await invite(owner, 'new', 'member')
+  const remove = async (actor: typeof owner, name: string, id = workspaceId) =>
+    workspaceAction(actor, { action: 'remove', workspaceId: id, memberId: await memberId(name) })
+  const cancel = (actor: typeof owner, id = workspaceId) =>
+    workspaceAction(actor, { action: 'cancelInvite', ...pending, workspaceId: id })
+  expect((await accountView(guest)).account?.invitations).toEqual([])
+  for (const actor of [guest, stranger]) {
+    await expect(remove(actor, 'admin')).rejects.toThrow(WorkspaceError)
+    await expect(cancel(actor)).rejects.toThrow(WorkspaceError)
+  }
+  for (const name of ['owner', 'second', 'admin'])
+    await expect(remove(admin, name)).rejects.toThrow(WorkspaceError)
+  await expect(remove(owner, 'owner')).rejects.toThrow(WorkspaceError)
+  // A manager of another workspace cannot reach these records through it.
+  await workspaceAction(stranger, { action: 'create', name: 'Other' })
+  const other = (await accountView(stranger)).account!.active.id
+  await expect(remove(stranger, 'guest', other)).rejects.toThrow(WorkspaceError)
+  await expect(cancel(stranger, other)).rejects.toThrow(WorkspaceError)
+  expect((await accountView(owner)).account?.members).toHaveLength(4)
+
+  expect((await accountView(admin)).account?.invitations).toMatchObject([
+    { id: pending.invitationId, email: 'new@example.org', role: 'member' },
+  ])
+  await cancel(admin)
+  await expect(cancel(admin)).rejects.toThrow('no longer pending')
+  const late = await person('new')
+  await expect(workspaceAction(late, { action: 'accept', ...pending })).rejects.toThrow()
+  await remove(admin, 'guest')
+  await remove(owner, 'second')
+  expect((await accountView(second)).account?.workspaces).toHaveLength(1)
+  expect((await accountView(owner)).account?.members).toHaveLength(2)
 })

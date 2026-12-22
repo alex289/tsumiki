@@ -1,4 +1,4 @@
-import { parseMarkdown, type MarkdownNode } from './markdown'
+import { proseBrackets } from './prose'
 import { titleKey } from './docs'
 
 export type WikiTarget = { id: string; projectId: string; title: string } & (
@@ -21,26 +21,16 @@ export function lookup(targets: WikiTarget[]) {
 export function wikiSpans(body: string, embeds = false) {
   const spans: { from: number; to: number; key: string }[] = []
   if (!body.includes('[[')) return spans
-  // The brackets must be ordinary text. The title between them may itself
-  // contain Markdown punctuation that splits the parser's text nodes.
-  const brackets = new Set<number>()
-  function visit(n: MarkdownNode) {
-    if (n.type === 'link' || n.type === 'linkReference') return
-    if (n.type === 'text' && n.position) {
-      const offset = n.position.start.offset ?? 0
-      for (const token of body.slice(offset, n.position.end.offset).matchAll(/\[\[|\]\]/g))
-        brackets.add(offset + token.index)
-    } else if ('children' in n) n.children.forEach(visit)
-  }
-  visit(parseMarkdown(body))
+  // The brackets must be ordinary text. The title between them may itself contain Markdown.
+  const plain = proseBrackets(body)
   for (const match of body.matchAll(
     embeds ? /(?<![\\])!\[\[([^\]\r\n[]+\.excalidraw)\]\]/gi : /(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g,
   )) {
     const from = match.index
     const to = from + match[0].length
     const key = titleKey(match[1])
-    if (key && brackets.has(embeds ? from + 1 : from) && brackets.has(to - 2))
-      spans.push({ from, to, key })
+    const at = [embeds ? from + 1 : from, to - 2]
+    if (key && at.every((i) => plain[i] && plain[i + 1])) spans.push({ from, to, key })
   }
   return spans
 }

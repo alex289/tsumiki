@@ -41,9 +41,13 @@ export function packVault(entries: VaultEntry[]) {
   return zipSync(files)
 }
 const limit = 50 * 1024 * 1024
+// Obsidian settings, macOS metadata and attachments are not part of a project.
+const skipped = (path: string) =>
+  /^(\.obsidian|\.trash|__MACOSX)\//.test(path) || !/(\/|\.md)$/i.test(path)
 export async function unpackVault(bytes: Uint8Array, preview: (scene: string) => Promise<string>) {
   let size = 0,
     count = 0
+  let done = 0
   const files: { name: string; body: string }[] = []
   const zip = new Unzip((file) => {
     if (++count > 10000 || size + (file.originalSize ?? 0) > limit)
@@ -54,6 +58,8 @@ export async function unpackVault(bytes: Uint8Array, preview: (scene: string) =>
       if (err) throw err
       size += data.length
       if (size > limit) throw new Error('Vault exceeds 50 MiB.')
+      if (final) done++
+      if (skipped(file.name)) return
       body += decoder.decode(data, { stream: !final })
       if (final) files.push({ name: file.name, body })
     }
@@ -62,7 +68,7 @@ export async function unpackVault(bytes: Uint8Array, preview: (scene: string) =>
   zip.register(UnzipInflate)
   for (let i = 0; i < bytes.length; i += 16384)
     zip.push(bytes.subarray(i, i + 16384), i + 16384 >= bytes.length)
-  if (files.length !== count || !count)
+  if (done !== count || !count)
     throw new Error('Choose a complete ZIP archive with Markdown files.')
   const entries: VaultEntry[] = []
   for (const { name: path, body } of files) {
@@ -71,7 +77,6 @@ export async function unpackVault(bytes: Uint8Array, preview: (scene: string) =>
     if (!dirs.every((part) => segment.safeParse(part).success))
       throw new Error('Invalid vault path.')
     const file = dirs.pop()!
-    if (dirs[0] === '.obsidian' || file === '.DS_Store') continue
     if (folder) entries.push({ kind: 'folder', dirs, name: file })
     else if (/\.excalidraw\.md$/i.test(file) && /^excalidraw-plugin:/m.test(body)) {
       const payload = body.match(/^\x60{3}(compressed-json|json)\s*\r?\n([\s\S]*?)^\x60{3}/m)
@@ -90,8 +95,7 @@ export async function unpackVault(bytes: Uint8Array, preview: (scene: string) =>
           svg: await preview(scene),
         }),
       )
-    } else if (/\.md$/i.test(file))
-      entries.push(vaultEntry.parse({ kind: 'doc', dirs, name: file.slice(0, -3), body }))
+    } else entries.push(vaultEntry.parse({ kind: 'doc', dirs, name: file.slice(0, -3), body }))
   }
   if (!entries.length) throw new Error('No Markdown files or folders found.')
   checkEntries(entries)

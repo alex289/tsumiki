@@ -55,7 +55,7 @@ export const tools = {
     z.strictObject({ issueId }),
   ],
   create_issue: [
-    'Create an issue. Omit projectId for a todo. Use dueAt in UTC or dueDate for an all-day deadline.',
+    'Create an issue. Omit projectId for a todo, which has no body or statusId. Use dueAt in UTC or dueDate for an all-day deadline.',
     'write',
     createFields.extend({ projectId }),
   ],
@@ -189,7 +189,11 @@ export function runTool(db: Database, agent: Agent, name: Tool, input: unknown) 
         ...data,
         ...(dueAt === undefined ? {} : { dueAt: dueAt ? new Date(dueAt) : null }),
       }
-      if (!projectId) return write({ action: 'todo', fields })
+      if (!projectId) {
+        if ('body' in fields || 'statusId' in fields)
+          throw new WorkspaceError('Todos have no body or status. Set projectId or omit them.')
+        return write({ action: 'todo', fields })
+      }
       return write({
         action: 'issue',
         projectId,

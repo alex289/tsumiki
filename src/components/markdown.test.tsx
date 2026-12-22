@@ -13,3 +13,9 @@ test('Markdown supports task lists and drops active content and remote images', 
   expect(html).toContain('type="checkbox"')
   expect(html).not.toMatch(/<script|javascript:|<img/)
 })
+
+test('long text stays unparsed until it is known to finish', () => {
+  const html = renderToStaticMarkup(<MarkdownText>{'<b>' + '> '.repeat(5000)}</MarkdownText>)
+  expect(html).toMatch(/^<pre/)
+  expect(html).not.toContain('<b>')
+})

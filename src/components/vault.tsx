@@ -74,7 +74,8 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
           <div className="p-5 grid gap-4 text-sm">
             <p>
               Transfer docs, folders and sketches for {project.name} as a ZIP. Imports stop if a
-              file conflicts with an existing title or path.
+              file conflicts with an existing title or path. Images and other attachments are
+              skipped.
             </p>
             <Button variant="outline" disabled={busy} onClick={() => transfer()}>
               Export ZIP

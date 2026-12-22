@@ -1,11 +1,13 @@
 import { getCookie, setCookie } from '@tanstack/react-start/server'
 import { createServerFn } from '@tanstack/react-start'
-import { context } from '../server/context'
+import { context, refreshSession } from '../server/context'
 import { accountView, workspaceAction, WorkspaceError } from '../server/domain/workspaces'
 import { actionSchema, themes } from './workspace'
 
 export const loadAccount = createServerFn({ method: 'GET' }).handler(async () => {
-  const view = await accountView(context())
+  const ctx = context()
+  await refreshSession(ctx)
+  const view = await accountView(ctx)
   const cookie = getCookie('tsumiki-theme')
   const theme = view.account?.theme ?? themes.find((t) => t === cookie) ?? 'system'
   if (view.account && theme !== cookie) saveThemeCookie(theme)

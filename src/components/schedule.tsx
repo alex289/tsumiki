@@ -23,7 +23,15 @@ export function changedFields<T extends object>(initial: object, fields: T, data
   )
 }
 
+// Date inputs accept years that the calendar cannot represent.
 export function readSchedule(data: FormData, zone: string) {
+  try {
+    return parseSchedule(data, zone)
+  } catch {
+    return null
+  }
+}
+function parseSchedule(data: FormData, zone: string) {
   const date = String(data.get('date') ?? '')
   const time = String(data.get('time') ?? '')
   const dueAt = date && time ? instant(date, time, zone) : null
@@ -123,9 +131,10 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
           r.kind === 'absolute' ? absolute(r.at, zone) : r.kind === 'before' ? r.minutes : r.days
         return (
           <div key={i} className="flex flex-wrap gap-1 items-end">
+            {/* Forms omit a selected option that is disabled, which would shift all later rules. */}
+            <input type="hidden" name="rule" value={r.kind} />
             <select
               aria-label="Reminder type"
-              name="rule"
               className={fieldClass + ' max-w-36'}
               value={r.kind}
               onChange={(e) => update(newRule(e.target.value))}

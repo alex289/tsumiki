@@ -42,7 +42,8 @@ export function todoGroup(item: Due & { completedAt: Date | null }, now: Date, z
 }
 
 export function snoozeTime(choice: 'hour' | 'evening' | 'morning', now: Date, zone: string) {
-  if (choice === 'hour') return new Date(now.getTime() + 3600000)
+  // Whole minutes survive the reminder form, which has no seconds.
+  if (choice === 'hour') return new Date(Math.ceil(now.getTime() / 60000 + 60) * 60000)
   const today = local(now, zone).toPlainDate()
   if (choice === 'morning') return instant(today.add({ days: 1 }).toString(), '08:00', zone)
   const evening = instant(today.toString(), '20:00', zone)

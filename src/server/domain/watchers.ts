@@ -105,7 +105,7 @@ export function notifyWatchers(tx: Tx, issueId: string, event: Event) {
     }
     if (!events.length) continue
     const [kind, ...related] = events
-    const description =
+    const describe = (kind: Kind) =>
       kind === 'status'
         ? (state ?? (item.completedAt ? 'Completed' : 'Open'))
         : kind === 'agent'
@@ -120,7 +120,7 @@ export function notifyWatchers(tx: Tx, issueId: string, event: Event) {
       issueId,
       kind,
       related,
-      description,
+      describe,
       clientName,
       createdAt,
     })
@@ -187,11 +187,12 @@ export function notifyDoc(
       kind: tagged ? 'mention' : 'agent',
       related: tagged && changedByAgent ? ['agent'] : [],
       clientName: agent ? origin.clientName : null,
-      description: tagged
-        ? body.trim().slice(0, 200)
-        : previous === undefined
-          ? 'created the document'
-          : 'edited the document',
+      describe: (kind) =>
+        kind === 'mention'
+          ? body.trim().slice(0, 200)
+          : previous === undefined
+            ? 'created the document'
+            : 'edited the document',
       createdAt,
       subject: { title, path: '/docs?' + new URLSearchParams({ project: projectId, doc: docId }) },
     })

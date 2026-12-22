@@ -169,3 +169,38 @@ test('snoozing is private, marks read and schedules just one new notification', 
   expect((await inbox()).entries).toHaveLength(2)
   expect((await inbox()).unread).toBe(1)
 })
+
+test('postponing a deadline sends its reminder again and removed rules do not return', async () => {
+  const { a } = await setup()
+  const now = Date.now()
+  const rows = () =>
+    a.ctx.db.select().from(reminder).where(eq(reminder.workspaceId, a.workspaceId)).all()
+  const sent = async () =>
+    (await projectView(a.ctx, { workspaceId: a.workspaceId, inbox: true })).entries.length
+  const issueId = await a.run({
+    action: 'todo',
+    fields: {
+      title: 'Report',
+      dueAt: new Date(now + 600000),
+      recurrence: 'daily',
+      reminders: [{ kind: 'before', minutes: 30 }],
+    },
+  })
+  const edit = { action: 'editTodo', issueId } as const
+  deliverDue(a.ctx.db, new Date(now))
+  expect(await sent()).toBe(1)
+  await a.run({ ...edit, fields: { dueAt: new Date(now + 86400000) } })
+  expect(rows()).toMatchObject([{ sentAt: null, fireAt: new Date(now + 86400000 - 1800000) }])
+  deliverDue(a.ctx.db, new Date(now + 86400000 - 1800000))
+  expect(await sent()).toBe(2)
+  const [delivered] = rows()
+  const rules = (await a.view()).todos[0].reminders
+  expect(rules).toEqual([{ kind: 'before', minutes: 30 }])
+  await a.run({ ...edit, fields: { reminders: [...rules, { kind: 'before', minutes: 5 }] } })
+  expect(rows()).toHaveLength(2)
+  expect(rows()).toContainEqual(delivered)
+  await a.run({ ...edit, fields: { reminders: [] } })
+  await a.run({ ...edit, fields: { done: true } })
+  expect((await a.view()).todos).toHaveLength(2)
+  expect(rows()).toEqual([])
+})

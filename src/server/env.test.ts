@@ -46,3 +46,26 @@ test('webhook exceptions are explicit hostnames, never patterns or URLs', () => 
       'TSUMIKI_WEBHOOK_HOSTS',
     )
 })
+
+test('plain HTTP is limited to loopback hosts, where browsers allow passkeys', () => {
+  for (const TSUMIKI_URL of [
+    'http://127.0.0.1:3000',
+    'http://[::1]:3000',
+    'http://app.localhost',
+    'https://tsumiki.example.org',
+  ])
+    expect(readEnv({ ...required, TSUMIKI_URL }).TSUMIKI_URL).toBe(TSUMIKI_URL)
+  for (const TSUMIKI_URL of ['http://192.168.1.10:3000', 'http://localhost.example.org'])
+    expect(() => readEnv({ ...required, TSUMIKI_URL })).toThrow('TSUMIKI_URL')
+})
+
+test('trusted proxies are addresses or CIDR ranges', () => {
+  expect(readEnv(required).TSUMIKI_TRUSTED_PROXIES).toEqual([])
+  expect(
+    readEnv({ ...required, TSUMIKI_TRUSTED_PROXIES: '172.16.0.0/12, ::1' }).TSUMIKI_TRUSTED_PROXIES,
+  ).toEqual(['172.16.0.0/12', '::1'])
+  for (const value of ['proxy.lan', '10.0.0.0/99', '*'])
+    expect(() => readEnv({ ...required, TSUMIKI_TRUSTED_PROXIES: value })).toThrow(
+      'TSUMIKI_TRUSTED_PROXIES',
+    )
+})

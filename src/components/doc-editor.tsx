@@ -4,6 +4,7 @@ import { Backlinks } from './backlinks'
 import { wikiCompletion } from './wiki-completion'
 import { Transaction } from '@codemirror/state'
 import { MarkdownText } from './markdown'
+import { useSafeMarkdown } from './safe-markdown'
 import { outline } from '../lib/markdown'
 import {
   useCallback,
@@ -32,9 +33,11 @@ type Item = NonNullable<Library['selected']>
 type Props = { item: Item; project: ProjectView['projects'][number]; nodes: Library['nodes'] }
 
 function useDocument(item: Item, projectId: string, workspaceId: string) {
+  const { reload } = useProject()
   const [body, setBody] = useState(item.body)
   const [state, setState] = useState('Saved')
   const [error, setError] = useState('')
+  const [failed, setFailed] = useState(item.revision)
   const draft = useRef(item.body)
   const saved = useRef(item)
   const timer = useRef<number | undefined>(undefined)
@@ -62,14 +65,17 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
     writing.current = write()
       .catch((err: unknown) => {
         setState('Not saved')
+        setFailed(saved.current.revision)
         setError(err instanceof Error ? err.message : 'Could not save your changes.')
+        // Another tab or member may have saved a version this page has not received yet.
+        void reload()
         return false
       })
       .finally(() => {
         writing.current = null
       })
     return writing.current
-  }, [projectId, workspaceId])
+  }, [projectId, workspaceId, reload])
   const change = useCallback(
     (text: string) => {
       draft.current = text
@@ -81,7 +87,25 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
     [flush],
   )
   useBlocker({ shouldBlockFn: async () => dirty() && !(await flush()), enableBeforeUnload: dirty })
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current)
+      if (dirty()) void flush()
+    },
+    [dirty, flush],
+  )
+  // Continue from the version that caused the conflict, with either text.
+  const resolve = useCallback(
+    (keep: boolean) => {
+      saved.current = item
+      if (!keep) {
+        draft.current = item.body
+        setBody(item.body)
+      }
+      void flush()
+    },
+    [item, flush],
+  )
   useEffect(() => {
     if (item.revision > saved.current.revision && !dirty()) {
       saved.current = item
@@ -89,7 +113,8 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
       setBody(item.body)
     }
   }, [item, dirty])
-  return { body, change, flush, error, state }
+  const conflict = !!error && item.revision > failed
+  return { body, change, flush, error, state, conflict, resolve }
 }
 
 function MarkdownEditor({
@@ -165,7 +190,10 @@ export function DocEditor({ item, project, nodes }: Props) {
   const rendered = useRef<HTMLElement>(null)
   const [preview, setPreview] = useState(false)
   const deferred = useDeferredValue(doc.body)
-  const headings = useMemo(() => outline(deferred), [deferred])
+  const safe = useSafeMarkdown(deferred)
+  const [outlined, setOutlined] = useState('')
+  if (safe && outlined !== deferred) setOutlined(deferred)
+  const headings = useMemo(() => outline(outlined), [outlined])
   function jump(index: number, offset: number) {
     if (preview) rendered.current?.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView()
     else if (editorRef.current) {
@@ -207,10 +235,33 @@ export function DocEditor({ item, project, nodes }: Props) {
       </header>
       {doc.error && (
         <div role="alert" className="flex flex-wrap gap-3 items-center p-4 text-destructive">
-          {doc.error} Copy your changes before reloading.
-          <Button size="sm" onClick={() => doc.flush()}>
-            Retry
-          </Button>
+          {doc.error}
+          {doc.conflict ? (
+            <>
+              <Button size="sm" onClick={() => doc.resolve(true)}>
+                Overwrite with my version
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (
+                    window.confirm('Your unsaved changes to this document will be lost. Continue?')
+                  )
+                    doc.resolve(false)
+                }}
+              >
+                Load latest version
+              </Button>
+            </>
+          ) : (
+            <>
+              Copy your changes before reloading.
+              <Button size="sm" onClick={() => doc.flush()}>
+                Retry
+              </Button>
+            </>
+          )}
         </div>
       )}
       <div className="grid lg:grid-cols-[minmax(0,1fr)_246px]">

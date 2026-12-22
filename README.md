@@ -22,13 +22,15 @@ Wait for `{"status":"ok"}`, then open [Tsumiki](http://localhost:3000). Find the
 
 ## First sign-in
 
-Use the exact origin in `TSUMIKI_URL`. For local development, open `http://localhost:3000`. For a hosted instance, set the public HTTPS URL before you register. Passkeys are tied to the hostname.
+Use the exact origin in `TSUMIKI_URL`. For local development, open `http://localhost:3000`. For a hosted instance, set the public HTTPS URL before you register. Plain HTTP is only accepted for `localhost` and other loopback hosts, because browsers do not allow passkeys anywhere else. Passkeys are tied to the hostname.
 
 Enter your name and email address, select **Create passkey**, and follow the device prompt. To sign in again, enter the same email address and select **Sign in with passkey**. Keep access to your passkey provider. There is no password fallback or email recovery.
 
 By default, the first account requires the one-time setup token from `.env` and becomes the instance administrator. Keep the token private. After setup, remove `TSUMIKI_SETUP_TOKEN` from the configuration. The server rejects it for all subsequent signups.
 
-To share a workspace, open **Settings**, create a shared workspace, and generate an invitation for the recipient’s email address. Send the link privately. The recipient signs in or registers with that address and accepts the invitation. Tsumiki does not send email.
+To share a workspace, open **Settings**, create a shared workspace, and generate an invitation for the recipient’s email address. Send the link privately. The recipient signs in or registers with that address and accepts the invitation. A new invitation for the same address replaces the previous link. Tsumiki does not send email.
+
+Under **Settings → Members**, owners and admins can cancel pending invitations and remove members. Only owners can remove admins, and owners cannot be removed. Removal ends access immediately, including API keys, agent connections and reminders in that workspace. Issues, docs and comments stay, and connectors the person set up pass to whoever removed them.
 
 ## Navigation and appearance
 
@@ -46,7 +48,9 @@ All members can create and edit issues, add labels, link issues, and post Markdo
 
 Choose **Filter → Save view** to remember the current filters and board or list layout for a project. Members can save personal views. Owners and admins can also manage shared views for everyone in the workspace.
 
-Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path.
+Live updates use Server-Sent Events at `/api/events`. If you run a reverse proxy, allow long-lived HTTP responses and disable buffering for this path. Allow request bodies of up to 128 MiB if you import large vaults or sketches.
+
+Tsumiki limits sign-in attempts per client address and reads it from `X-Forwarded-For`, so the proxy must set this header. If requests pass more than one proxy, list their addresses or networks in `TSUMIKI_TRUSTED_PROXIES`, for example `172.16.0.0/12`. Otherwise all visitors share one limit.
 
 ## GitHub and Azure DevOps
 
@@ -75,7 +79,7 @@ Use **Graph** to explore document links in the current project. Search highlight
 
 Use a fenced `mermaid` block for diagrams. Preview follows your current theme. Choose **New sketch** to draw in Excalidraw, then use `![[Architecture.excalidraw]]` in a doc, issue description, or comment. Select the preview to edit the sketch.
 
-Under **Docs → Vault**, any member can transfer a project’s folders, Markdown documents, and sketches as a ZIP. Sketches use the Obsidian Excalidraw plugin’s `.excalidraw.md` format. Imports reuse existing folders and reject conflicting file paths or titles before writing anything. Keep ZIPs within 10,000 entries and 50 MiB uncompressed. Use the database backup for a full instance restore.
+Under **Docs → Vault**, any member can transfer a project’s folders, Markdown documents, and sketches as a ZIP. Sketches use the Obsidian Excalidraw plugin’s `.excalidraw.md` format. Imports reuse existing folders and reject conflicting file paths or titles before writing anything. Attachments such as images and the `.obsidian` settings folder are skipped. Keep ZIPs within 10,000 entries and 50 MiB uncompressed. Use the database backup for a full instance restore.
 
 Use **Ctrl+K** or **⌘K** to find pages, projects, docs, issues, and comments in the active workspace. Type the start of one or more words or an issue key. Use the arrow keys to select a result and press Enter to open it.
 
@@ -158,10 +162,11 @@ pnpm test:e2e
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `TSUMIKI_SECRET`                                                              | Required random secret, at least 32 characters. Keep it private.                                   |
 | `TSUMIKI_SETUP_TOKEN`                                                         | Independent random secret, at least 32 characters. Needed for the first admin in invite mode only. |
-| `TSUMIKI_URL`                                                                 | Public HTTPS origin or local development URL. Defaults to `http://localhost:3000`.                 |
+| `TSUMIKI_URL`                                                                 | Public HTTPS origin or loopback development URL. Defaults to `http://localhost:3000`.              |
 | `TSUMIKI_DATA_DIR`                                                            | SQLite directory. Compose sets this to `/data`.                                                    |
 | `TSUMIKI_REGISTRATION`                                                        | One of `invite` (default), `open`, or `oidc-only`.                                                 |
 | `TSUMIKI_WEBHOOK_HOSTS`                                                       | Comma-separated host exceptions for self-hosted webhooks. Empty by default.                        |
+| `TSUMIKI_TRUSTED_PROXIES`                                                     | Comma-separated IP addresses or CIDR ranges of your reverse proxies. Empty by default.             |
 | `TSUMIKI_OIDC_ISSUER`, `TSUMIKI_OIDC_CLIENT_ID`, `TSUMIKI_OIDC_CLIENT_SECRET` | Set all three together. Required for `oidc-only`.                                                  |
 
 For OIDC, register `/api/auth/callback/oidc` on your instance URL with your identity provider.

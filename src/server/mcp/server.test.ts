@@ -151,3 +151,35 @@ test('API keys grant independent scoped tools and only their owner can manage th
     }
   }
 })
+
+test('an API key keeps working beyond a handful of calls', async () => {
+  const { ctx, agent } = await setup()
+  const { secret } = await grants(ctx, {
+    action: 'create',
+    workspaceId: agent.workspaceId,
+    name: 'CI',
+    scopes: ['read'],
+  })
+  for (let id = 0; id < 12; id++) {
+    const response = await handleMcp(
+      new Request('http://localhost:3000/mcp', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + secret,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list' }),
+      }),
+      ctx,
+    )
+    expect(response.status).toBe(200)
+  }
+})
+test('a todo refuses fields it cannot store instead of dropping them', async () => {
+  const { ctx, agent } = await setup()
+  for (const fields of [{ body: 'Notes' }, { statusId: 'any' }])
+    expect(() => runTool(ctx.db, agent, 'create_issue', { title: 'Todo', ...fields })).toThrow(
+      'Todos have no body or status',
+    )
+})

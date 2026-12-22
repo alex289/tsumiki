@@ -2,8 +2,10 @@ import { and, eq, isNotNull, isNull, lte, or } from 'drizzle-orm'
 import type { Database, Environment } from '../auth/registration'
 import { connector, organization } from '../db/schema'
 import { syncConnector } from '../domain/sync'
+import { pool } from './pool'
 
 export async function pollConnectors(db: Database, env: Environment, now = new Date()) {
+  const tasks: (() => Promise<void>)[] = []
   for (const { workspaceId } of db
     .select({ workspaceId: organization.id })
     .from(organization)
@@ -21,8 +23,12 @@ export async function pollConnectors(db: Database, env: Environment, now = new D
       )
       .orderBy(connector.nextSyncAt)
       .all()
-    for (const { id } of ready) await syncConnector(db, env, workspaceId, id, now)
+    for (const { id } of ready)
+      tasks.push(async () => {
+        await syncConnector(db, env, workspaceId, id, now)
+      })
   }
+  await pool(tasks, 4)
 }
 export function startConnectorWorker(db: Database, env: Environment) {
   let stopped = false

@@ -69,3 +69,42 @@ test('two accounts can share a workspace and switch back to Personal', async ({
     await guest.close()
   }
 })
+
+test('an owner cancels an invitation and removes a member who has the app open', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000)
+  const partner = crypto.randomUUID() + '@example.org'
+  await register(page, crypto.randomUUID() + '@example.org')
+  await page.getByRole('button', { name: 'Switch workspace, Personal' }).click()
+  await page.getByRole('menuitem', { name: 'Create workspace' }).click()
+  await page.getByLabel('Workspace name').fill('Team')
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await expect(page.getByRole('button', { name: 'Switch workspace, Team' })).toBeVisible()
+  const invite = async () => {
+    await page.getByLabel('Invite by email address').fill(partner)
+    await page.getByRole('button', { name: 'Create invite link' }).click()
+    return page.getByLabel('Share this link', { exact: false }).inputValue()
+  }
+  await invite()
+  const cancel = page.getByRole('button', { name: 'Cancel invitation for ' + partner })
+  await cancel.click()
+  await expect(cancel).toHaveCount(0)
+  const link = await invite()
+  const guest = await browser.newPage()
+  try {
+    await register(guest, partner, link)
+    await guest.getByRole('button', { name: 'Accept invitation' }).click()
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Team' })).toBeVisible()
+    await page.reload()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Remove ' + partner }).click()
+    await expect(page.getByText(partner)).toHaveCount(0)
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Personal' })).toBeVisible({
+      timeout: 15000,
+    })
+  } finally {
+    await guest.close()
+  }
+})

@@ -22,6 +22,8 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('switch'), workspaceId: id }),
   inviteSchema.extend({ action: z.literal('accept') }),
   z.object({ action: z.literal('invite'), workspaceId: id, email: z.email().max(254), role }),
+  z.object({ action: z.literal('remove'), workspaceId: id, memberId: id }),
+  inviteSchema.extend({ action: z.literal('cancelInvite') }),
   z.object({ action: z.literal('role'), workspaceId: id, memberId: id, role }),
   z.object({
     action: z.literal('defaults'),

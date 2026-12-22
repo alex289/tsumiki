@@ -3,8 +3,9 @@ import { publishChange } from './events'
 import { personalId } from './personal'
 import { notification } from '../db/schema'
 import { reschedule } from './reminders'
+import { cancelInvitations, removeMember } from './membership'
 import { randomUUID } from 'node:crypto'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import type { WorkspaceAction } from '../../lib/workspace'
 import type { Auth } from '../auth'
 import { registrationPolicy, type Database, type Environment } from '../auth/registration'
@@ -14,6 +15,10 @@ type Session = Auth['$Infer']['Session']
 export type Context = { auth: Auth; db: Database; env: Environment; headers: Headers }
 
 export class WorkspaceError extends Error {}
+
+export function currentSession(auth: Auth, headers: Headers) {
+  return auth.api.getSession({ headers, query: { disableRefresh: true } })
+}
 
 function membership(userId: string) {
   return and(
@@ -57,7 +62,7 @@ export function accessibleIds(db: Database, userId: string) {
 }
 
 export async function accountView({ auth, db, env, headers }: Context) {
-  const session = await auth.api.getSession({ headers })
+  const session = await currentSession(auth, headers)
   const policy = registrationPolicy(db, env)
   if (!session) return { policy, account: null }
   const { id, name, email, timeZone, instanceAdmin } = session.user
@@ -97,6 +102,21 @@ export async function accountView({ auth, db, env, headers }: Context) {
     .where(eq(member.organizationId, active.id))
     .orderBy(member.createdAt)
     .all()
+  const invitations =
+    active.personalOwnerId || active.role === 'member'
+      ? []
+      : db
+          .select({ id: invitation.id, email: invitation.email, role: invitation.role })
+          .from(invitation)
+          .where(
+            and(
+              eq(invitation.organizationId, active.id),
+              eq(invitation.status, 'pending'),
+              gt(invitation.expiresAt, new Date()),
+            ),
+          )
+          .orderBy(invitation.createdAt)
+          .all()
   return {
     policy,
     account: {
@@ -111,6 +131,7 @@ export async function accountView({ auth, db, env, headers }: Context) {
       active,
       workspaces,
       members,
+      invitations,
     },
   }
 }
@@ -120,7 +141,7 @@ export async function workspaceAction(
   { auth, db, env, headers }: Context,
   input: WorkspaceAction,
 ): Promise<{ link?: string }> {
-  const session = await auth.api.getSession({ headers })
+  const session = await currentSession(auth, headers)
   if (!session) throw new WorkspaceError('Sign in to continue.')
   const actor = session.user
   switch (input.action) {
@@ -211,7 +232,6 @@ export async function workspaceAction(
         email: input.email.toLowerCase(),
         role: input.role,
         organizationId: active.id,
-        resend: true,
       },
     })
     const recipient = db
@@ -239,11 +259,30 @@ export async function workspaceAction(
     link.hash = new URLSearchParams({ workspaceId: active.id, invitationId: invite.id }).toString()
     return { link: link.href }
   }
+  if (input.action === 'cancelInvite') {
+    const { count, inboxes } = db.transaction((tx) =>
+      cancelInvitations(tx, active.id, { id: input.invitationId }),
+    )
+    if (!count) throw new WorkspaceError('This invitation is no longer pending.')
+    for (const id of inboxes) publishChange(db, id)
+    return {}
+  }
   const target = db
-    .select({ role: member.role })
+    .select({ role: member.role, userId: member.userId })
     .from(member)
     .where(and(eq(member.id, input.memberId), eq(member.organizationId, active.id)))
     .get()
+  if (input.action === 'remove') {
+    // Admins manage members. Only an owner can remove an admin, and nobody can remove an owner.
+    if (
+      !target ||
+      (target.role !== 'member' && (active.role !== 'owner' || target.role !== 'admin'))
+    )
+      throw new WorkspaceError('This member cannot be removed.')
+    const inboxes = db.transaction((tx) => removeMember(tx, active.id, target.userId, actor.id))
+    for (const id of [active.id, ...inboxes]) publishChange(db, id)
+    return {}
+  }
   if (active.role !== 'owner' || !target || target.role === 'owner')
     throw new WorkspaceError('This role cannot be changed.')
   await auth.api.updateMemberRole({
@@ -266,7 +305,7 @@ export function memberAccess(db: Database, actor: string, workspaceId: string) {
   }
 }
 export async function access({ auth, headers, db }: Context, workspaceId: string) {
-  const session = await auth.api.getSession({ headers })
+  const session = await currentSession(auth, headers)
   if (!session) throw new WorkspaceError('Sign in to continue.')
   if (session.session.activeOrganizationId !== workspaceId)
     throw new WorkspaceError('Switch workspaces and try again.')

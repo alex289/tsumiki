@@ -5,9 +5,10 @@ import { cookies, testInstance } from '../auth/test-support'
 import { accountView, workspaceAction, WorkspaceError } from './workspaces'
 import { destinations } from './destinations'
 import { inviteSchema } from '../../lib/workspace'
-import { destination } from '../db/schema'
-import { flushDeliveries } from '../jobs/webhooks'
+import { delivery, destination } from '../db/schema'
+import { flushDeliveries, lanes } from '../jobs/webhooks'
 import { projectAction, projectView } from './projects'
+import { runTool, type Agent } from './agents'
 import { deliverDue } from '../jobs/reminders'
 
 const url = 'https://discord.com/api/webhooks/1234567890/fake-token'
@@ -195,4 +196,106 @@ test('channel choices are private and separate from shared event filters', async
   expect((await inbox()).unread).toBe(1)
   await flush()
   expect(transport).toHaveBeenCalledTimes(3)
+})
+
+test('muting one event still describes the others from the same change', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const owner = { ...instance, headers: cookies(await instance.signup('owner@example.org')) }
+  const guest = { ...instance, headers: cookies(await instance.signup('guest@example.org')) }
+  await workspaceAction(owner, { action: 'create', name: 'Shared' })
+  const account = (await accountView(owner)).account!
+  const workspaceId = account.active.id
+  const { link } = await workspaceAction(owner, {
+    action: 'invite',
+    workspaceId,
+    email: 'guest@example.org',
+    role: 'member',
+  })
+  await workspaceAction(guest, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  await destinations(owner, { ...create, workspaceId, scope: 'personal', events: [] })
+  await notificationPreferences(owner, workspaceId, {
+    inbox: { assigned: false },
+    discord: { assigned: false },
+  })
+  const issueId = await projectAction(owner, workspaceId, {
+    action: 'todo',
+    fields: { title: 'Ship it' },
+  })
+  const agent: Agent = {
+    userId: (await accountView(guest)).account!.id,
+    workspaceId,
+    projectId: null,
+    scopes: ['read', 'write'],
+    origin: { source: 'mcp', clientName: 'Client' },
+  }
+  runTool(owner.db, agent, 'update_issue', { issueId, title: 'Ship', assigneeId: account.id })
+  const lines = owner.db
+    .select()
+    .from(delivery)
+    .all()
+    .flatMap((d) => d.lines)
+  expect(lines.length).toBeGreaterThan(0)
+  expect(JSON.stringify(lines)).not.toMatch(/null|undefined/)
+  const { entries } = await projectView(owner, { workspaceId, inbox: true })
+  expect(entries[0].event.description).toBeTruthy()
+})
+
+test('an unreachable destination delays only its own queue', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const ctx = { ...instance, headers: cookies(await instance.signup('owner@example.org')) }
+  const other = { ...instance, headers: cookies(await instance.signup('other@example.org')) }
+  for (const actor of [ctx, other]) {
+    const workspaceId = (await accountView(actor)).account!.active.id
+    await destinations(actor, {
+      ...create,
+      workspaceId,
+      events: [],
+      scope: 'personal',
+      url: actor === ctx ? url + '-slow' : url,
+    })
+    for (const title of ['First', 'Second'])
+      await projectAction(actor, workspaceId, {
+        action: 'todo',
+        fields: { title, reminders: [{ kind: 'absolute', at: new Date().toISOString() }] },
+      })
+  }
+  const now = new Date()
+  deliverDue(ctx.db, now)
+  let release = () => {}
+  const blocked = new Promise<void>((_, reject) => {
+    release = () => reject(Error('timeout'))
+  })
+  const calls = { slow: 0, fast: 0 }
+  const state = lanes()
+  const flush = () =>
+    flushDeliveries(
+      ctx.db,
+      ctx.env,
+      now,
+      async (target) => {
+        if (target.pathname.endsWith('-slow')) {
+          calls.slow++
+          await blocked
+        } else calls.fast++
+      },
+      state,
+    )
+  const first = flush()
+  await vi.waitFor(() => expect(calls).toEqual({ slow: 1, fast: 2 }))
+  // A reminder that arrives while the slow host is still busy goes out with the next run.
+  const workspaceId = (await accountView(other)).account!.active.id
+  await projectAction(other, workspaceId, {
+    action: 'todo',
+    fields: { title: 'Third', reminders: [{ kind: 'absolute', at: now.toISOString() }] },
+  })
+  deliverDue(ctx.db, now)
+  await flush()
+  expect(calls).toEqual({ slow: 1, fast: 3 })
+  release()
+  await first
+  expect(calls.slow).toBe(1)
+  expect(ctx.db.select().from(delivery).all()).toHaveLength(2)
 })

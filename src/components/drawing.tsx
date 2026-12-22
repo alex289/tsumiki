@@ -1,6 +1,12 @@
 import './drawing-assets'
-import { useState } from 'react'
-import { Excalidraw, serializeAsJSON, exportToSvg, restore } from '@excalidraw/excalidraw'
+import { useRef, useState } from 'react'
+import {
+  Excalidraw,
+  getSceneVersion,
+  serializeAsJSON,
+  exportToSvg,
+  restore,
+} from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import '@excalidraw/excalidraw/index.css'
 import { useDarkMode } from './diagram'
@@ -20,13 +26,16 @@ export async function previewScene(scene: string) {
 export default function Drawing({
   scene,
   save,
+  changed,
 }: {
   scene?: string
+  changed: (value: boolean) => void
   save: (drawing: { scene: string; svg: string }) => Promise<void>
 }) {
   const dark = useDarkMode()
   const [api, ready] = useState<ExcalidrawImperativeAPI>()
   const [initial] = useState(() => (scene ? { ...JSON.parse(scene), scrollToContent: true } : null))
+  const baseline = useRef<number | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return (
@@ -60,6 +69,12 @@ export default function Drawing({
           theme={dark ? 'dark' : 'light'}
           initialData={initial}
           excalidrawAPI={ready}
+          onChange={(elements, appState) => {
+            if (appState.isLoading) return
+            const version = getSceneVersion(elements)
+            baseline.current ??= version
+            changed(version !== baseline.current)
+          }}
           validateEmbeddable={false}
           onLinkOpen={(_, event) => event.preventDefault()}
           UIOptions={{ canvasActions: { saveToActiveFile: false } }}

@@ -6,7 +6,7 @@ import { cookies, testInstance } from '../auth/test-support'
 import { accountView, WorkspaceError } from './workspaces'
 import { projectAction, projectView } from './projects'
 import { packVault, unpackVault } from '../../lib/zip'
-import type { VaultEntry } from '../../lib/vault'
+import { vaultRequest, type VaultEntry } from '../../lib/vault'
 
 const scene = '{"type":"excalidraw","version":2,"elements":[]}'
 const svg = '<svg></svg>'
@@ -61,4 +61,40 @@ test('vault imports rebuild links, reject all conflicting changes and enforce wo
     }),
   ).rejects.toThrow('conflict')
   expect(await projectVault(ctx, scope)).toEqual(exported)
+})
+test('attachments and tool metadata in a real vault are skipped', async () => {
+  const binary = new Uint8Array([0x89, 0x50, 0xff, 0xfe])
+  const files = {
+    'Hello.md': strToU8('Hi'),
+    'image.png': binary,
+    '.obsidian/app.json': strToU8('{}'),
+    '.trash/Old.md': strToU8('old'),
+    '__MACOSX/._Hello.md': binary,
+  }
+  expect(await unpackVault(zipSync(files), preview)).toEqual([
+    { kind: 'doc', dirs: [], name: 'Hello', body: 'Hi' },
+  ])
+  await expect(unpackVault(zipSync({ 'image.png': binary }), preview)).rejects.toThrow(
+    'No Markdown',
+  )
+})
+
+test('vault requests limit the folder depth before any path is built', () => {
+  const request = (depth: number) => ({
+    workspaceId: 'w',
+    projectId: 'p',
+    entries: [{ kind: 'folder', name: 'a', dirs: Array(depth).fill('a') }],
+  })
+  expect(vaultRequest.safeParse(request(64)).success).toBe(true)
+  expect(vaultRequest.safeParse(request(65)).success).toBe(false)
+})
+
+test('a vault with an excessive total of folder paths is refused', () => {
+  const long = 'x'.repeat(250)
+  const deep = Array.from({ length: 200 }, (_, n) => ({
+    kind: 'folder' as const,
+    name: 'a',
+    dirs: Array.from({ length: 64 }, () => n + long),
+  }))
+  expect(() => packVault(deep)).toThrow('nested too deeply')
 })

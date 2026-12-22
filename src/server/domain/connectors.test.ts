@@ -12,7 +12,7 @@ import { connectors } from './connectors'
 import { syncConnector } from './sync'
 import { pollConnectors } from '../jobs/connectors'
 import { githubHook } from '../connectors/hook'
-import { connector, externalReference } from '../db/schema'
+import { connector, externalReference, reminder } from '../db/schema'
 
 afterEach(() => vi.unstubAllGlobals())
 const sample = {
@@ -437,4 +437,54 @@ test('the first mapped source identity wins and clearing source values restores 
     projectId,
     fields: { assigneeId: null, dueDate: null },
   })
+})
+
+test('synced deadlines never use the default reminders of the member who connected the source', async () => {
+  const { ctx, sync, remote, view } = await setup()
+  await workspaceAction(ctx, { action: 'defaults', timedMinutes: 30, allDayTime: '09:00' })
+  const milestone = { due_on: '2099-10-14T07:00:00Z' }
+  Object.assign(remote.items[0], { milestone })
+  await sync()
+  const [item] = (await view()).issues
+  expect(item.dueAt ?? item.dueDate).toBeTruthy()
+  expect(ctx.db.select().from(reminder).all()).toEqual([])
+})
+
+test('an imported issue with hostile Markdown neither blocks the server nor the other issues', async () => {
+  const { sync, remote, view } = await setup()
+  const bodies = ['>', ']', '*a_ ', 'a\n=\n'].map(
+    (part) => '[[A]]\n\n' + part.repeat(60000 / part.length),
+  )
+  bodies.forEach((body, i) => remote.items.push({ ...sample, id: 2000 + i, number: 20 + i, body }))
+  const started = Date.now()
+  expect((await sync()).entries[0].lastError).toBeNull()
+  expect(Date.now() - started).toBeLessThan(3000)
+  expect((await view()).issues).toHaveLength(5)
+})
+
+test('a synced issue stays assigned to a former member', async () => {
+  const { ctx, guest, workspaceId, projectId, sync, remote, view } = await setup()
+  const { link } = await workspaceAction(ctx, {
+    action: 'invite',
+    workspaceId,
+    email: 'member@example.org',
+    role: 'member',
+  })
+  await workspaceAction(guest, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  const { members } = (await accountView(ctx)).account!
+  const { id: memberId, userId } = members.find((m) => m.role === 'member')!
+  const issueId = (await view()).issues[0].id
+  await projectAction(ctx, workspaceId, {
+    action: 'update',
+    issueId,
+    projectId,
+    fields: { assigneeId: userId },
+  })
+  await workspaceAction(ctx, { action: 'remove', workspaceId, memberId })
+  remote.items[0].title = 'Changed'
+  expect((await sync()).entries[0].lastError).toBeNull()
+  expect((await view()).issues[0]).toMatchObject({ title: 'Changed', assigneeId: userId })
 })

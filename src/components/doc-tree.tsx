@@ -152,12 +152,18 @@ function NodeForm({ edit: { kind, node }, close }: { edit: Edit; close: () => vo
         onSubmit={async (e) => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
+          // An autosave raises the revision while this form is open. Only a changed name or folder conflicts.
+          const current = nodes.find((n) => n.id === node?.id)
+          const revision =
+            current?.title === node?.title && current?.parentId === node?.parentId
+              ? current?.revision
+              : node?.revision
           const props = { title: data.get('title'), parentId: data.get('parentId') || null }
           const parsed = docRequest.safeParse({
             workspaceId: account.active.id,
             projectId,
             command: node
-              ? { ...props, action: 'organize', id: node.id, revision: node.revision }
+              ? { ...props, action: 'organize', id: node.id, revision }
               : { ...props, action: 'create', kind },
           })
           if (!parsed.success) return setError('Enter a name without square brackets.')

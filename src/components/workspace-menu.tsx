@@ -40,7 +40,11 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
     try {
       const result = await updateAccount({ data: { action: 'switch', workspaceId } })
       if (result.error) setError(true)
-      else location.replace(location.pathname)
+      // The consent page needs its signed request after the switch.
+      else
+        location.replace(
+          location.pathname + (location.pathname === '/authorize' ? location.search : ''),
+        )
     } catch {
       setError(true)
     }
