@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { details } from './helpers'
 import { register } from './passkey'
 import { choose } from './select'
 
@@ -45,8 +46,8 @@ test('manage a source, edit local work and reconnect without duplicating an issu
     'href',
     'https://github.com/fixture/web/issues/8',
   )
-  await expect(page.getByText('Upstream', { exact: true })).toBeVisible()
-  await click('Edit issue')
+  await expect(details(page).getByText('Upstream', { exact: true })).toBeVisible()
+  await click('Edit')
   await expect(modal.getByLabel('Issue title')).not.toBeEditable()
   await expect(modal.getByLabel('Description')).not.toBeEditable()
   await expect(modal.getByRole('combobox', { name: 'Status' })).toBeDisabled()
@@ -103,7 +104,7 @@ test('Azure custom states and due dates are reflected in issue details', async (
     .getByText('Write guide')
     .click()
   await expect(page.getByText('ship', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Edit issue' }).click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(modal.getByLabel('Due date', { exact: true })).toBeDisabled()
   await expect(modal.getByRole('button', { name: 'Open calendar for due date' })).toBeDisabled()
   await expect(modal.getByLabel('Due date', { exact: true })).toHaveValue('2029-01-03')

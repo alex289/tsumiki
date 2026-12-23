@@ -1,28 +1,20 @@
 import { test, expect, type Page } from '@playwright/test'
-import { register } from './passkey'
+import { add, details, openForm, openIssueForm, startProject } from './helpers'
 import { choose } from './select'
 
-async function createProject(page: Page) {
-  await register(page, crypto.randomUUID() + '@example.org')
-  await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByLabel('Project name').fill('Website')
-  await page.getByLabel('Project key').fill('web')
-  await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
-}
 async function createIssue(page: Page, title: string) {
-  await page.getByRole('button', { name: 'New issue' }).click()
-  await page.getByLabel('Issue title').fill(title)
+  await openIssueForm(page, title)
   await page.getByLabel('Description').fill('**Ready** to test.')
   await page.getByLabel('Story points').fill('3')
   await page.getByRole('button', { name: 'Create issue' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText(title, { exact: true })).toBeVisible()
 }
 test('dragging a card updates a second board without reload and persists its status', async ({
   page,
 }) => {
   test.setTimeout(60000)
-  await createProject(page)
+  await startProject(page)
   await createIssue(page, 'Check the links')
   const todo = page.getByRole('region', { name: 'Todo' })
   const review = page.getByRole('region', { name: 'Review' })
@@ -72,10 +64,9 @@ test('dragging a card updates a second board without reload and persists its sta
 
 test('the issue list combines status, label, priority and assignee filters', async ({ page }) => {
   test.setTimeout(60_000)
-  await createProject(page)
+  await startProject(page)
   await createIssue(page, 'Regular task')
-  await page.getByRole('button', { name: 'New issue' }).click()
-  await page.getByLabel('Issue title').fill('Review landing page')
+  await openIssueForm(page, 'Review landing page')
   await choose(page, page.getByRole('combobox', { name: 'Priority', exact: true }), 'High')
   await choose(page, page.getByRole('combobox', { name: 'Status', exact: true }), 'In Progress')
   await choose(page, page.getByRole('combobox', { name: 'Assignee', exact: true }), 'Tester')
@@ -86,7 +77,7 @@ test('the issue list combines status, label, priority and assignee filters', asy
   await page.getByRole('button', { name: 'Create issue' }).click()
   await expect(page.getByText('WEB-2')).toBeVisible()
   await page.getByRole('link', { name: 'List', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /WEB-2/ })).toBeVisible()
   await page.getByRole('button', { name: 'Filter' }).click()
   for (const [field, value] of [
     ['Status', 'In Progress'],
@@ -106,10 +97,11 @@ test('the issue list combines status, label, priority and assignee filters', asy
 
 test('issue detail links, comments, edits and activity survive reloads', async ({ page }) => {
   test.setTimeout(60_000)
-  await createProject(page)
+  await startProject(page)
   await createIssue(page, 'Check the links')
   await createIssue(page, 'Publish site')
   await page.getByRole('button', { name: /WEB-1/ }).click()
+  await details(page).getByRole('link', { name: 'Open full page' }).click()
   await expect(page.getByRole('heading', { name: 'Check the links' })).toBeVisible()
   await expect(page.locator('article strong').filter({ hasText: 'Ready' })).toBeVisible()
   await page.getByRole('button', { name: 'Add relation' }).click()
@@ -119,8 +111,7 @@ test('issue detail links, comments, edits and activity survive reloads', async (
   await page.getByRole('button', { name: 'Post comment' }).click()
   await expect(page.locator('article strong').filter({ hasText: 'great' })).toBeVisible()
   await page.getByRole('button', { name: 'Edit status' }).click()
-  await choose(page, page.getByRole('combobox', { name: 'Status', exact: true }), 'Review')
-  await page.getByRole('button', { name: 'Save changes' }).click()
+  await page.getByRole('menuitem', { name: 'Review' }).click()
   await expect(page.getByText('moved from Todo to Review')).toBeVisible()
   await page.reload()
   await expect(page.getByText('moved from Todo to Review')).toBeVisible()
@@ -134,27 +125,27 @@ test('issue detail links, comments, edits and activity survive reloads', async (
 test('moving a todo carries its deadline and private reminder into the first Todo status', async ({
   page,
 }) => {
-  await createProject(page)
-  await page.getByRole('link', { name: 'Todos', exact: true }).click()
-  const box = page.getByRole('textbox', { name: 'New todo' })
-  await box.fill('Publish site tomorrow at 9am')
-  await box.press('Enter')
-  await page.getByRole('button', { name: 'Publish site', exact: true }).click()
+  await startProject(page)
+  await page.getByRole('link', { name: 'My work', exact: true }).click()
+  await add(page, 'Publish site tomorrow at 9am')
+  await openForm(page, 'Publish site')
   await page.getByRole('button', { name: 'Add reminder' }).click()
   await page.getByRole('button', { name: 'Save todo' }).click()
-  await page.getByRole('button', { name: 'Move Publish site to project' }).click()
+  await details(page).getByRole('button', { name: 'Move to project' }).click()
   await page.getByRole('menuitem', { name: /Website/ }).click()
-  await expect(page.getByText('No todos yet')).toBeVisible()
-  await page.getByRole('link', { name: 'Board', exact: true }).click()
-  await page.getByRole('region', { name: 'Todo' }).getByRole('button', { name: /WEB-1/ }).click()
-  await expect(page.getByRole('button', { name: 'Edit due date' })).toContainText('09:00')
-  await expect(page.getByRole('button', { name: 'Edit reminders' })).toContainText('1 · Only you')
+  await expect(details(page).getByText('WEB-1')).toBeVisible()
+  await expect(details(page).getByRole('button', { name: /Due date/ })).toContainText('09:00')
+  await expect(details(page).getByRole('button', { name: /Reminders/ })).toContainText('Only you')
+  await page.getByRole('link', { name: 'Website', exact: true }).click()
+  await expect(
+    page.getByRole('region', { name: 'Todo' }).getByRole('button', { name: /WEB-1/ }),
+  ).toBeVisible()
 })
 
 test('mobile board switches status by tap and swipe and creates in the active column', async ({
   page,
 }) => {
-  await createProject(page)
+  await startProject(page)
   await page.setViewportSize({ width: 390, height: 844 })
   const chips = page.getByRole('navigation', { name: 'Status' })
   await expect(chips.getByRole('button', { name: /In Progress/ })).toHaveAttribute(
@@ -162,7 +153,9 @@ test('mobile board switches status by tap and swipe and creates in the active co
     'true',
   )
   await chips.getByRole('button', { name: /Todo/ }).click()
-  await createIssue(page, 'Prepare release')
+  await page.getByRole('button', { name: 'Issue in Todo' }).click()
+  await page.getByLabel('Issue title').fill('Prepare release')
+  await page.getByRole('button', { name: 'Create issue' }).click()
   const todo = page.getByRole('region', { name: 'Todo' })
   await expect(todo.getByRole('link', { name: /Prepare release/ })).toBeVisible()
   await todo.dispatchEvent('touchstart', {
@@ -178,25 +171,26 @@ test('mobile board switches status by tap and swipe and creates in the active co
   )
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await chips.getByRole('button', { name: /Todo/ }).click()
+  await todo.getByRole('link', { name: /Prepare release/ }).click()
+  await expect(details(page)).toBeVisible()
+  await details(page).getByRole('button', { name: 'Close details' }).click()
+  await expect(todo.getByRole('link', { name: /Prepare release/ })).toBeVisible()
 })
 
-test('C opens a new issue outside text inputs and Escape dismisses the active dialog', async ({
+test('C opens the quick entry outside text inputs and Escape dismisses the active dialog', async ({
   page,
 }) => {
-  await createProject(page)
+  await startProject(page)
   await page.keyboard.press('c')
-  const dialog = page.getByRole('dialog', { name: 'New issue' })
+  const dialog = page.getByRole('dialog', { name: 'New issue or todo' })
   await expect(dialog).toBeVisible()
-  await page.getByLabel('Issue title').click()
   await page.keyboard.type('ccc')
-  await expect(page.getByLabel('Issue title')).toHaveValue('ccc')
+  await expect(dialog.getByRole('textbox')).toHaveValue('ccc')
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await page.keyboard.press('Control+k')
-  const palette = page.getByRole('dialog', { name: 'Search pages' })
+  const palette = page.getByRole('dialog', { name: 'Search and commands' })
   await expect(palette).toBeVisible()
   await page.keyboard.type('c')
   await expect(dialog).toBeHidden()
@@ -204,37 +198,45 @@ test('C opens a new issue outside text inputs and Escape dismisses the active di
   await expect(palette).toBeHidden()
 })
 test('empty assignment and board states give way to a real issue', async ({ page }) => {
-  await createProject(page)
+  await startProject(page)
   await expect(page.getByText(/No issues yet/)).toBeVisible()
-  await page.getByRole('link', { name: 'My issues' }).click()
-  await expect(page.getByText('No issues assigned to you')).toBeVisible()
-  await page.keyboard.press('c')
-  await page.getByLabel('Issue title').fill('Review new assignment')
-  await choose(page, page.getByRole('dialog').getByRole('combobox', { name: 'Assignee' }), 'Tester')
-  await page.getByRole('button', { name: 'Create issue' }).click()
-  await page.getByRole('button', { name: /Review new assignment/ }).click()
-  await expect(page.getByRole('heading', { name: 'Review new assignment' })).toBeVisible()
+  await page.getByRole('link', { name: 'My work', exact: true }).click()
+  await expect(page.getByText(/Nothing to do right now/)).toBeVisible()
+  await add(page, 'Review new assignment #web @me')
+  await page.getByRole('link', { name: 'WEB-1 Review new assignment' }).click()
+  await expect(details(page).getByRole('textbox', { name: 'Title' })).toHaveValue(
+    'Review new assignment',
+  )
 })
 
 test('a saved list view reopens from the board with its original filters', async ({ page }) => {
   test.setTimeout(60000)
-  await createProject(page)
+  await startProject(page)
   await createIssue(page, 'Regular task')
   await page.getByRole('link', { name: 'List', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /WEB-1/ })).toBeVisible()
   await page.getByRole('button', { name: 'Filter' }).click()
   await choose(page, page.getByRole('combobox', { name: 'Priority' }), 'High')
   await page.getByRole('button', { name: 'Save view' }).click()
   await page.getByLabel('View name').fill('Important')
   await page.getByRole('button', { name: 'Create view' }).click()
-  await expect(page.getByRole('button', { name: /Filter · Important/ })).toBeVisible()
-  await page.getByRole('link', { name: 'Board', exact: true }).first().click()
-  await expect(page.getByRole('heading', { name: 'Board', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Filter' }).click()
-  await choose(page, page.getByRole('combobox', { name: 'Saved view' }), 'Important · List')
+  const views = page.getByRole('navigation', { name: 'Views' })
+  const important = views.getByRole('link', { name: 'Important' })
+  await expect(important).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('button', { name: 'Pin to sidebar' }).click()
+  const pin = page.getByRole('navigation', { name: 'Pinned' }).getByRole('link')
+  await expect(pin).toHaveText('Important')
+  await page.getByRole('link', { name: 'Website', exact: true }).click()
+  await page.getByRole('link', { name: 'Board', exact: true }).click()
+  await expect(page.getByText('Regular task')).toBeVisible()
+  await pin.click()
+  await expect(page).toHaveURL(/\/issues/)
   await expect(page.getByText('No issues match these filters')).toBeVisible()
   await page.reload()
+  await page.getByRole('button', { name: 'Filter · 1' }).click()
   await expect(page.getByRole('combobox', { name: 'Priority' })).toHaveText('High')
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByText('Regular task')).toBeVisible()
+  await page.getByRole('button', { name: 'Unpin from sidebar' }).click()
+  await expect(pin).toHaveCount(0)
 })

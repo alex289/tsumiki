@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { test, expect } from '@playwright/test'
+import { openAccountPage } from './helpers'
 import { register } from './passkey'
 import { choose } from './select'
 
@@ -8,7 +9,7 @@ test('create an API key, use it at the advertised endpoint and revoke access', a
   request,
 }) => {
   await register(page, crypto.randomUUID() + '@example.org')
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await openAccountPage(page, 'Settings')
   await page.getByRole('link', { name: 'Notifications' }).click()
   await expect(page.getByLabel('Reminders · Inbox')).toBeChecked()
   await page.locator('header').getByRole('link', { name: 'Integrations' }).click()
@@ -108,7 +109,7 @@ test('notification preferences persist independently and unconfigured channels s
   page,
 }) => {
   await register(page, crypto.randomUUID() + '@example.org')
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await openAccountPage(page, 'Settings')
   await page.getByRole('link', { name: 'Notifications' }).click()
   const inbox = page.getByLabel('Mentions · Inbox')
   await expect(inbox).toBeChecked()

@@ -27,8 +27,8 @@ export async function register(page: Page, email: string, url = '/') {
   await expect(page.getByLabel('Password')).toHaveCount(0)
   await page.getByRole('button', { name: 'Create passkey' }).click()
   await expect(
-    page.getByRole('heading', { name: url === '/' ? 'Board' : 'Workspace invitation' }),
+    page.getByRole('heading', { name: url === '/' ? 'My work' : 'Workspace invitation' }),
   ).toBeVisible({ timeout: 15000 })
   if (url === '/')
-    await expect(page.getByRole('button', { name: 'Toggle dark mode' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'New issue or todo' })).toBeEnabled()
 }

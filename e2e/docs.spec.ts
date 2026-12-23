@@ -1,15 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { register } from './passkey'
+import { add, createProject, details, startProject } from './helpers'
 import { choose } from './select'
 
-async function project(page: Page) {
-  await register(page, crypto.randomUUID() + '@example.org')
-  await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByLabel('Project name').fill('Website')
-  await page.getByLabel('Project key').fill('WEB')
-  await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
-}
 async function createDoc(page: Page, title: string, folder?: string) {
   await page.getByRole('button', { name: 'New doc', exact: true }).click()
   await page.getByLabel('Doc title').fill(title)
@@ -19,7 +11,7 @@ async function createDoc(page: Page, title: string, folder?: string) {
   return page.getByRole('textbox', { name: 'Document Markdown' })
 }
 test('docs autosave in folders and flush before navigation', async ({ page }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await page.getByRole('button', { name: 'New folder' }).click()
   await page.getByLabel('Folder name').fill('Architecture')
@@ -29,7 +21,7 @@ test('docs autosave in folders and flush before navigation', async ({ page }) =>
   await page.keyboard.type('# First draft')
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await page.keyboard.type(' updated')
-  await page.getByRole('link', { name: 'Issues', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Website', exact: true }).click()
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await expect(page.getByRole('complementary').getByText('Roadmap')).toHaveCount(0)
   await page.getByRole('main').getByRole('link', { name: 'Roadmap' }).click()
@@ -37,7 +29,7 @@ test('docs autosave in folders and flush before navigation', async ({ page }) =>
 })
 
 test('preview renders the local draft and keeps executable Markdown inactive', async ({ page }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Guide')
   await editor.click()
@@ -55,10 +47,8 @@ test('preview renders the local draft and keeps executable Markdown inactive', a
 test('autocomplete inserts Markdown and preview opens the issue with its status', async ({
   page,
 }) => {
-  await project(page)
-  await page.getByRole('button', { name: 'New issue' }).click()
-  await page.getByLabel('Issue title').fill('Publish launch notes')
-  await page.getByRole('button', { name: 'Create issue' }).click()
+  await startProject(page)
+  await add(page, 'Publish launch notes')
   await expect(page.getByText('WEB-1')).toBeVisible()
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Launch plan')
@@ -73,18 +63,22 @@ test('autocomplete inserts Markdown and preview opens the issue with its status'
   const chip = page.getByRole('link', { name: /WEB-1.*Publish launch notes/ })
   await expect(chip).toContainText('Todo')
   await chip.click()
-  await expect(page.getByRole('heading', { name: 'Publish launch notes' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Linked docs · 1' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Launch plan/ })).toBeVisible()
+  const issue = details(page)
+  await expect(issue.getByRole('textbox', { name: 'Title' })).toHaveValue('Publish launch notes')
+  await expect(issue.getByRole('heading', { name: 'Linked docs · 1' })).toBeVisible()
+  await expect(issue.getByRole('link', { name: /Launch plan/ })).toBeVisible()
   await page.getByLabel('Comment', { exact: true }).fill('Coordinate announcements')
   await page.getByRole('button', { name: 'Post comment' }).click()
   await expect(page.getByText('Coordinate announcements')).toBeVisible()
   await page.keyboard.press('Meta+k')
-  const palette = page.getByRole('dialog', { name: 'Search pages' })
-  const input = palette.getByRole('combobox', { name: 'Search pages' })
+  const palette = page.getByRole('dialog', { name: 'Search and commands' })
+  const input = palette.getByRole('combobox', { name: 'Search or run a command' })
   await input.fill('launch')
   await expect(palette.getByRole('option', { name: /WEB-1.*Publish launch notes/ })).toBeVisible()
   await palette.getByRole('option', { name: /Launch plan/ }).click()
+  // The document stayed open in preview mode next to the issue.
+  await expect(issue).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await expect(editor).toContainText('[[WEB-1]]')
   await editor.click()
   await page.keyboard.press('Control+k')
@@ -97,7 +91,7 @@ test('autocomplete inserts Markdown and preview opens the issue with its status'
   )
 })
 test('a renamed doc updates its referring Markdown and backlink', async ({ page }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await createDoc(page, 'Guide')
   const editor = await createDoc(page, 'Notes')
@@ -119,14 +113,14 @@ test('a renamed doc updates its referring Markdown and backlink', async ({ page 
 })
 
 test('editor text survives typing c and opening search mid-line', async ({ page }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Keyboard')
   await editor.click()
   await page.keyboard.type('code')
   await page.keyboard.press('Home')
   await page.keyboard.press('Control+k')
-  await expect(page.getByRole('dialog', { name: 'Search pages' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Search and commands' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(editor).toContainText('code')
@@ -140,7 +134,7 @@ test('Mermaid loads only for preview, follows the theme and preserves invalid so
   page.on('request', (req) => {
     if (req.url().includes('mermaid')) requests.push(req.url())
   })
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Flow')
   await editor.click()
@@ -165,7 +159,7 @@ test('Mermaid loads only for preview, follows the theme and preserves invalid so
 
 test('sketch editor saves and reopens embedded drawings', async ({ page }) => {
   test.setTimeout(90000)
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await page.getByRole('button', { name: 'New sketch' }).click()
   await page.getByLabel('Sketch name').fill('Flow')
@@ -208,7 +202,7 @@ test('sketch editor saves and reopens embedded drawings', async ({ page }) => {
 test('vault download can be imported in a second project and refuses conflicting files', async ({
   page,
 }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Outline')
   await editor.click()
@@ -237,7 +231,7 @@ test('vault download can be imported in a second project and refuses conflicting
 
 test('document graph navigates connected and isolated notes', async ({ page }) => {
   test.setTimeout(60000)
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await createDoc(page, 'Unlinked')
   await createDoc(page, 'Target')
@@ -255,7 +249,7 @@ test('document graph navigates connected and isolated notes', async ({ page }) =
 
 test('a save conflict offers both versions instead of dropping the draft', async ({ page }) => {
   test.setTimeout(60000)
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Shared')
   const other = await page.context().newPage()
@@ -289,7 +283,7 @@ test('a save conflict offers both versions instead of dropping the draft', async
 })
 
 test('a long document is rendered once its text proves harmless', async ({ page }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Long')
   await editor.click()
@@ -310,7 +304,7 @@ test('a long document is rendered once its text proves harmless', async ({ page 
 
 test('Escape and an accidental close keep an unsaved sketch', async ({ page }) => {
   test.setTimeout(60000)
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await page.getByRole('button', { name: 'New sketch' }).click()
   await page.getByLabel('Sketch name').fill('Draft')
@@ -340,25 +334,20 @@ test('Escape and an accidental close keep an unsaved sketch', async ({ page }) =
 test('switching project in Docs opens the new file list and drops the previous selection', async ({
   page,
 }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await createDoc(page, 'Website notes')
-  await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByLabel('Project name').fill('App')
-  await page.getByLabel('Project key').fill('APP')
-  await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
+  await createProject(page, 'App', 'APP')
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   await createDoc(page, 'App notes')
-  await page.getByRole('button', { name: 'Switch project, App' }).click()
-  await page.getByRole('menuitem', { name: /Website/ }).click()
+  await page.getByRole('link', { name: 'Docs of Website' }).click()
   await expect(page.getByRole('heading', { name: 'Project files' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Website notes' })).toBeVisible()
   await expect(page.getByText('App notes')).toHaveCount(0)
 })
 
 test('sign out waits for the current document and keeps a failed draft open', async ({ page }) => {
-  await project(page)
+  await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Draft')
   await page.route('**/_serverFn/**', (route) => route.abort())
