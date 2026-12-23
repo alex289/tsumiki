@@ -308,7 +308,8 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
   const [entry, setEntry] = useState<{ projectId?: string; text?: string }>()
   const [shortcuts, setShortcuts] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const sequence = useRef(0)
+  // When G was pressed. Event times start at 0 with every page load.
+  const sequence = useRef(-Infinity)
   const openPalette = () => setPalette({ item: current() })
   const createHere = (text?: string) => setEntry({ projectId, text })
 
@@ -347,7 +348,7 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
     else if (event.shiftKey) {
       if (key === 'd') run = () => void toggleTheme()
     } else if (event.timeStamp - sequence.current < 1200) {
-      sequence.current = 0
+      sequence.current = -Infinity
       const project = shell?.projects[Number(key) - 1]
       if (key === 'i') run = () => void navigate({ to: '/inbox' })
       else if (key === 'w') run = () => void navigate({ to: '/' })

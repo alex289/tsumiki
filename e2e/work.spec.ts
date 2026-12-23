@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { add, createProject, details, startProject } from './helpers'
+import { register } from './passkey'
 
 test('one line creates issues and todos that share the same list', async ({ page }) => {
   await startProject(page)
@@ -91,4 +92,15 @@ test('pinned docs stay reachable from another project', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Website', exact: true })).toBeVisible()
   await pin.click()
   await expect(page.getByRole('heading', { name: 'Runbook', exact: true })).toBeVisible()
+})
+
+test('C works right after the page has loaded', async ({ page }) => {
+  await register(page, crypto.randomUUID() + '@example.org')
+  // Slow machines never press a key this early, so the time of the event is set here.
+  await page.evaluate(() => {
+    const event = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'timeStamp', { value: 500 })
+    document.body.dispatchEvent(event)
+  })
+  await expect(page.getByRole('textbox', { name: 'New issue or todo' })).toBeFocused()
 })
