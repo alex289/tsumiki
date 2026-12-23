@@ -7,7 +7,7 @@ import { useItems } from '../components/item-actions'
 import { ItemGroup, ItemRow } from '../components/item-row'
 import { EmptyState, ProjectPage } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
-import { StatusSettings } from '../components/status-settings'
+import { ProjectSettings } from '../components/project-settings'
 import { useNow } from '../components/use-now'
 import { local, todoGroup } from '../lib/dates'
 
@@ -24,7 +24,7 @@ function IssueList() {
   const zone = account.timeZone
   const today = local(now, zone).toPlainDate().toString()
   return (
-    <ProjectPage section="issues" actions={<StatusSettings />}>
+    <ProjectPage section="issues" actions={<ProjectSettings />}>
       {!view?.current ? (
         <ProjectStart />
       ) : (

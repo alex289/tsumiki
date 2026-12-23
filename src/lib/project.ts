@@ -19,6 +19,8 @@ export const projectSearch = z.object({
   peek: id.optional().catch(undefined),
   project: id.optional().catch(undefined),
   issue: id.optional().catch(undefined),
+  // Set when an identity provider sends someone back without signing them in.
+  error: id.optional().catch(undefined),
 })
 export const categories = ['Backlog', 'Todo', 'In Progress', 'Done', 'Cancelled'] as const
 export const defaultStatuses = [
@@ -52,6 +54,7 @@ export const todoFields = issueFields
     done: z.boolean().optional(),
     recurrence: z.enum(frequencies).nullable().optional(),
   })
+const projectName = z.string().trim().min(1).max(100)
 export const projectCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('moveTodo'), issueId: id, projectId: id }),
   z.strictObject({ action: z.literal('todo'), fields: todoFields.required({ title: true }) }),
@@ -98,9 +101,10 @@ export const projectCommand = z.discriminatedUnion('action', [
     name: z.string().trim().min(1).max(60),
     color,
   }),
+  z.strictObject({ action: z.literal('renameProject'), projectId: id, name: projectName }),
   z.strictObject({
     action: z.literal('project'),
-    name: z.string().trim().min(1).max(100),
+    name: projectName,
     key: z
       .string()
       .trim()

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { actionSchema, inviteSchema } from '../../lib/workspace'
-import { agentGrant, apikey, connector, reminder, session } from '../db/schema'
+import { agentGrant, apikey, connector, instanceSettings, reminder, session } from '../db/schema'
 import { grants } from './grants'
 import { projectAction, projectView } from './projects'
 import { handleMcp } from '../mcp/handler'
@@ -92,6 +92,58 @@ test('two users share a workspace without exposing either personal workspace', a
   await workspaceAction(alice, { action: 'registration', mode: 'open' })
   expect((await signup('eve@example.org')).ok).toBe(true)
 }, 15000)
+
+test('owners and admins rename their own workspaces only', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const alice = { ...instance, headers: cookies(await instance.signup('alice@example.org')) }
+  const bob = { ...instance, headers: cookies(await instance.signup('bob@example.org')) }
+  const active = async (ctx: typeof alice) => (await accountView(ctx)).account!.active
+  const personal = await active(alice)
+  await workspaceAction(alice, { action: 'rename', workspaceId: personal.id, name: 'Home' })
+  expect((await active(alice)).name).toBe('Home')
+  await workspaceAction(alice, { action: 'create', name: 'Shared' })
+  const { id: workspaceId } = await active(alice)
+  const rename = { action: 'rename', workspaceId, name: 'Team' } as const
+  await expect(workspaceAction(bob, rename)).rejects.toThrow(WorkspaceError)
+  await expect(workspaceAction(bob, { ...rename, workspaceId: personal.id })).rejects.toThrow(
+    WorkspaceError,
+  )
+  const { link } = await workspaceAction(alice, {
+    action: 'invite',
+    workspaceId,
+    email: 'bob@example.org',
+    role: 'member',
+  })
+  const invite = inviteSchema.parse(
+    Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1))),
+  )
+  await workspaceAction(bob, { action: 'accept', ...invite })
+  await expect(workspaceAction(bob, rename)).rejects.toThrow('Only owners and admins')
+  await workspaceAction(alice, rename)
+  expect((await active(bob)).name).toBe('Team')
+  expect(actionSchema.safeParse({ ...rename, name: ' ' }).success).toBe(false)
+})
+
+test('the registration mode has one source, the server or the settings', async () => {
+  const fixed = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const alice = { ...fixed, headers: cookies(await fixed.signup('alice@example.org')) }
+  await expect(workspaceAction(alice, { action: 'registration', mode: 'invite' })).rejects.toThrow(
+    'TSUMIKI_REGISTRATION',
+  )
+  // A mode saved before the variable was set does not apply any more.
+  fixed.db.insert(instanceSettings).values({ id: 1, registration: 'invite' }).run()
+  expect((await accountView(alice)).policy).toMatchObject({ mode: 'open', fixed: true })
+
+  const free = testInstance()
+  const setupToken = free.env.TSUMIKI_SETUP_TOKEN
+  const bob = { ...free, headers: cookies(await free.signup('bob@example.org', { setupToken })) }
+  expect((await accountView(bob)).policy).toMatchObject({ mode: 'invite', fixed: false })
+  await expect(workspaceAction(bob, { action: 'registration', mode: 'oidc-only' })).rejects.toThrow(
+    'Configure OIDC first',
+  )
+  await workspaceAction(bob, { action: 'registration', mode: 'open' })
+  expect((await accountView(bob)).policy.mode).toBe('open')
+})
 
 test('anonymous sessions cannot access workspace data or change settings', async () => {
   const ctx = { ...testInstance(), headers: new Headers() }

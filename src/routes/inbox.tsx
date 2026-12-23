@@ -4,6 +4,7 @@ import { Bell, Check, Inbox as InboxIcon, Settings2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { shortcutsBlocked } from '../components/item-actions'
 import { Avatar, AvatarFallback } from '../components/ui/avatar'
+import { UserAvatar } from '../components/user-avatar'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Segments, Segment } from '../components/ui/segments'
@@ -187,7 +188,7 @@ function Inbox() {
                   <span className="font-normal text-muted-foreground">{entries.length}</span>
                 </h2>
                 {entries.map((entry) => {
-                  const { event, actor, title, project, key } = entry
+                  const { event, actor, actorImage, title, project, key } = entry
                   const alarm = event.kind === 'reminder' || event.kind === 'overdue'
                   const due = dueLabel(entry, zone, today.toString())
                   const workspace = account.workspaces.find((w) => w.id === event.workspaceId)?.name
@@ -220,18 +221,20 @@ function Inbox() {
                               'size-2 shrink-0 rounded-full ' + (event.readAt ? '' : 'bg-brand')
                             }
                           />
-                          <Avatar className="size-7 after:hidden">
-                            <AvatarFallback
-                              className={
-                                'text-xs ' +
-                                (alarm
-                                  ? 'bg-amber-500/10 text-amber-600'
-                                  : 'bg-brand/10 text-brand')
-                              }
-                            >
-                              {alarm ? <Bell size={14} /> : actor?.slice(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
+                          {alarm ? (
+                            <Avatar className="size-7 after:hidden">
+                              <AvatarFallback className="bg-amber-500/10 text-xs text-amber-600">
+                                <Bell size={14} />
+                              </AvatarFallback>
+                            </Avatar>
+                          ) : (
+                            <UserAvatar
+                              className="size-7 after:hidden"
+                              name={actor ?? ''}
+                              image={actorImage}
+                              fallbackClassName="bg-brand/10 text-xs text-brand"
+                            />
+                          )}
                           <span className="grid min-w-0 flex-1 gap-1">
                             <span className="wrap-anywhere">
                               {!alarm && (

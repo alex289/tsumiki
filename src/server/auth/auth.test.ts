@@ -1,9 +1,9 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { handleAuth } from './index'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { account, member, organization, passkey, user, verification } from '../db/schema'
 import { cookies, registrationResponse, testInstance } from './test-support'
-import { authorizeRegistration } from './registration'
+import { authorizeRegistration, registrationPolicy } from './registration'
 
 test('invite-only bootstrap needs the setup token and cannot reuse it', async () => {
   const { env, auth, signup, db } = testInstance()
@@ -94,76 +94,155 @@ test('without an IdP the social endpoint cannot start OIDC sign-in', async () =>
   expect(result.ok).toBe(false)
 })
 
-test('configured OIDC starts discovery with a verified callback and blocks passkey registration', async ({
-  onTestFinished,
-}) => {
-  const issuer = 'https://id.example.org'
-  const discovery = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    Response.json({
-      issuer,
-      authorization_endpoint: issuer + '/authorize',
-      token_endpoint: issuer + '/token',
-      userinfo_endpoint: issuer + '/userinfo',
-      jwks_uri: issuer + '/jwks',
-      id_token_signing_alg_values_supported: ['RS256'],
-    }),
-  )
-  onTestFinished(() => discovery.mockRestore())
-  const { send, signup, auth } = testInstance({
-    TSUMIKI_REGISTRATION: 'oidc-only',
-    TSUMIKI_OIDC_ISSUER: issuer,
-    TSUMIKI_OIDC_CLIENT_ID: 'tsumiki',
-    TSUMIKI_OIDC_CLIENT_SECRET: 'test-client-secret',
-  })
-  expect((await signup('alice@example.org')).status).toBe(403)
-  const result = await send('sign-in/social', {
-    provider: 'oidc',
-    callbackURL: '/',
-    disableRedirect: true,
-  })
-  expect(result.status).toBe(200)
-  const url = new URL((await result.json()).url)
-  expect(url.origin).toBe(issuer)
-  expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/callback/oidc')
-  expect(url.searchParams.get('nonce')).toBeTruthy()
-  expect(url.searchParams.get('code_challenge')).toBeTruthy()
-
-  // Complete the authorization code exchange against a disposable test identity provider.
+// Disposable identity providers. Each ID maps to the issuer https://<id>.example.org.
+function identityProviders(...ids: string[]) {
+  const settings: NodeJS.ProcessEnv = { TSUMIKI_OIDC_PROVIDERS: ids.join(',') }
+  for (const id of ids) {
+    const prefix = `TSUMIKI_OIDC_${id.toUpperCase()}_`
+    settings[prefix + 'ISSUER'] = `https://${id}.example.org`
+    settings[prefix + 'CLIENT_ID'] = 'tsumiki'
+    settings[prefix + 'CLIENT_SECRET'] = 'test-client-secret'
+  }
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  const now = Math.floor(Date.now() / 1000)
-  const claims = encode({
-    sub: 'alice',
-    email: 'alice@example.org',
-    email_verified: true,
-    name: 'Alice',
-    iss: issuer,
-    aud: 'tsumiki',
-    iat: now,
-    exp: now + 120,
-    nonce: url.searchParams.get('nonce'),
-  })
-  const payload = encode({ alg: 'RS256', kid: 'test-key' }) + '.' + claims
-  const token =
-    payload + '.' + sign('sha256', Buffer.from(payload), privateKey).toString('base64url')
-  discovery.mockImplementation(async (request) => {
-    const target = new URL(request instanceof Request ? request.url : request)
-    if (target.pathname === '/token')
+  let token = ''
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (request) => {
+    const { origin, pathname } = new URL(request instanceof Request ? request.url : request)
+    if (pathname === '/.well-known/openid-configuration')
+      return Response.json({
+        issuer: origin,
+        authorization_endpoint: origin + '/authorize',
+        token_endpoint: origin + '/token',
+        userinfo_endpoint: origin + '/userinfo',
+        jwks_uri: origin + '/jwks',
+        id_token_signing_alg_values_supported: ['RS256'],
+      })
+    if (pathname === '/token')
       return Response.json({ access_token: 'test', token_type: 'Bearer', id_token: token })
-    if (target.pathname === '/jwks')
+    if (pathname === '/jwks')
       return Response.json({
         keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS256' }],
       })
     throw new Error('Unexpected identity provider endpoint')
   })
-  const callback = new URL(url.searchParams.get('redirect_uri')!)
-  callback.searchParams.set('state', url.searchParams.get('state')!)
-  callback.searchParams.set('code', 'test-code')
-  const response = await handleAuth(new Request(callback, { headers: cookies(result) }), auth)
-  expect(response.headers.get('location')).toBe('/')
-  const session = await auth.api.getSession({ headers: cookies(response) })
-  expect(session?.user.email).toBe('alice@example.org')
-  expect(session?.user.instanceAdmin).toBe(true)
+  onTestFinished(() => fetch.mockRestore())
+
+  async function signIn(
+    { send, auth }: ReturnType<typeof testInstance>,
+    provider: string,
+    profile: object,
+  ) {
+    const start = await send('sign-in/social', {
+      provider,
+      callbackURL: '/',
+      errorCallbackURL: '/',
+      disableRedirect: true,
+    })
+    expect(start.status).toBe(200)
+    const url = new URL((await start.json()).url)
+    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+    const now = Math.floor(Date.now() / 1000)
+    const payload =
+      encode({ alg: 'RS256', kid: 'test-key' }) +
+      '.' +
+      encode({
+        email_verified: true,
+        ...profile,
+        iss: url.origin,
+        aud: 'tsumiki',
+        iat: now,
+        exp: now + 120,
+        nonce: url.searchParams.get('nonce'),
+      })
+    token = payload + '.' + sign('sha256', Buffer.from(payload), privateKey).toString('base64url')
+    const callback = new URL(url.searchParams.get('redirect_uri')!)
+    callback.searchParams.set('state', url.searchParams.get('state')!)
+    callback.searchParams.set('code', 'test-code')
+    const response = await handleAuth(new Request(callback, { headers: cookies(start) }), auth)
+    const session = await auth.api.getSession({ headers: cookies(response) })
+    return { url, location: response.headers.get('location'), user: session?.user }
+  }
+  return { settings, signIn }
+}
+
+test('configured OIDC starts discovery with a verified callback and blocks passkey registration', async () => {
+  const { settings, signIn } = identityProviders('keycloak')
+  const instance = testInstance({ ...settings, TSUMIKI_REGISTRATION: 'oidc-only' })
+  expect((await instance.signup('alice@example.org')).status).toBe(403)
+  const alice = { sub: 'alice', email: 'alice@example.org', name: 'Alice' }
+  const { url, location, user } = await signIn(instance, 'keycloak', alice)
+  expect(url.origin).toBe('https://keycloak.example.org')
+  expect(url.searchParams.get('redirect_uri')).toBe(
+    'http://localhost:3000/api/auth/callback/keycloak',
+  )
+  expect(url.searchParams.get('nonce')).toBeTruthy()
+  expect(url.searchParams.get('code_challenge')).toBeTruthy()
+  expect(location).toBe('/')
+  expect(user?.email).toBe('alice@example.org')
+  expect(user?.instanceAdmin).toBe(true)
+  // Nobody has a passkey, so the login screen leaves that method out.
+  expect(registrationPolicy(instance.db, instance.env)).toMatchObject({
+    fixed: true,
+    passkeys: false,
+    providers: [{ id: 'keycloak', name: 'Keycloak' }],
+  })
+})
+
+test('several OIDC providers work side by side without sharing accounts', async () => {
+  const { settings, signIn } = identityProviders('keycloak', 'google')
+  const instance = testInstance({ ...settings, TSUMIKI_REGISTRATION: 'oidc-only' })
+  const alice = { sub: 'same', email: 'alice@example.org', name: 'Alice' }
+  const first = await signIn(instance, 'keycloak', alice)
+  // The same subject at another provider is a different person.
+  const bob = { sub: 'same', email: 'bob@example.org', name: 'Bob' }
+  const second = await signIn(instance, 'google', bob)
+  expect(second.user?.email).toBe('bob@example.org')
+  expect(second.user?.id).not.toBe(first.user?.id)
+  // An address from another provider never opens an existing account.
+  const takeover = await signIn(instance, 'google', { ...alice, sub: 'other' })
+  expect(takeover.user).toBeUndefined()
+  expect(takeover.location).toBe('/?error=account_not_linked')
+  expect((await signIn(instance, 'keycloak', alice)).user?.id).toBe(first.user?.id)
+  expect(instance.db.select().from(user).all()).toHaveLength(2)
+})
+
+test('an uninvited OIDC user returns to the login screen with a reason', async () => {
+  const { settings, signIn } = identityProviders('keycloak')
+  const instance = testInstance(settings)
+  const setupToken = instance.env.TSUMIKI_SETUP_TOKEN
+  expect((await instance.signup('admin@example.org', { setupToken })).ok).toBe(true)
+  const eve = { sub: 'eve', email: 'eve@example.org', name: 'Eve' }
+  const { user: account, location } = await signIn(instance, 'keycloak', eve)
+  expect(account).toBeUndefined()
+  expect(new URL(location!, 'http://localhost').searchParams.get('error')).toBe(
+    'registration_not_allowed',
+  )
+})
+
+test('each OIDC sign-in refreshes the profile image and nothing else', async () => {
+  const { settings, signIn } = identityProviders('keycloak')
+  const instance = testInstance({ ...settings, TSUMIKI_REGISTRATION: 'open' })
+  const alice = { sub: 'alice', email: 'alice@example.org', name: 'Alice' }
+  const picture = 'https://keycloak.example.org/alice.png'
+  const created = await signIn(instance, 'keycloak', { ...alice, picture })
+  expect(created.user?.image).toBe(picture)
+  instance.db.update(user).set({ name: 'Ally' }).run()
+  const changed = await signIn(instance, 'keycloak', {
+    ...alice,
+    email: 'other@example.org',
+    picture: picture + '?v=2',
+  })
+  expect(changed.user).toMatchObject({
+    id: created.user!.id,
+    name: 'Ally',
+    email: 'alice@example.org',
+    image: picture + '?v=2',
+  })
+  for (const ignored of [undefined, 'javascript:alert(1)', 'data:image/svg+xml,<svg/>', 42]) {
+    const { user: current } = await signIn(instance, 'keycloak', { ...alice, picture: ignored })
+    expect(current).toMatchObject({ name: 'Ally', image: picture + '?v=2' })
+  }
+  const bob = { sub: 'bob', email: 'bob@example.org', name: 'Bob', picture: 'javascript:alert(1)' }
+  expect((await signIn(instance, 'keycloak', bob)).user?.image).toBeFalsy()
 })
 
 test('two pending registrations for one address cannot add a second passkey', async () => {

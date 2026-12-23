@@ -154,9 +154,23 @@ function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {
   if (command.action === 'comment') return addComment(tx, grant, command)
   if (command.action === 'link' || command.action === 'unlink')
     return linkIssues(tx, grant, command)
-  if (command.action !== 'project' && command.action !== 'status')
+  if (
+    command.action !== 'project' &&
+    command.action !== 'renameProject' &&
+    command.action !== 'status'
+  )
     return issueAction(tx, grant, command)
   if (!grant.canManage) throw new WorkspaceError('Only owners and admins can manage projects.')
+  if (command.action === 'renameProject') {
+    const { projectId, name } = command
+    const renamed = tx
+      .update(project)
+      .set({ name })
+      .where(and(eq(project.workspaceId, workspaceId), eq(project.id, projectId)))
+      .run()
+    if (!renamed.changes) throw new WorkspaceError('Project not found.')
+    return projectId
+  }
   if (command.action === 'status') {
     const { projectId, statusId, name, color, category } = command
     const scope = and(eq(status.workspaceId, workspaceId), eq(status.projectId, projectId))

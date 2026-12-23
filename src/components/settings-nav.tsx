@@ -11,7 +11,7 @@ export function useSettingsSection() {
   const hydrated = useHydrated()
   const hash = useRouterState({ select: (s) => s.location.hash })
   if (!hydrated) return 'Account'
-  if (['workspace', 'invite', 'create-workspace'].includes(hash)) return 'Workspace'
+  if (['workspace', 'invite'].includes(hash)) return 'Workspace'
   if (['alerts', 'reminders', 'notifications'].includes(hash)) return 'Notifications'
   return 'Account'
 }

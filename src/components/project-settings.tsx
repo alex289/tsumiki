@@ -11,7 +11,56 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 const categoryItems = categories.map((c, i) => ({ value: String(i), label: c }))
 
-export function StatusSettings() {
+function ProjectName() {
+  const { view, send } = useProject()
+  const [notice, setNotice] = useState<{ error?: string }>()
+  const [pending, setPending] = useState(false)
+  const project = view!.current!
+  return (
+    <form
+      className="grid gap-1.5 border-b pb-5"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const name = String(new FormData(e.currentTarget).get('name')).trim()
+        if (!name) return setNotice({ error: 'Enter a project name.' })
+        setPending(true)
+        try {
+          await send({ action: 'renameProject', projectId: project.id, name })
+          setNotice({})
+        } catch (err) {
+          setNotice({ error: err instanceof Error ? err.message : 'Could not rename project.' })
+        } finally {
+          setPending(false)
+        }
+      }}
+    >
+      <Label htmlFor="rename-project">Project name</Label>
+      <div className="flex gap-2">
+        <Input
+          id="rename-project"
+          name="name"
+          defaultValue={project.name}
+          required
+          maxLength={100}
+        />
+        <Button type="submit" disabled={pending}>
+          Rename
+        </Button>
+      </div>
+      <p className="text-xs text-subtle">The key {project.key} stays the same.</p>
+      {notice &&
+        (notice.error ? (
+          <p role="alert" className="text-destructive">
+            {notice.error}
+          </p>
+        ) : (
+          <output className="text-xs text-subtle">Saved</output>
+        ))}
+    </form>
+  )
+}
+
+export function ProjectSettings() {
   const { view, send } = useProject()
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState('')
@@ -28,18 +77,20 @@ export function StatusSettings() {
             <Button
               variant="outline"
               size="icon"
-              aria-label="Manage statuses"
+              aria-label="Project settings"
               onClick={() => setOpen(true)}
             />
           }
         >
           <Settings2 />
         </TooltipTrigger>
-        <TooltipContent>Manage statuses</TooltipContent>
+        <TooltipContent>Project settings</TooltipContent>
       </Tooltip>
       {open && (
-        <Modal title="Project statuses" onClose={() => setOpen(false)}>
+        <Modal title="Project settings" onClose={() => setOpen(false)}>
           <div className="grid gap-1 p-5">
+            <ProjectName key={projectId} />
+            <h3 className="mt-4 mb-1 font-medium">Statuses</h3>
             {view.statuses.map((s) => (
               <button
                 type="button"

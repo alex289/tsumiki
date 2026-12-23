@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useHydrated } from '@tanstack/react-router'
+import { useHydrated, useSearch } from '@tanstack/react-router'
 import { Fingerprint } from 'lucide-react'
 import {
   browserSupportsWebAuthn,
@@ -108,38 +108,69 @@ function AcceptInvite({ email, invite }: { email: string; invite: Invite }) {
   )
 }
 
+const signInErrors = new Map([
+  [
+    'account_not_linked',
+    'An account with this email address already exists. Sign in the way you did before.',
+  ],
+  [
+    'registration_not_allowed',
+    'You need an invitation to create an account. Open your invitation link and try again.',
+  ],
+  ['access_denied', 'The sign-in was canceled.'],
+])
+const signInFailed = 'Unable to sign in. Please try again.'
+
+// The current address including an invitation, without the error of an earlier attempt.
+function returnUrl() {
+  const url = new URL(location.href)
+  url.searchParams.delete('error')
+  return url.href
+}
+
 function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) {
   const setup = policy.first && policy.mode === 'invite'
   const canCreate = policy.mode === 'open' || setup || (!!invite && policy.mode === 'invite')
   const [create, setCreate] = useState(canCreate && (!!invite || policy.first))
-  const [error, setError] = useState('')
+  const { error: failure } = useSearch({ from: '__root__' })
+  const [error, setError] = useState(failure ? (signInErrors.get(failure) ?? signInFailed) : '')
   const [busy, setBusy] = useState(false)
+  const providers = setup ? [] : policy.providers
+  const passkey = create || policy.passkeys
   const hydrated = useHydrated()
   const title = setup ? 'Set up Tsumiki' : create ? 'Create account' : 'Sign in'
 
-  async function submit(method: 'passkey' | 'social', data?: FormData) {
+  async function redirect(provider: string) {
     setBusy(true)
     setError('')
     try {
-      if (method === 'social') {
-        const response = await authRequest('sign-in/social', {
-          provider: 'oidc',
-          callbackURL: location.href,
-          disableRedirect: true,
-          additionalData: invite,
-        })
-        const result = z
-          .object({ url: z.url({ protocol: /^https?$/ }) })
-          .safeParse(await response.json())
-        if (!response.ok || !result.success) throw new Error()
-        location.assign(result.data.url)
-        return
-      }
+      const response = await authRequest('sign-in/social', {
+        provider,
+        callbackURL: returnUrl(),
+        errorCallbackURL: returnUrl(),
+        disableRedirect: true,
+        additionalData: invite,
+      })
+      const result = z
+        .object({ url: z.url({ protocol: /^https?$/ }) })
+        .safeParse(await response.json())
+      if (!response.ok || !result.success) throw new Error()
+      location.assign(result.data.url)
+    } catch {
+      setError(signInFailed)
+      setBusy(false)
+    }
+  }
+
+  async function submit(data: FormData) {
+    setBusy(true)
+    setError('')
+    try {
       if (!window.isSecureContext || !browserSupportsWebAuthn()) {
         setError('Passkeys require a supported browser and HTTPS or localhost.')
         return
       }
-      const { email, name, ...fields } = Object.fromEntries(data!)
+      const { email, name, ...fields } = Object.fromEntries(data)
       const registration = { ...fields, ...invite }
       const options = create
         ? await authRequest('passkey/generate-register-options', { email, name, ...registration })
@@ -169,12 +200,13 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
         )
         return
       }
-      location.reload()
+      if (failure) location.replace(returnUrl())
+      else location.reload()
     } catch (error) {
       setError(
         error instanceof WebAuthnError || error instanceof DOMException
           ? 'The passkey prompt was canceled or unavailable. Please try again.'
-          : 'Unable to sign in. Please try again.',
+          : signInFailed,
       )
     } finally {
       setBusy(false)
@@ -198,76 +230,88 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
           Save a passkey on your device or in a password manager to sign in with your email.
         </p>
       )}
-      {!setup && policy.oidc && (
-        <Button
-          disabled={busy || !hydrated}
-          className="mt-5 h-9 w-full"
-          variant="outline"
-          onClick={() => submit('social')}
-        >
-          Continue with OIDC
-        </Button>
+      {error && (
+        <p role="alert" className="mt-4 text-destructive">
+          {error}
+        </p>
       )}
-      <form
-        className="mt-5 grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit('passkey', new FormData(event.currentTarget))
-        }}
-      >
-        {create && (
-          <div className="grid gap-1.5">
-            <Label htmlFor="name">Name</Label>
-            <Input
-              disabled={!hydrated || busy}
-              id="name"
-              name="name"
-              autoComplete="name"
-              required
-              maxLength={100}
-            />
-          </div>
-        )}
-        <div className="grid gap-1.5">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            disabled={!hydrated || busy}
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={254}
-            required
-          />
+      {providers.length > 0 && (
+        <div className="mt-5 grid gap-2">
+          {providers.map((provider) => (
+            <Button
+              key={provider.id}
+              disabled={busy || !hydrated}
+              className="h-9 w-full"
+              variant="outline"
+              onClick={() => redirect(provider.id)}
+            >
+              <span className="truncate">Continue with {provider.name}</span>
+            </Button>
+          ))}
         </div>
-        {setup && (
+      )}
+      {!passkey && !providers.length && (
+        <p className="mt-4 text-subtle">
+          No sign-in method is available. Ask your administrator to check the server configuration.
+        </p>
+      )}
+      {passkey && (
+        <form
+          className="mt-5 grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submit(new FormData(event.currentTarget))
+          }}
+        >
+          {create && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="name">Name</Label>
+              <Input
+                disabled={!hydrated || busy}
+                id="name"
+                name="name"
+                autoComplete="name"
+                required
+                maxLength={100}
+              />
+            </div>
+          )}
           <div className="grid gap-1.5">
-            <Label htmlFor="setupToken">Setup token</Label>
+            <Label htmlFor="email">Email</Label>
             <Input
               disabled={!hydrated || busy}
-              id="setupToken"
-              name="setupToken"
-              type="password"
-              autoComplete="off"
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
               required
             />
           </div>
-        )}
-        {error && (
-          <p role="alert" className="text-destructive">
-            {error}
-          </p>
-        )}
-        <Button
-          className="mt-1 h-9"
-          type="submit"
-          disabled={!hydrated || busy || (setup && !policy.setupConfigured)}
-        >
-          <Fingerprint />
-          {busy ? 'Please wait…' : create ? 'Create passkey' : 'Sign in with passkey'}
-        </Button>
-      </form>
-      {canCreate && !setup && (
+          {setup && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="setupToken">Setup token</Label>
+              <Input
+                disabled={!hydrated || busy}
+                id="setupToken"
+                name="setupToken"
+                type="password"
+                autoComplete="off"
+                required
+              />
+            </div>
+          )}
+          <Button
+            className="mt-1 h-9"
+            type="submit"
+            disabled={!hydrated || busy || (setup && !policy.setupConfigured)}
+          >
+            <Fingerprint />
+            {busy ? 'Please wait…' : create ? 'Create passkey' : 'Sign in with passkey'}
+          </Button>
+        </form>
+      )}
+      {canCreate && !setup && !(create && policy.first) && (
         <Button
           variant="link"
           disabled={!hydrated || busy}

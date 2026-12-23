@@ -6,36 +6,39 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
 import { getOAuthState } from 'better-auth/api'
 import { genericOAuth, organization } from 'better-auth/plugins'
+import { z } from 'zod'
 import { getDatabase } from '../db/client'
 import * as schema from '../db/schema'
 import { passkeys } from './passkeys'
 import { readEnv } from '../env'
 import { authorizeRegistration, type Database, type Environment } from './registration'
 
+// Browsers load the image straight from the provider, so only plain web addresses are kept.
+const pictureUrl = z.url({ protocol: /^https?$/ }).max(2048)
+function profileImage(picture: unknown) {
+  return pictureUrl.safeParse(picture).data
+}
+
 export function createAuth(db: Database, env: Environment) {
-  const {
-    TSUMIKI_OIDC_ISSUER: issuer,
-    TSUMIKI_OIDC_CLIENT_ID: clientId,
-    TSUMIKI_OIDC_CLIENT_SECRET: clientSecret,
-  } = env
-  const oidc =
-    issuer && clientId && clientSecret
-      ? [
-          genericOAuth({
-            config: [
-              {
-                providerId: 'oidc',
-                clientId,
-                clientSecret,
-                discoveryUrl: issuer.replace(/\/$/, '') + '/.well-known/openid-configuration',
-                scopes: ['openid', 'profile', 'email'],
-                pkce: true,
-                requireIdTokenVerification: true,
-              },
-            ],
-          }),
-        ]
-      : []
+  const oidc = env.oidcProviders.length
+    ? [
+        genericOAuth({
+          config: env.oidcProviders.map(({ id, name, issuer, clientId, clientSecret }) => ({
+            providerId: id,
+            name,
+            clientId,
+            clientSecret,
+            discoveryUrl: issuer.replace(/\/$/, '') + '/.well-known/openid-configuration',
+            scopes: ['openid', 'profile', 'email'],
+            pkce: true,
+            requireIdTokenVerification: true,
+            // Refreshes the profile image. The update hook below keeps all other fields.
+            overrideUserInfo: true,
+            mapProfileToUser: (profile) => ({ image: profileImage(profile.picture) }),
+          })),
+        }),
+      ]
+    : []
   return betterAuth({
     appName: 'Tsumiki',
     disabledPaths: ['/token'],
@@ -43,6 +46,8 @@ export function createAuth(db: Database, env: Environment) {
     baseURL: env.TSUMIKI_URL,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     telemetry: { enabled: false },
+    // The login screen explains a failed sign-in.
+    onAPIError: { errorURL: env.TSUMIKI_URL },
     advanced: { ipAddress: { trustedProxies: env.TSUMIKI_TRUSTED_PROXIES } },
     emailAndPassword: { enabled: false },
     account: { encryptOAuthTokens: true, accountLinking: { enabled: false } },
@@ -74,7 +79,9 @@ export function createAuth(db: Database, env: Environment) {
       user: {
         create: {
           before: async (user, ctx) => {
-            const isOidc = ctx?.path === '/callback/:id' && ctx.params?.id === 'oidc'
+            const isOidc =
+              ctx?.path === '/callback/:id' &&
+              env.oidcProviders.some((provider) => provider.id === ctx.params?.id)
             return authorizeRegistration(
               db,
               env,
@@ -106,6 +113,13 @@ export function createAuth(db: Database, env: Environment) {
                 })
                 .run()
             })
+          },
+        },
+        update: {
+          before: async (user, ctx) => {
+            // Name and email belong to the Tsumiki profile once the account exists.
+            if (ctx?.path === '/callback/:id' && 'name' in user)
+              return { data: { name: undefined, email: undefined, emailVerified: undefined } }
           },
         },
       },
@@ -161,7 +175,7 @@ export function handleAuth(request: Request, service: Auth = getAuth()) {
         '/api/auth/sign-out',
         '/api/auth/sign-in/social',
       ].includes(path)) ||
-    path === '/api/auth/callback/oidc'
+    /^\/api\/auth\/callback\/[a-z][a-z0-9_]*$/.test(path)
   ) {
     return service.handler(request)
   }

@@ -5,7 +5,7 @@ import { useHydrated, useNavigate } from '@tanstack/react-router'
 import { ChevronUp, Keyboard, LogOut, Settings, SunMoon } from 'lucide-react'
 import { authRequest } from './account-access'
 import { useProject } from './projects'
-import { Avatar, AvatarFallback } from './ui/avatar'
+import { UserAvatar } from './user-avatar'
 import { Kbd } from './ui/kbd'
 import {
   DropdownMenu,
@@ -59,11 +59,12 @@ export function AccountMenu({
               collapsed ? 'w-9 justify-center' : mobile ? 'w-11 justify-center' : 'px-2',
             )}
           >
-            <Avatar size="sm">
-              <AvatarFallback className="bg-brand/10 text-[10px] font-semibold text-agent">
-                {account.name.slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
+            <UserAvatar
+              size="sm"
+              name={account.name}
+              image={account.image}
+              fallbackClassName="bg-brand/10 text-[10px] font-semibold text-agent"
+            />
             {!compact && (
               <>
                 <span className="truncate">{account.name}</span>

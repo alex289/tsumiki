@@ -8,15 +8,56 @@ const oidc = {
   TSUMIKI_OIDC_CLIENT_SECRET: 'test-secret',
 }
 test('uses local defaults and treats blank OIDC configuration as disabled', () => {
-  expect(readEnv({ ...required, TSUMIKI_OIDC_ISSUER: '' })).toMatchObject({
-    TSUMIKI_URL: 'http://localhost:3000',
-    TSUMIKI_DATA_DIR: './data',
-    TSUMIKI_REGISTRATION: 'invite',
-    TSUMIKI_OIDC_ISSUER: undefined,
-  })
+  expect(readEnv({ ...required, TSUMIKI_OIDC_ISSUER: '', TSUMIKI_REGISTRATION: '' })).toMatchObject(
+    {
+      TSUMIKI_URL: 'http://localhost:3000',
+      TSUMIKI_DATA_DIR: './data',
+      TSUMIKI_REGISTRATION: undefined,
+      oidcProviders: [],
+    },
+  )
 })
-test('allows complete OIDC configuration', () => {
-  expect(readEnv({ ...required, ...oidc, TSUMIKI_REGISTRATION: 'oidc-only' })).toMatchObject(oidc)
+const google = {
+  TSUMIKI_OIDC_PROVIDERS: 'google',
+  TSUMIKI_OIDC_GOOGLE_ISSUER: 'https://accounts.example.com',
+  TSUMIKI_OIDC_GOOGLE_CLIENT_ID: 'google-client',
+  TSUMIKI_OIDC_GOOGLE_CLIENT_SECRET: 'google-secret',
+}
+test('allows a single OIDC provider without an ID', () => {
+  expect(
+    readEnv({ ...required, ...oidc, TSUMIKI_REGISTRATION: 'oidc-only' }).oidcProviders,
+  ).toEqual([
+    {
+      id: 'oidc',
+      name: 'OIDC',
+      issuer: oidc.TSUMIKI_OIDC_ISSUER,
+      clientId: 'test',
+      clientSecret: 'test-secret',
+    },
+  ])
+})
+test('allows several named OIDC providers in the listed order', () => {
+  const { oidcProviders } = readEnv({
+    ...required,
+    ...oidc,
+    ...google,
+    TSUMIKI_OIDC_NAME: 'Company login',
+    TSUMIKI_OIDC_PROVIDERS: 'pocket_id, Google',
+    TSUMIKI_OIDC_POCKET_ID_ISSUER: 'https://id.example.com',
+    TSUMIKI_OIDC_POCKET_ID_CLIENT_ID: 'pocket',
+    TSUMIKI_OIDC_POCKET_ID_CLIENT_SECRET: 'pocket-secret',
+    TSUMIKI_OIDC_POCKET_ID_NAME: 'Pocket ID',
+  })
+  expect(oidcProviders.map(({ id, name, clientId }) => [id, name, clientId])).toEqual([
+    ['oidc', 'Company login', 'test'],
+    ['pocket_id', 'Pocket ID', 'pocket'],
+    ['google', 'Google', 'google-client'],
+  ])
+})
+test('names the missing variable of an OIDC provider without its values', () => {
+  expect(() => readEnv({ ...required, ...google, TSUMIKI_OIDC_GOOGLE_CLIENT_SECRET: '' })).toThrow(
+    /^Invalid or missing environment variables: TSUMIKI_OIDC_GOOGLE_CLIENT_SECRET$/,
+  )
 })
 test.each([
   { TSUMIKI_URL: 'file:///data' },
@@ -25,6 +66,10 @@ test.each([
   { TSUMIKI_REGISTRATION: 'oidc-only' },
   { TSUMIKI_OIDC_CLIENT_ID: 'test' },
   { ...oidc, TSUMIKI_OIDC_ISSUER: 'invalid' },
+  { ...google, TSUMIKI_OIDC_PROVIDERS: 'google,google' },
+  { ...google, TSUMIKI_OIDC_PROVIDERS: 'google,other' },
+  { ...google, TSUMIKI_OIDC_PROVIDERS: 'oidc' },
+  { ...google, TSUMIKI_OIDC_PROVIDERS: 'my/idp' },
 ])('rejects invalid configuration %#', (overrides) => {
   expect(() => readEnv({ ...required, ...overrides })).toThrow('Invalid or missing')
 })
