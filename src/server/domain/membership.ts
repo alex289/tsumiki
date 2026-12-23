@@ -10,6 +10,7 @@ import {
   oauthAccessToken,
   oauthConsent,
   oauthRefreshToken,
+  pin,
   reminder,
   session,
   user,
@@ -99,7 +100,7 @@ export function removeMember(tx: Tx, workspaceId: string, userId: string, succes
     .where(and(eq(agentGrant.workspaceId, workspaceId), eq(agentGrant.userId, userId)))
     .all())
     revokeGrant(tx, workspaceId, userId, id)
-  for (const table of [reminder, watcher, docWatcher])
+  for (const table of [reminder, watcher, docWatcher, pin])
     tx.delete(table)
       .where(and(eq(table.workspaceId, workspaceId), eq(table.userId, userId)))
       .run()
