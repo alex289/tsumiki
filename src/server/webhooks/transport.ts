@@ -3,7 +3,7 @@ import { lookup } from 'node:dns/promises'
 import { request as https } from 'node:https'
 import { request as http } from 'node:http'
 import ipaddr from 'ipaddr.js'
-import { isDiscordWebhook } from '../../lib/notifications'
+import { isDiscordWebhook, type SignalAccount } from '../../lib/notifications'
 import type { Environment } from '../auth/registration'
 import type { destination } from '../db/schema'
 
@@ -28,8 +28,13 @@ export async function resolveWebhook(url: URL, hosts: readonly string[]) {
 }
 // Resolve afresh per delivery and pin the socket to the checked address.
 // No redirects, no connection reuse, and no response bodies or URLs in errors.
-export async function post(url: URL, payload: object, hosts: readonly string[] = []) {
-  const signal = AbortSignal.timeout(8000)
+export async function post(
+  url: URL,
+  payload: object,
+  hosts: readonly string[] = [],
+  timeout = 8000,
+) {
+  const signal = AbortSignal.timeout(timeout)
   const { address, family } = await resolveWebhook(url, hosts)
   const request = url.protocol === 'https:' ? https : http
   await new Promise<void>((resolve, reject) => {
@@ -56,8 +61,29 @@ export async function post(url: URL, payload: object, hosts: readonly string[] =
 }
 
 export type Message = { title: string; url: string; description: string; color: number }
+export type SignalSecret = SignalAccount & { url: string }
+// The gateway answers once Signal accepted the message and may start a JVM for each request.
+// Giving up early would retry a message that still arrives. Stay below the delivery lease.
+const signalTimeout = 30000
 export async function send(env: Environment, target: Target, message: Message, transport = post) {
-  const url = new URL(unseal(env, target))
+  const secret = unseal(env, target)
+  if (target.channel === 'signal') {
+    const { url: gateway, number, recipient } = JSON.parse(secret) as SignalSecret
+    const url = new URL(gateway)
+    url.pathname = url.pathname.replace(/\/$/, '') + '/v2/send'
+    return transport(
+      url,
+      {
+        number,
+        recipients: [recipient],
+        message: [message.title, message.description.slice(0, 4096), message.url].join('\n'),
+        text_mode: 'normal',
+      },
+      env.TSUMIKI_WEBHOOK_HOSTS,
+      signalTimeout,
+    )
+  }
+  const url = new URL(secret)
   if (target.channel === 'webhook')
     return transport(
       url,

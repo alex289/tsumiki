@@ -5,6 +5,7 @@ import { cookies, testInstance } from '../auth/test-support'
 import { accountView, workspaceAction, WorkspaceError } from './workspaces'
 import { destinations } from './destinations'
 import { inviteSchema } from '../../lib/workspace'
+import { signalAccount } from '../../lib/notifications'
 import { delivery, destination } from '../db/schema'
 import { flushDeliveries, lanes } from '../jobs/webhooks'
 import { projectAction, projectView } from './projects'
@@ -159,6 +160,87 @@ test('self-hosted webhooks use an exact host exception, post JSON and refuse red
     destinations(local, { action: 'test', workspaceId, id: entries[1].id }),
   ).rejects.toThrow('Test delivery failed')
   expect(received).toHaveLength(2)
+})
+
+test('Signal destinations send through the gateway and keep numbers private', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const env = { ...instance.env, TSUMIKI_WEBHOOK_HOSTS: ['127.0.0.1'] }
+  const ctx = { ...instance, env, headers: cookies(await instance.signup('owner@example.org')) }
+  const other = { ...instance, env, headers: cookies(await instance.signup('other@example.org')) }
+  const workspaceId = (await accountView(ctx)).account!.active.id
+  const foreign = (await accountView(other)).account!.active.id
+  const signal = { number: '+12025550100', recipient: 'group.dGVzdA==' }
+  const gateway = 'http://127.0.0.1:8080/signal/'
+  const add = {
+    ...create,
+    workspaceId,
+    scope: 'personal' as const,
+    channel: 'signal' as const,
+    events: [],
+    url: gateway,
+    signal,
+  }
+  await expect(destinations(other, add)).rejects.toThrow(WorkspaceError)
+  await expect(destinations(ctx, { ...add, signal: undefined })).rejects.toThrow(WorkspaceError)
+  await expect(destinations(ctx, { ...add, channel: 'discord', url })).rejects.toThrow(
+    WorkspaceError,
+  )
+  await expect(destinations(ctx, { ...add, url: 'http://10.2.3.4' })).rejects.toThrow(
+    WorkspaceError,
+  )
+  const [target] = await destinations(ctx, add)
+  expect(target.hint).toBe('127.0.0.1')
+  const row = instance.db.select().from(destination).get()
+  for (const value of [signal.number, signal.recipient]) {
+    expect(JSON.stringify(target)).not.toContain(value)
+    expect(JSON.stringify(row)).not.toContain(value)
+  }
+  const transport = vi.fn(async () => {})
+  for (const action of ['test', 'remove'] as const)
+    await expect(
+      destinations(other, { action, workspaceId: foreign, id: target.id }, transport),
+    ).rejects.toThrow(WorkspaceError)
+  expect(transport).not.toHaveBeenCalled()
+
+  expect((await notificationPreferences(ctx, workspaceId)).configured).toEqual(['inbox', 'signal'])
+  const remind = async (title: string) => {
+    const now = new Date()
+    await projectAction(ctx, workspaceId, {
+      action: 'todo',
+      fields: { title, reminders: [{ kind: 'absolute', at: now.toISOString() }] },
+    })
+    deliverDue(ctx.db, now)
+    await flushDeliveries(ctx.db, env, now, transport)
+  }
+  await remind('Water *plants*')
+  expect(transport).toHaveBeenCalledExactlyOnceWith(
+    new URL('http://127.0.0.1:8080/signal/v2/send'),
+    {
+      number: signal.number,
+      recipients: [signal.recipient],
+      message: expect.stringMatching(/^Water \*plants\*\nReminder\nhttp.*\/todos\?todo=/),
+      text_mode: 'normal',
+    },
+    ['127.0.0.1'],
+    30000,
+  )
+  await notificationPreferences(ctx, workspaceId, { signal: { reminder: false } })
+  await remind('Muted')
+  expect(transport).toHaveBeenCalledOnce()
+})
+
+test('Signal accounts accept international numbers and group IDs only', () => {
+  const number = '+1 (202) 555-0100'
+  expect(signalAccount.parse({ number, recipient: ' +44 20 7946 0000 ' })).toEqual({
+    number: '+12025550100',
+    recipient: '+442079460000',
+  })
+  expect(signalAccount.parse({ number, recipient: 'group.YWJj+/8=' }).recipient).toBe(
+    'group.YWJj+/8=',
+  )
+  for (const recipient of ['', '0202 5550100', '+0123456789', 'someone', 'group.', 'group.a b'])
+    expect(signalAccount.safeParse({ number, recipient }).success).toBe(false)
+  expect(signalAccount.safeParse({ number: 'group.YWJj', recipient: number }).success).toBe(false)
 })
 
 test('channel choices are private and separate from shared event filters', async () => {

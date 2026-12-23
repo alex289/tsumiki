@@ -18,6 +18,7 @@ export default defineConfig({
       TSUMIKI_OIDC_ISSUER: '',
       TSUMIKI_OIDC_CLIENT_ID: '',
       TSUMIKI_OIDC_CLIENT_SECRET: '',
+      TSUMIKI_WEBHOOK_HOSTS: '127.0.0.1',
       TSUMIKI_SECRET: 'test-only-'.repeat(4),
       TSUMIKI_DATA_DIR: './test-results/data-' + process.pid,
     },

@@ -1,7 +1,14 @@
 import { personalId } from './personal'
 import { randomUUID } from 'node:crypto'
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm'
-import { bundled, enabled, type Kind, type SharedEvent } from '../../lib/notifications'
+import {
+  bundled,
+  destinationChannels,
+  enabled,
+  type Channel,
+  type Kind,
+  type SharedEvent,
+} from '../../lib/notifications'
 import {
   delivery,
   destination,
@@ -79,8 +86,7 @@ export function notify(tx: Tx, n: Notice) {
   const { settings } = recipient
   const group = n.kind
   const events = [n.kind, ...(n.related ?? [])]
-  const selected = (channel: 'inbox' | 'discord' | 'webhook') =>
-    events.filter((kind) => enabled(settings, channel, kind))
+  const selected = (channel: Channel) => events.filter((kind) => enabled(settings, channel, kind))
   const included = selected('inbox')
   const inbox = included.length > 0
   const bundles = !!n.issueId && bundled.includes(n.kind)
@@ -133,7 +139,7 @@ export function notify(tx: Tx, n: Notice) {
       .run()
     if (!result.changes) return false
   }
-  const channels = (['discord', 'webhook'] as const).filter((c) => selected(c).length)
+  const channels = destinationChannels.filter((c) => selected(c).length)
   if (!channels.length) return true
   const targets = tx
     .select({ id: destination.id, channel: destination.channel })

@@ -3,7 +3,7 @@ import type { Environment } from './auth/registration'
 type Binding = {
   id: string
   workspaceId: string
-  channel: 'discord' | 'webhook' | 'github' | 'azure'
+  channel: 'discord' | 'signal' | 'webhook' | 'github' | 'azure'
   purpose?: 'token' | 'signature'
 }
 function key(env: Environment, binding: Binding) {

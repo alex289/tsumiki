@@ -1,3 +1,4 @@
+import { createServer } from 'node:http'
 import { test, expect } from '@playwright/test'
 import { register } from './passkey'
 import { choose } from './select'
@@ -60,6 +61,49 @@ test('manage a filtered Discord destination without revealing its URL', async ({
   await expect(page.getByText('Destination removed.')).toBeVisible()
 })
 
+test('add a Signal destination and send a test message through the gateway', async ({ page }) => {
+  const received: unknown[] = []
+  const gateway = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    received.push({ path: req.url, ...JSON.parse(body) })
+    res.writeHead(201).end()
+  })
+  await new Promise<void>((resolve) => gateway.listen(0, '127.0.0.1', resolve))
+  try {
+    const address = gateway.address()
+    if (!address || typeof address === 'string') throw Error('Missing port')
+    await register(page, crypto.randomUUID() + '@example.org')
+    await page.goto('/settings/integrations')
+    await page.getByRole('button', { name: 'Add destination' }).click()
+    await page.getByLabel('Destination name').fill('Phone')
+    await choose(page, page.getByRole('combobox', { name: 'Channel' }), 'Signal')
+    await page.getByLabel('Signal gateway URL').fill('http://127.0.0.1:' + address.port)
+    await page.getByLabel('Sender number').fill('0202 555 0100')
+    await page.getByLabel('Recipient').fill('+1 202 555 0101')
+    await page.getByRole('button', { name: 'Save destination' }).click()
+    await expect(page.getByRole('alert')).toContainText('sender and recipient')
+    await page.getByLabel('Sender number').fill('+1 202 555 0100')
+    await page.getByRole('button', { name: 'Save destination' }).click()
+    await expect(page.getByText('Personal · Signal · 127.0.0.1')).toBeVisible()
+    await page.getByRole('button', { name: 'Send test' }).click()
+    await expect(page.getByText('Test message sent.')).toBeVisible()
+    expect(received).toEqual([
+      expect.objectContaining({
+        path: '/v2/send',
+        number: '+12025550100',
+        recipients: ['+12025550101'],
+        message: expect.stringContaining('Test notification for Phone'),
+      }),
+    ])
+    await page.goto('/settings#alerts')
+    await expect(page.getByLabel('Mentions · Signal')).toBeChecked()
+  } finally {
+    gateway.closeAllConnections()
+    gateway.close()
+  }
+})
+
 test('notification preferences persist independently and unconfigured channels stay off', async ({
   page,
 }) => {
@@ -68,7 +112,7 @@ test('notification preferences persist independently and unconfigured channels s
   await page.getByRole('link', { name: 'Notifications' }).click()
   const inbox = page.getByLabel('Mentions · Inbox')
   await expect(inbox).toBeChecked()
-  for (const channel of ['Discord', 'Webhook']) {
+  for (const channel of ['Discord', 'Signal', 'Webhook']) {
     const box = page.getByLabel('Mentions · ' + channel)
     await expect(box).toBeDisabled()
     await expect(box).not.toBeChecked()

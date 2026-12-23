@@ -29,7 +29,7 @@ Die Grundsatzfragen sind geklärt. Offene Punkte stehen am Ende der Spec.
 | Diagramme | Mermaid-Codeblöcke im Markdown |
 | Skizzen | Excalidraw (MIT), gespeichert als `.excalidraw`-Datei |
 | Theme | Hell, Dunkel oder System, pro User gespeichert |
-| Benachrichtigungen | In-App-Inbox und Discord in v1, E-Mail später |
+| Benachrichtigungen | In-App-Inbox, Discord und Signal in v1, E-Mail später |
 | Connectors | Einweg-Sync von GitHub und Azure DevOps nach Tsumiki, nie zurück |
 | Status | Eigene Status pro Projekt, jeder gehört zu einer festen Kategorie. Spalten der Kategorien Done und Cancelled sind auf dem Board standardmäßig eingeklappt |
 | Desktop-App | Vorerst nicht, PWA reicht. Tauri später, falls nötig |
@@ -71,7 +71,7 @@ Ein Workspace enthält Projekte, jedes Projekt enthält Issues und Docs. Status 
 | Kommentar | Autor, Markdown, Zeitstempel | An Issues |
 | Activity | Akteur, Aktion, Vorher/Nachher, Quelle | Quelle: UI, MCP, API-Key, Connector |
 | Watcher | User, Issue oder Doc | Bestimmt, wer benachrichtigt wird. Dazu kommt die Tabelle Erinnerung: User, Issue, Zeitpunkt (absolut oder relativ), gesendet am |
-| Benachrichtigung | Empfänger, Ereignis, Auslöser, gelesen | Speist Inbox, Discord und Webhooks |
+| Benachrichtigung | Empfänger, Ereignis, Auslöser, gelesen | Speist Inbox, Discord, Signal und Webhooks |
 | Anhang | Datei, Größe, Speicherort | Volume oder S3-kompatibel |
 | Externe Referenz | Connector, externe ID, URL, letzter Sync | Verknüpft gesyncte Issues |
 
@@ -132,7 +132,7 @@ Issues und Todos haben eine Fälligkeit mit optionaler Uhrzeit und beliebig viel
 
 - **Fälligkeit:** Datum, optional mit Uhrzeit. Ohne Uhrzeit gilt der ganze Tag.
 - **Erinnerungen:** absolut (z. B. Do, 9:00) oder relativ zur Fälligkeit (z. B. 1 Std. vorher, am Vortag 18:00). Eine Erinnerung gehört dem User, der sie setzt. Standard-Erinnerungen sind zunächst deaktiviert. Jeder User kann sie selbst aktivieren, z. B. 30 Min. vorher bei Uhrzeit und 9:00 am Tag ohne Uhrzeit.
-- **Zustellung:** Inbox und persönlicher Discord-Webhook in v1, Web-Push und E-Mail später.
+- **Zustellung:** Inbox und persönliche Ziele (Discord, Signal, Webhook) in v1, Web-Push und E-Mail später.
 - **Schlummern:** direkt aus der Benachrichtigung: in 1 Std., heute Abend (20:00, nur davor verfügbar), morgen früh (08:00), jeweils in der Profil-Zeitzone.
 - **Zeitzonen:** gespeichert wird in UTC, die Zeitzone steht im User-Profil. Anzeige und relative Angaben richten sich danach.
 - **Technik:** kein externer Dienst. Ein Scheduler im Container prüft jede Minute die Tabelle `reminder` auf fällige Einträge. Nach einem Neustart holt er verpasste Erinnerungen nach.
@@ -156,12 +156,14 @@ Jedes Ereignis erzeugt einen Eintrag für die Watcher eines Issues oder Docs. Je
 | Einladung in einen Workspace | Eingeladene Person |
 
 - **Watcher automatisch:** Ersteller, Assignee, Kommentierende und Erwähnte
-- **Kanäle:** In-App-Inbox mit SSE und Badge, Discord und ein ausgehender Webhook für eigene Systeme wie ntfy oder Gotify (v1). E-Mail per SMTP und Web-Push über die PWA kommen später.
+- **Kanäle:** In-App-Inbox mit SSE und Badge, Discord, Signal und ein ausgehender Webhook für eigene Systeme wie ntfy oder Gotify (v1). E-Mail per SMTP und Web-Push über die PWA kommen später.
 - **Bündeln:** Mehrere Änderungen am selben Issue innerhalb von drei Minuten werden zu einer Benachrichtigung zusammengefasst.
 - **Vorgaben:** Inbox aktiv, externe Kanäle erst nach Einrichtung. Erinnerungen werden sofort zugestellt.
 - **Ziele:** Owner und Admins verwalten gemeinsame Ziele, Mitglieder ihre persönlichen. Standardmäßig nur öffentliches HTTPS, selbst gehostete Dienste nur über eine explizite Host-Freigabe.
 
 **Discord:** Ein Ziel ist eine Webhook-URL eines Discord-Kanals, ein Bot ist nicht nötig. Ziele lassen sich pro Workspace oder pro Projekt anlegen, jeweils mit eigenem Filter (z. B. neue Issues, erledigt, Kommentare, Änderungen durch Agents). Nachrichten kommen als Embed mit Key, Titel, Status-Farbe und Link. Wer persönliche Benachrichtigungen in Discord will, hinterlegt eine eigene Webhook-URL, etwa für einen privaten Server. Die URLs werden wie Connector-Tokens verschlüsselt gespeichert.
+
+**Signal:** Signal hat keine offizielle HTTP-API. Tsumiki sendet deshalb über ein selbst betriebenes Gateway mit [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) (`POST /v2/send`). Jedes Ziel enthält Gateway-URL, Absendernummer und einen Empfänger (Telefonnummer im internationalen Format oder Gruppen-ID `group.…`), alles zusammen verschlüsselt gespeichert. Scopes, Ereignis-Filter und Testnachricht funktionieren wie bei Discord. Nachrichten sind reiner Text mit Titel, Änderungen und Link. Für Gateways im privaten Netz oder über HTTP gilt dieselbe Host-Freigabe wie bei Webhooks. Das Gateway hat keine eigene Anmeldung und darf nicht ungeschützt öffentlich erreichbar sein.
 
 ## Diagramme und Skizzen
 

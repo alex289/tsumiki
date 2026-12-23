@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, or, ne } from 'drizzle-orm'
 import { type DestinationCommand, isDiscordWebhook } from '../../lib/notifications'
 import { destination } from '../db/schema'
-import { resolveWebhook, send, post } from '../webhooks/transport'
+import { resolveWebhook, send, post, type SignalSecret } from '../webhooks/transport'
 import { access, memberAccess, WorkspaceError, type Context } from './workspaces'
 import { checkProject } from './grants'
 import { personalId } from './personal'
@@ -21,14 +21,16 @@ export async function destinations(ctx: Context, input: DestinationCommand, tran
   const shared = and(eq(destination.workspaceId, workspaceId), ne(destination.scope, 'personal'))
   const scope = canManage ? or(shared, own) : own
   if (input.action === 'create') {
-    const { channel, projectId, name, events, url } = input
+    const { channel, projectId, name, events, url, signal } = input
     if (input.scope !== 'personal' && !canManage)
       throw new WorkspaceError('Only owners and admins can manage shared destinations.')
     if ((input.scope === 'project') !== !!projectId) throw new WorkspaceError('Select a project.')
     checkProject(db, workspaceId, projectId)
     if (channel === 'discord' && !isDiscordWebhook(url))
       throw new WorkspaceError('Use a Discord webhook URL.')
-    if (channel === 'webhook') {
+    if ((channel === 'signal') !== !!signal)
+      throw new WorkspaceError('Enter a sender and a recipient for Signal.')
+    if (channel !== 'discord') {
       try {
         await resolveWebhook(new URL(url), env.TSUMIKI_WEBHOOK_HOSTS)
       } catch {
@@ -41,6 +43,7 @@ export async function destinations(ctx: Context, input: DestinationCommand, tran
       if (current.actor !== actor || (input.scope !== 'personal' && !current.canManage))
         throw new WorkspaceError('Permission denied.')
     }
+    const secret = signal ? JSON.stringify({ url, ...signal } satisfies SignalSecret) : url
     const binding = {
       id: randomUUID(),
       workspaceId: input.scope === 'personal' ? personal : workspaceId,
@@ -55,7 +58,7 @@ export async function destinations(ctx: Context, input: DestinationCommand, tran
         name,
         events: input.scope === 'personal' ? [] : [...new Set(events)],
         hint: new URL(url).hostname,
-        secret: seal(env, binding, url),
+        secret: seal(env, binding, secret),
         createdAt: new Date(),
       })
       .run()
@@ -86,7 +89,11 @@ export async function destinations(ctx: Context, input: DestinationCommand, tran
           transport,
         )
       } catch {
-        throw new WorkspaceError('Test delivery failed. Check the webhook URL and server settings.')
+        throw new WorkspaceError(
+          target.channel === 'signal'
+            ? 'Test delivery failed. Check the gateway, the phone numbers and server settings.'
+            : 'Test delivery failed. Check the webhook URL and server settings.',
+        )
       }
       db.update(destination).set({ lastSentAt: new Date(), lastError: null }).where(match).run()
     }

@@ -17,7 +17,7 @@ Tsumiki combines Obsidian-style Markdown docs with Jira-style issue tracking in 
 - **Todos & reminders** – quick entry with natural-language dates, recurring schedules, private iCal feeds, and a cross-workspace inbox
 - **Workspaces & auth** – personal and shared workspaces with passkeys, optional OIDC, and invite links
 - **Issue connectors** – read-only sync from GitHub and Azure DevOps with polling and optional GitHub webhooks
-- **Notifications** – per-event inbox preferences plus Discord and generic outgoing webhooks
+- **Notifications** – per-event inbox preferences plus Discord, Signal and generic outgoing webhooks
 - **AI agents via MCP** – OAuth or API-key scoped access at `${TSUMIKI_URL}/mcp` with traceable activity
 
 ## Getting Started
@@ -68,15 +68,26 @@ All settings are configured via environment variables.
 
 #### Optional
 
-| Variable                     | Default  | Description                                                                                                        |
-| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
-| `TSUMIKI_DATA_DIR`           | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                            |
-| `TSUMIKI_REGISTRATION`       | `invite` | Registration mode: `invite`, `open`, or `oidc-only`.                                                               |
-| `TSUMIKI_OIDC_ISSUER`        | —        | OIDC issuer URL (set together with client ID and secret; callback URL is `${TSUMIKI_URL}/api/auth/callback/oidc`). |
-| `TSUMIKI_OIDC_CLIENT_ID`     | —        | OIDC client ID.                                                                                                    |
-| `TSUMIKI_OIDC_CLIENT_SECRET` | —        | OIDC client secret.                                                                                                |
-| `TSUMIKI_WEBHOOK_HOSTS`      | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks over HTTP or private networks.            |
-| `TSUMIKI_TRUSTED_PROXIES`    | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.        |
+| Variable                     | Default  | Description                                                                                                                 |
+| ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `TSUMIKI_DATA_DIR`           | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                     |
+| `TSUMIKI_REGISTRATION`       | `invite` | Registration mode: `invite`, `open`, or `oidc-only`.                                                                        |
+| `TSUMIKI_OIDC_ISSUER`        | —        | OIDC issuer URL (set together with client ID and secret; callback URL is `${TSUMIKI_URL}/api/auth/callback/oidc`).          |
+| `TSUMIKI_OIDC_CLIENT_ID`     | —        | OIDC client ID.                                                                                                             |
+| `TSUMIKI_OIDC_CLIENT_SECRET` | —        | OIDC client secret.                                                                                                         |
+| `TSUMIKI_WEBHOOK_HOSTS`      | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks. |
+| `TSUMIKI_TRUSTED_PROXIES`    | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                 |
+
+### Signal notifications
+
+Signal has no official HTTP API, so Tsumiki sends through your own [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) gateway.
+
+1. Run the gateway on a network Tsumiki can reach and link or register a sender number as described in its README. Prefer a `json-rpc` or `native` mode, `normal` starts a JVM for every message.
+2. If the gateway uses HTTP or a private address, add its hostname to `TSUMIKI_WEBHOOK_HOSTS`, for example `signal-cli-rest-api`.
+3. Add a Signal destination under **Settings → Integrations** with the gateway URL (for example `http://signal-cli-rest-api:8080`), the sender number, and a phone number or `group.…` ID as recipient.
+
+> [!WARNING]
+> The gateway has no authentication. Anyone who can reach it can send messages from your number, so keep it on a private network. Allowing its hostname also lets every Tsumiki user add destinations that use it.
 
 ## Development
 

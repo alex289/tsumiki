@@ -105,6 +105,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Benachrichtigungs-Ereignisse aus der Spec vollständig, Bündeln innerhalb weniger Minuten
 - [x] Discord-Webhooks pro Workspace, pro Projekt und persönlich, mit Ereignis-Filter und Testnachricht
 - [x] Ausgehender generischer Webhook
+- [x] Signal als Ziel über ein eigenes signal-cli-rest-api-Gateway
 - [x] Benachrichtigungs-Einstellungen pro User und Kanal
 
 **Fertig, wenn:** ein MCP-Client sich per OAuth verbindet, ein Issue verschiebt, die Änderung im Activity Log mit Quelle steht und in Discord ankommt.

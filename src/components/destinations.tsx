@@ -11,6 +11,7 @@ import { Modal } from './ui/modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { manageDestinations } from '../lib/notification-api'
 import {
+  channelLabels,
   defaultSharedEvents,
   destinationCommand,
   sharedEvents,
@@ -20,8 +21,14 @@ import {
 
 const channelItems = [
   { value: 'discord', label: 'Discord' },
+  { value: 'signal', label: 'Signal' },
   { value: 'webhook', label: 'Outgoing webhook' },
 ]
+const urlFields = {
+  discord: { label: 'Discord webhook URL', placeholder: 'https://discord.com/api/webhooks/…' },
+  signal: { label: 'Signal gateway URL', placeholder: 'https://signal.example.org' },
+  webhook: { label: 'Webhook URL', placeholder: 'https://example.org/notify' },
+}
 
 type Entries = NonNullable<Awaited<ReturnType<typeof manageDestinations>>['entries']>
 type Entry = Entries[number]
@@ -101,7 +108,7 @@ export function Destinations() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <BellRing className="size-4 text-agent" />
-            Discord and webhooks
+            Discord, Signal and webhooks
           </h2>
           <Button variant="outline" onClick={() => show('new')} disabled={busy || !entries}>
             <Plus />
@@ -123,7 +130,7 @@ export function Destinations() {
                     : entry.scope === 'workspace'
                       ? account.active.name
                       : view?.projects.find((p) => p.id === entry.projectId)?.name}{' '}
-                  · {entry.channel === 'discord' ? 'Discord' : 'Webhook'} · {entry.hint}
+                  · {channelLabels[entry.channel]} · {entry.hint}
                 </p>
                 {entry.lastError ? (
                   <p className="text-xs text-destructive">{entry.lastError}</p>
@@ -188,10 +195,19 @@ export function Destinations() {
                         channel,
                         projectId: form.get('project') || undefined,
                         url: form.get('url'),
+                        signal:
+                          channel === 'signal'
+                            ? { number: form.get('number'), recipient: form.get('recipient') }
+                            : undefined,
                       },
                 )
                 if (data.success) void run(data.data)
-                else setError('Check the name, destination and URL.')
+                else
+                  setError(
+                    channel === 'signal'
+                      ? 'Check the name, gateway URL, sender and recipient.'
+                      : 'Check the name, destination and URL.',
+                  )
               }}
             >
               <div className="grid gap-1.5">
@@ -266,9 +282,7 @@ export function Destinations() {
                     </div>
                   )}
                   <div className="grid gap-1.5">
-                    <Label htmlFor="destination-url">
-                      {channel === 'discord' ? 'Discord webhook URL' : 'Webhook URL'}
-                    </Label>
+                    <Label htmlFor="destination-url">{urlFields[channel].label}</Label>
                     <Input
                       required
                       autoComplete="off"
@@ -276,13 +290,46 @@ export function Destinations() {
                       id="destination-url"
                       name="url"
                       maxLength={2048}
-                      placeholder={
-                        channel === 'discord'
-                          ? 'https://discord.com/api/webhooks/…'
-                          : 'https://example.org/notify'
-                      }
+                      placeholder={urlFields[channel].placeholder}
+                      aria-describedby={channel === 'signal' ? 'destination-gateway' : undefined}
                     />
+                    {channel === 'signal' && (
+                      <p id="destination-gateway" className="text-xs text-subtle">
+                        Address of your own signal-cli-rest-api server, without /v2/send.
+                      </p>
+                    )}
                   </div>
+                  {channel === 'signal' && (
+                    <>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="destination-number">Sender number</Label>
+                        <Input
+                          required
+                          autoComplete="off"
+                          type="tel"
+                          id="destination-number"
+                          name="number"
+                          maxLength={64}
+                          placeholder="+1 202 555 0100"
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label htmlFor="destination-recipient">Recipient</Label>
+                        <Input
+                          required
+                          autoComplete="off"
+                          id="destination-recipient"
+                          name="recipient"
+                          maxLength={256}
+                          placeholder="+1 202 555 0100 or group.…"
+                          aria-describedby="destination-recipient-hint"
+                        />
+                        <p id="destination-recipient-hint" className="text-xs text-subtle">
+                          A phone number with country code or a group ID from the gateway.
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </>
               )}
               {scope !== 'personal' && (
