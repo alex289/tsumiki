@@ -4,6 +4,7 @@ import { createFileRoute, useLoaderData, useRouter, useHydrated } from '@tanstac
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Copy, Plus, UserPlus, X } from 'lucide-react'
 import { SettingsNav, useSettingsSection } from '../components/settings-nav'
+import { TimePicker } from '../components/time-picker'
 import { TimeZoneInput } from '../components/time-zone-input'
 import { Kbd } from '../components/ui/kbd'
 import { Page } from '../components/page'
@@ -238,9 +239,9 @@ function Settings() {
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="default-time">Time on all-day deadlines</Label>
-                  <Input
+                  <TimePicker
                     id="default-time"
-                    type="time"
+                    label="Time on all-day deadlines"
                     name="time"
                     defaultValue={account.defaults.allDayTime ?? ''}
                   />

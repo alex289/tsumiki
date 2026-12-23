@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TimePicker } from './time-picker'
 import { DatePicker } from './date-picker'
 import { frequencies, type Frequency } from '../lib/recurrence'
 import { useState } from 'react'
@@ -106,12 +107,12 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="schedule-time">Time (optional)</Label>
-          <Input
+          <TimePicker
             id="schedule-time"
-            type="time"
+            label="Time (optional)"
             name="time"
             value={time}
-            onChange={(e) => setTime(e.target.value)}
+            onChange={setTime}
             disabled={locked || !date}
           />
         </div>
@@ -207,14 +208,13 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
               />
             )}
             {r.kind !== 'before' && (
-              <Input
-                type="time"
-                aria-label="Reminder time"
+              <TimePicker
+                label="Reminder time"
                 className="w-32 max-sm:flex-1"
                 name={'clock' + i}
                 value={r.time}
                 required
-                onChange={(e) => update({ ...r, time: e.target.value })}
+                onChange={(time) => update({ ...r, time })}
               />
             )}
             <Button

@@ -25,6 +25,7 @@ Die Quelldateien sind Mockups in einem Design-Tool-Format (HTML mit Platzhaltern
 - Umschalter für Ansichten und Filter haben eine gemeinsame Fläche in z100 mit 2 px Innenabstand. Das ausgewählte Segment hat eine eigene Rundung und eine Fläche in z0.
 - Umschalt+D wechselt zwischen Hell und Dunkel. In Eingabefeldern bleibt das Kürzel inaktiv. Die Einstellung „System“ lässt sich im Profil wählen.
 - Fälligkeit und absolute Erinnerungen haben ein Datumsfeld mit Kalender-Popover. Das Datum lässt sich auch als `YYYY-MM-DD` eingeben. Die Pfeiltaste nach unten öffnet den Kalender.
+- Uhrzeiten lassen sich als `HH:MM` oder mit vier Ziffern eingeben. Die Uhr oder die Pfeiltaste nach unten öffnet die Auswahl für Stunden und Minuten. „Set“ übernimmt die Uhrzeit.
 
 ## Farben
 
