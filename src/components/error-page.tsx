@@ -12,13 +12,13 @@ export function ErrorPage({ missing = false }: { missing?: boolean }) {
       </h1>
       <p className="mt-2 mb-6 text-subtle">
         {missing
-          ? 'Check the address or return to your board.'
+          ? 'Check the address or return to your work.'
           : 'Check your connection and try again. If this keeps happening, contact your instance administrator.'}
       </p>
       <div className="flex items-center justify-center gap-4">
         {!missing && <Button onClick={() => router.invalidate()}>Try again</Button>}
         <a href="/" className="font-medium underline underline-offset-4">
-          Back to board
+          Back to My work
         </a>
       </div>
     </section>

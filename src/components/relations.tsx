@@ -1,6 +1,6 @@
-import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
+import { IssueLink } from './issue-link'
 import { useProject } from './projects'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -108,14 +108,14 @@ export function Relations() {
           className="mb-1 flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px]"
         >
           <span className="min-w-20 text-subtle">{label}</span>
-          <Link
-            to="/issues"
-            search={{ project: target.projectId!, issue: target.id }}
+          <IssueLink
+            projectId={target.projectId!}
+            issueId={target.id}
             className="flex-1 truncate hover:underline"
           >
             <span className="mr-2 font-mono text-xs text-subtle">{target.key}</span>
             {target.title}
-          </Link>
+          </IssueLink>
           <Badge variant="outline" className="hidden font-normal sm:inline-flex">
             {target.status}
           </Badge>

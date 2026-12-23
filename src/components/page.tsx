@@ -1,61 +1,107 @@
-import { segmentGroup, segment } from './ui/segments'
-import { useProject } from './projects'
-import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { Link, useSearch } from '@tanstack/react-router'
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ProjectTile, useProject } from './projects'
+import { segment, segmentGroup } from './ui/segments'
+
+const header = 'flex min-h-[63px] flex-wrap items-center gap-2 border-b px-4 py-2.5 md:px-6'
 
 export function Page({
   title,
-  project = false,
-  issueViews = false,
+  hint,
   tabs,
   actions,
   children,
 }: {
   title: string
-  project?: boolean
-  issueViews?: boolean
+  hint?: string
   tabs?: ReactNode
   actions?: ReactNode
   children: ReactNode
 }) {
-  const { view } = useProject()
   return (
     <>
-      <header className="flex min-h-[63px] flex-wrap items-center gap-2 border-b px-4 py-3.5 md:px-6">
-        {project && (
-          <>
-            <span className="hidden max-w-48 truncate text-muted-foreground md:inline">
-              {view?.current?.name ?? 'Tsumiki'}
-            </span>
-            <span className="hidden text-divider md:inline">/</span>
-          </>
-        )}
+      <header className={header}>
         <h1 className="text-base font-semibold tracking-tight">{title}</h1>
+        {hint && <p className="ml-1 text-[13px] text-subtle max-sm:hidden">{hint}</p>}
         {tabs}
-        {issueViews && (
-          <nav aria-label="Issue view" className={segmentGroup + ' ml-3'}>
-            {(
-              [
-                ['/', 'Board'],
-                ['/issues', 'List'],
-              ] as const
-            ).map(([to, label]) => (
-              <Link
-                key={to}
-                to={to}
-                search={view?.current ? { project: view.current.id } : {}}
-                activeOptions={{ exact: true, includeSearch: false }}
-                className={segment}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
-        )}
         {actions && (
           <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">{actions}</div>
         )}
+      </header>
+      {children}
+    </>
+  )
+}
+
+const tab =
+  'inline-flex h-9 items-center rounded-md px-3 text-[13px] font-medium text-subtle transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground'
+
+// Issues and docs of one project share this header.
+export function ProjectPage({
+  section,
+  actions,
+  children,
+}: {
+  section: 'issues' | 'docs'
+  actions?: ReactNode
+  children: ReactNode
+}) {
+  const { view, shell } = useProject()
+  const search = useSearch({ from: '__root__' })
+  const project = shell?.projects.find((p) => p.id === search.project) ?? view?.current
+  if (!project) return children
+  return (
+    <>
+      <header className={header}>
+        <span className="max-md:hidden">
+          <ProjectTile id={project.id} large />
+        </span>
+        {/* The bar at the top already names the project on small screens. */}
+        <h1 className="max-w-64 truncate text-base font-semibold tracking-tight max-md:sr-only">
+          {project.name}
+        </h1>
+        <nav aria-label="Project" className="flex gap-1 md:ml-3">
+          <Link
+            to="/board"
+            search={{ project: project.id }}
+            className={tab}
+            aria-current={section === 'issues' ? 'page' : undefined}
+          >
+            Issues
+          </Link>
+          <Link
+            to="/docs"
+            search={{ project: project.id }}
+            className={tab}
+            aria-current={section === 'docs' ? 'page' : undefined}
+          >
+            Docs
+          </Link>
+        </nav>
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+          {section === 'issues' && (
+            <nav aria-label="Issue view" className={segmentGroup}>
+              {(
+                [
+                  ['/board', 'Board'],
+                  ['/issues', 'List'],
+                ] as const
+              ).map(([to, label]) => (
+                <Link
+                  key={to}
+                  to={to}
+                  search={{ project: project.id, saved: search.saved }}
+                  activeOptions={{ exact: true, includeSearch: false }}
+                  className={segment}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {actions}
+        </div>
       </header>
       {children}
     </>

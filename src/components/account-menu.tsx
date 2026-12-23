@@ -2,10 +2,11 @@ import { SidebarHint } from './sidebar'
 import { cn } from '../lib/utils'
 import { useState } from 'react'
 import { useHydrated, useNavigate } from '@tanstack/react-router'
-import { ChevronUp, LogOut, UserRound } from 'lucide-react'
+import { ChevronUp, Keyboard, LogOut, Settings, SunMoon } from 'lucide-react'
 import { authRequest } from './account-access'
 import { useProject } from './projects'
 import { Avatar, AvatarFallback } from './ui/avatar'
+import { Kbd } from './ui/kbd'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,12 +16,17 @@ import {
 } from './ui/dropdown-menu'
 
 export function AccountMenu({
-  onNavigate,
+  toggleTheme,
+  showShortcuts,
   collapsed,
+  mobile,
 }: {
-  onNavigate?: () => void
+  toggleTheme: () => void
+  showShortcuts: () => void
   collapsed?: boolean
+  mobile?: boolean
 }) {
+  const compact = collapsed || mobile
   const { account, view, saveDocumentRef } = useProject()
   const hydrated = useHydrated()
   const navigate = useNavigate()
@@ -32,7 +38,6 @@ export function AccountMenu({
     try {
       if (saveDocumentRef.current && !(await saveDocumentRef.current())) {
         setBusy(false)
-        onNavigate?.()
         return
       }
       if ((await authRequest('sign-out')).ok) return location.replace('/')
@@ -43,7 +48,7 @@ export function AccountMenu({
     setFailed(true)
   }
   return (
-    <div className="min-w-0 flex-1">
+    <div className={mobile ? 'shrink-0' : 'min-w-0'}>
       <DropdownMenu>
         <SidebarHint label={collapsed && account.name}>
           <DropdownMenuTrigger
@@ -51,7 +56,7 @@ export function AccountMenu({
             disabled={!hydrated || busy}
             className={cn(
               'flex h-11 w-full items-center gap-2 rounded-md text-[13px] font-medium hover:bg-accent aria-expanded:bg-accent',
-              collapsed ? 'w-9 justify-center' : 'px-2',
+              collapsed ? 'w-9 justify-center' : mobile ? 'w-11 justify-center' : 'px-2',
             )}
           >
             <Avatar size="sm">
@@ -59,7 +64,7 @@ export function AccountMenu({
                 {account.name.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            {!collapsed && (
+            {!compact && (
               <>
                 <span className="truncate">{account.name}</span>
                 <ChevronUp size={14} className="ml-auto shrink-0 text-muted-foreground" />
@@ -68,9 +73,9 @@ export function AccountMenu({
           </DropdownMenuTrigger>
         </SidebarHint>
         <DropdownMenuContent
-          side={collapsed ? 'right' : 'top'}
+          side={collapsed ? 'right' : mobile ? 'bottom' : 'top'}
           sideOffset={collapsed ? 16 : 4}
-          align={collapsed ? 'end' : 'start'}
+          align={compact ? 'end' : 'start'}
           className="w-56"
         >
           <div className="px-2 py-1.5">
@@ -81,12 +86,24 @@ export function AccountMenu({
           <DropdownMenuItem
             className="gap-2 p-2"
             onClick={() => {
-              onNavigate?.()
               void navigate({ to: '/settings', search: { project: view?.current?.id } })
             }}
           >
-            <UserRound /> Profile
+            <Settings /> Settings
           </DropdownMenuItem>
+          <DropdownMenuItem className="gap-2 p-2" onClick={toggleTheme}>
+            <SunMoon /> Toggle dark mode
+            <Kbd aria-hidden className="ml-auto">
+              ⇧ D
+            </Kbd>
+          </DropdownMenuItem>
+          <DropdownMenuItem className="gap-2 p-2 max-md:hidden" onClick={showShortcuts}>
+            <Keyboard /> Keyboard shortcuts
+            <Kbd aria-hidden className="ml-auto">
+              ?
+            </Kbd>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem className="gap-2 p-2" onClick={signOut}>
             <LogOut /> Sign out
           </DropdownMenuItem>

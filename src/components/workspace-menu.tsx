@@ -57,7 +57,7 @@ export function WorkspaceMenu({
   const { view, createProject, saveDocumentRef } = useProject()
   const switchProject = useSwitchProject()
   const projectPage = useRouterState({
-    select: (s) => ['/', '/issues', '/docs'].includes(s.location.pathname),
+    select: (s) => ['/board', '/issues', '/docs'].includes(s.location.pathname),
   })
   const current = mobile && projectPage ? view?.current : null
   const hydrated = useHydrated()

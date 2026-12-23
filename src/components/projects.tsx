@@ -1,4 +1,3 @@
-import { SidebarHint } from './sidebar'
 import { cn } from '../lib/utils'
 import {
   createContext,
@@ -10,15 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from './ui/dropdown-menu'
-import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip'
-import { Check, ChevronsUpDown, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { loadAccount } from '../lib/account'
 import { changeInbox, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command } from '../lib/project'
@@ -39,6 +30,8 @@ const effortModes = [
 type ProjectContextValue = {
   account: Account
   view: ProjectView | null
+  // The latest data for the navigation. It stays available while another project loads.
+  shell: ProjectView | null
   reload: () => Promise<void>
   notify: (command: InboxCommand) => Promise<void>
   send: (command: Command) => Promise<string>
@@ -53,12 +46,13 @@ export function useProject() {
 }
 export function ProjectProvider({ account, children }: { account: Account; children: ReactNode }) {
   const { project: projectId, issue: issueId, doc: docId } = useSearch({ from: '__root__' })
-  const assigned = useRouterState({ select: (s) => s.location.pathname === '/my-issues' })
+  const work = useRouterState({ select: (s) => s.location.pathname === '/' })
   const docs = useRouterState({ select: (s) => s.location.pathname === '/docs' })
   const inbox = useRouterState({ select: (s) => s.location.pathname === '/inbox' })
-  const todos = useRouterState({ select: (s) => s.location.pathname === '/todos' })
   const workspaceId = account.active.id
-  const [view, setView] = useState<ProjectView | null>(null)
+  const [loaded, setLoaded] = useState<{ projectId?: string; view: ProjectView } | null>(null)
+  const shell = loaded?.view ?? null
+  const view = loaded && loaded.projectId === projectId ? loaded.view : null
   const [failed, setFailed] = useState(false)
   const [create, setCreate] = useState(false)
   const saveDocumentRef = useRef<(() => Promise<boolean>) | null>(null)
@@ -68,16 +62,16 @@ export function ProjectProvider({ account, children }: { account: Account; child
     const n = ++revision.current
     try {
       const result = await getProject({
-        data: { workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned },
+        data: { workspaceId, projectId, issueId, inbox, docs, docId, work },
       })
       if (n === revision.current) {
-        setView(result)
+        setLoaded({ projectId, view: result })
         setFailed(false)
       }
     } catch {
       if (n === revision.current) setFailed(true)
     }
-  }, [workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned])
+  }, [workspaceId, projectId, issueId, inbox, docs, docId, work])
   // A live update can overtake a reload. Wait for it, or forms would reopen with old values.
   const load = useCallback(async () => {
     let run = (newest.current = fetchView())
@@ -139,6 +133,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
       value={{
         account,
         view,
+        shell,
         send,
         notify,
         reload,
@@ -174,6 +169,87 @@ export function ProjectProvider({ account, children }: { account: Account; child
     </ProjectContext>
   )
 }
+// Loads one issue, project or todo next to the current page, with the same actions as the page.
+export function ProjectScope({
+  projectId,
+  issueId,
+  work,
+  fallback = null,
+  children,
+}: {
+  projectId?: string
+  issueId?: string
+  work?: boolean
+  fallback?: ReactNode
+  children: ReactNode
+}) {
+  const outer = useProject()
+  const { shell } = outer
+  const workspaceId = outer.account.active.id
+  const [view, setView] = useState<ProjectView | null>(null)
+  const [failed, setFailed] = useState(false)
+  const revision = useRef(0)
+  const load = useCallback(async () => {
+    const n = ++revision.current
+    try {
+      const result = await getProject({ data: { workspaceId, projectId, issueId, work } })
+      if (n !== revision.current) return
+      setView(result)
+      setFailed(false)
+    } catch {
+      if (n === revision.current) setFailed(true)
+    }
+  }, [workspaceId, projectId, issueId, work])
+  // Every live update replaces the data of the surrounding page.
+  useEffect(() => {
+    const timer = window.setTimeout(load)
+    return () => window.clearTimeout(timer)
+  }, [load, shell])
+  async function reload() {
+    await outer.reload()
+    await load()
+  }
+  async function send(command: Command) {
+    const id = await outer.send(command)
+    await load()
+    return id
+  }
+  return (
+    <ProjectContext value={{ ...outer, view, reload, send }}>
+      {view ? (
+        children
+      ) : failed ? (
+        <p role="alert" className="p-5 text-destructive">
+          Could not load this item.{' '}
+          <Button variant="outline" size="sm" onClick={load}>
+            Try again
+          </Button>
+        </p>
+      ) : (
+        fallback
+      )}
+    </ProjectContext>
+  )
+}
+
+const tiles = ['#5b5bd6', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#4d7c0f']
+export function ProjectTile({ id, large }: { id: string; large?: boolean }) {
+  const { shell } = useProject()
+  const index = shell?.projects.findIndex((p) => p.id === id) ?? -1
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'grid shrink-0 place-items-center font-sans font-semibold text-white',
+        large ? 'size-6 rounded-md text-xs' : 'size-[18px] rounded-[5px] text-[10px]',
+      )}
+      style={{ background: tiles[Math.max(index, 0) % tiles.length] }}
+    >
+      {shell?.projects[index]?.key[0] ?? '?'}
+    </span>
+  )
+}
+
 function NewProject({ close }: { close: () => void }) {
   const { send } = useProject()
   const navigate = useNavigate()
@@ -195,7 +271,7 @@ function NewProject({ close }: { close: () => void }) {
           try {
             const project = await send(result.data)
             close()
-            await navigate({ to: '/', search: { project } })
+            await navigate({ to: '/board', search: { project } })
           } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not create project.')
           } finally {
@@ -252,106 +328,11 @@ export function useSwitchProject() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   return (project: string) =>
     navigate({
-      to: path === '/docs' || path === '/issues' ? path : '/',
+      to: path === '/docs' || path === '/issues' ? path : '/board',
       search: { project },
     })
 }
 
-export function ProjectNav({ children, collapsed }: { children: ReactNode; collapsed: boolean }) {
-  const { view, createProject } = useProject()
-  const current = view?.current
-  const switchProject = useSwitchProject()
-  return (
-    <nav aria-label="Projects" className="grid min-w-0 gap-0.5">
-      {(!collapsed || (view?.canManage && !view.projects.length)) && (
-        <div
-          className={cn(
-            'flex items-center text-xs font-medium text-muted-foreground',
-            collapsed ? 'justify-center' : 'justify-between pl-2.5 pr-1',
-          )}
-        >
-          {!collapsed && 'Project'}
-          {view?.canManage && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label="New project"
-                    onClick={createProject}
-                  />
-                }
-              >
-                <Plus />
-              </TooltipTrigger>
-              <TooltipContent>New project</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      )}
-      {!!view?.projects.length && (
-        <DropdownMenu>
-          <SidebarHint label={collapsed && 'Project · ' + (current?.name ?? 'Select a project')}>
-            <DropdownMenuTrigger
-              className={cn(
-                'mb-1 flex h-9 min-w-0 items-center gap-2.5 rounded-md text-left font-semibold hover:bg-accent aria-expanded:bg-accent',
-                collapsed ? 'justify-center' : 'px-2.5',
-              )}
-              aria-label={'Switch project, ' + (current?.name ?? 'Select a project')}
-            >
-              {(current || collapsed) && (
-                <span
-                  className={cn(
-                    'grid shrink-0 place-items-center bg-brand text-white',
-                    collapsed
-                      ? 'size-6 rounded-md text-xs'
-                      : 'size-[18px] rounded-[5px] text-[10px]',
-                  )}
-                >
-                  {current?.key[0] ?? <ChevronsUpDown size={14} />}
-                </span>
-              )}
-              {!collapsed && (
-                <>
-                  <span className="flex-1 truncate">{current?.name ?? 'Select a project'}</span>
-                  <ChevronsUpDown size={14} className="text-muted-foreground" />
-                </>
-              )}
-            </DropdownMenuTrigger>
-          </SidebarHint>
-          <DropdownMenuContent
-            side={collapsed ? 'right' : 'bottom'}
-            sideOffset={collapsed ? 16 : 4}
-            className="min-w-56"
-          >
-            {view.projects.map((p) => (
-              <DropdownMenuItem
-                key={p.id}
-                className="gap-2 p-2"
-                onClick={() => switchProject(p.id)}
-              >
-                <span className="font-mono text-xs text-subtle">{p.key}</span>
-                <span className="truncate">{p.name}</span>
-                {p.id === current?.id && <Check className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
-            {view.canManage && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="p-2" onClick={createProject}>
-                  <Plus />
-                  New project
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {children}
-    </nav>
-  )
-}
 export function ProjectStart() {
   const { view, createProject } = useProject()
   if (!view) return <output className="block p-6 text-subtle">Loading projects…</output>

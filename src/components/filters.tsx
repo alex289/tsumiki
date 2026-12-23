@@ -1,4 +1,4 @@
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { manageView } from '../lib/project-api'
 import type { ViewCommand, Filters } from '../lib/views'
 import { Checkbox } from './ui/checkbox'
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { ListFilter } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from './ui/button'
+import { PinButton } from './pin-button'
 import { useProject } from './projects'
 import { priorities } from '../lib/project'
 import type { Issue } from './issue-form'
@@ -24,14 +25,33 @@ export function filterIssues(issues: Issue[], f: Filters) {
       (!f.assignee || (i.assigneeId ?? 'unassigned') === f.assignee),
   )
 }
+const presets = [
+  { id: 'mine', name: 'Assigned to me' },
+  { id: 'unassigned', name: 'Unassigned' },
+] as const
+
+const viewTab =
+  'inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-[13px] whitespace-nowrap text-subtle hover:bg-muted hover:text-foreground aria-[current=page]:bg-brand/10 aria-[current=page]:font-medium aria-[current=page]:text-agent'
+
 export function useFilters(mode: 'board' | 'list') {
   const { view, account } = useProject()
-  const { saved } = useSearch({ from: '__root__' })
-  const navigate = useNavigate()
+  const { saved, project } = useSearch({ from: '__root__' })
   const active = view?.views.find((v) => v.id === saved)
-  const [custom, setFilters] = useState<Filters>()
-  const filters = custom ?? active?.filters ?? empty
-  const [open, setOpen] = useState(!!saved)
+  const preset =
+    saved === 'mine'
+      ? { ...empty, assignee: account.id }
+      : saved === 'unassigned'
+        ? { ...empty, assignee: 'unassigned' }
+        : undefined
+  // Changed filters belong to the view they started from.
+  const [custom, setCustom] = useState<{ saved?: string; filters: Filters }>()
+  const filters =
+    (custom && custom.saved === saved ? custom.filters : undefined) ??
+    active?.filters ??
+    preset ??
+    empty
+  const setFilters = (next?: Filters) => setCustom(next && { saved, filters: next })
+  const [open, setOpen] = useState(false)
   const count = Object.values(filters).filter(Boolean).length
   const select = (key: keyof Filters, title: string, options: { id: string; name: string }[]) => {
     const items = [
@@ -65,15 +85,42 @@ export function useFilters(mode: 'board' | 'list') {
   }
   return {
     issues: filterIssues(view?.issues ?? [], filters),
-    button: (
-      <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ListFilter />
-        {active ? 'Filter · ' + active.name : 'Filter'}
-        {count ? ' · ' + count : ''}
-      </Button>
+    tabs: (
+      <div className="flex items-center gap-1 border-b px-3 py-1.5 md:px-5">
+        <nav
+          aria-label="Views"
+          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]"
+        >
+          {[{ id: undefined, name: 'All issues' }, ...presets, ...(view?.views ?? [])].map((v) => (
+            <Link
+              key={v.id ?? 'all'}
+              to={'mode' in v ? (v.mode === 'board' ? '/board' : '/issues') : '.'}
+              search={{ project, saved: v.id }}
+              activeOptions={{ includeSearch: true, explicitUndefined: true }}
+              aria-current={
+                (active?.id ?? (preset ? saved : undefined)) === v.id ? 'page' : undefined
+              }
+              className={viewTab}
+              onClick={() => setCustom(undefined)}
+            >
+              {v.name}
+            </Link>
+          ))}
+        </nav>
+        {active && <PinButton kind="view" targetId={active.id} />}
+        <Button
+          variant={count ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <ListFilter />
+          Filter{count ? ' · ' + count : ''}
+        </Button>
+      </div>
     ),
     panel: open && (
-      <div className="flex flex-wrap items-end gap-3 border-b px-4 py-3 md:px-6">
+      <div className="flex flex-wrap items-end gap-3 border-b bg-muted/50 px-4 py-3 md:px-6">
         {select('status', 'Status', view?.statuses ?? [])}
         {select('label', 'Label', view?.labels ?? [])}
         {select(
@@ -85,17 +132,7 @@ export function useFilters(mode: 'board' | 'list') {
           { id: 'unassigned', name: 'Unassigned' },
           ...account.members.map((m) => ({ id: m.userId, name: m.name })),
         ])}
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setFilters(undefined)
-            if (saved)
-              void navigate({
-                to: mode === 'board' ? '/' : '/issues',
-                search: { project: view?.current?.id },
-              })
-          }}
-        >
+        <Button variant="ghost" disabled={!count} onClick={() => setFilters({ ...empty })}>
           Clear filters
         </Button>
         <ViewControls mode={mode} filters={filters} reset={() => setFilters(undefined)} />
@@ -122,21 +159,10 @@ function ViewControls({
   const navigate = useNavigate()
   if (!view?.current) return null
   const scope = { workspaceId: account.active.id, projectId: view.current.id }
-  const viewItems = [
-    { value: '', label: 'All issues' },
-    ...view.views.map((row) => ({
-      value: row.id,
-      label:
-        row.name +
-        ' · ' +
-        (row.mode === 'board' ? 'Board' : 'List') +
-        (row.userId ? '' : ' · Shared'),
-    })),
-  ]
-  function apply(id?: string, target = mode) {
+  function apply(id?: string) {
     reset()
     void navigate({
-      to: target === 'board' ? '/' : '/issues',
+      to: mode === 'board' ? '/board' : '/issues',
       search: { project: scope.projectId, saved: id },
     })
   }
@@ -157,33 +183,6 @@ function ViewControls({
   }
   return (
     <>
-      <div className="grid gap-1">
-        <Label htmlFor="saved-view" className="text-xs font-normal text-subtle">
-          Saved view
-        </Label>
-        <Select
-          value={active?.id ?? ''}
-          items={viewItems}
-          onValueChange={(value) => {
-            const item = view.views.find((v) => v.id === value)
-            apply(item?.id, item?.mode)
-          }}
-        >
-          <SelectTrigger
-            id="saved-view"
-            className="min-w-36 max-w-56 bg-background text-foreground"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {viewItems.map((row) => (
-              <SelectItem key={row.value} value={row.value}>
-                {row.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
       <Button
         variant="outline"
         onClick={() => {

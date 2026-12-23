@@ -14,24 +14,16 @@ import { priorities, sizes, issueFields } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 
 export type Issue = ProjectView['issues'][number]
-export function NewIssue() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button aria-keyshortcuts="c" title="New issue (C)" onClick={() => setOpen(true)}>
-        <Plus />
-        New issue
-      </Button>
-      {open && <IssueForm close={() => setOpen(false)} />}
-    </>
-  )
-}
+// Values that were already entered in the quick entry.
+export type IssueDraft = Pick<Issue, 'title' | 'priority' | 'assigneeId' | 'dueAt' | 'dueDate'>
 export function IssueForm({
   issue: initial,
   close,
   initialStatus,
+  draft,
 }: {
   issue?: Issue
+  draft?: IssueDraft
   initialStatus?: string
   close: () => void
 }) {
@@ -114,7 +106,7 @@ export function IssueForm({
           className="font-semibold"
           required
           placeholder="Issue title"
-          defaultValue={issue?.title}
+          defaultValue={issue?.title ?? draft?.title}
         />
         <Textarea
           name="body"
@@ -125,7 +117,10 @@ export function IssueForm({
           className="resize-y p-3 font-mono text-[13px]"
           placeholder="Description in Markdown…"
         />
-        <Schedule item={issue} locked={!!source?.sourceDueAt} />
+        <Schedule
+          item={issue ?? (draft && { ...draft, reminders: [] })}
+          locked={!!source?.sourceDueAt}
+        />
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="issue-status">Status</Label>
@@ -151,7 +146,7 @@ export function IssueForm({
             <Label htmlFor="issue-priority">Priority</Label>
             <Select
               name="priority"
-              defaultValue={issue?.priority ?? priorities[0]}
+              defaultValue={issue?.priority ?? draft?.priority ?? priorities[0]}
               items={priorityItems}
             >
               <SelectTrigger id="issue-priority" className="w-full">
@@ -171,7 +166,7 @@ export function IssueForm({
             <Select
               name="assigneeId"
               disabled={!!source?.assignees.length}
-              defaultValue={issue?.assigneeId ?? ''}
+              defaultValue={issue?.assigneeId ?? draft?.assigneeId ?? ''}
               items={assigneeItems}
             >
               <SelectTrigger id="issue-assignee" className="w-full">

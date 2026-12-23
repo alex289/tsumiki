@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { IssueLink } from './issue-link'
 import { useProject } from './projects'
 import type { ProjectView } from '../server/domain/projects'
 
@@ -24,10 +25,10 @@ function Group({ title, links }: { title: string; links: Reference[] }) {
           </Link>
         ) : (
           entry.issueId && (
-            <Link
+            <IssueLink
               key={entry.sourceId}
-              to="/issues"
-              search={{ project: entry.projectId, issue: entry.issueId }}
+              projectId={entry.projectId}
+              issueId={entry.issueId}
               hash={entry.kind === 'comment' ? 'comment-' + entry.sourceId : undefined}
               className={card}
             >
@@ -36,7 +37,7 @@ function Group({ title, links }: { title: string; links: Reference[] }) {
                 {entry.kind === 'comment' && ' · Comment'}
               </span>
               {entry.title}
-            </Link>
+            </IssueLink>
           )
         ),
       )}
