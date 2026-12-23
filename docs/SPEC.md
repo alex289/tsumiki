@@ -93,7 +93,7 @@ Docs werden als rohes Markdown in CodeMirror 6 geschrieben und in SQLite gespeic
 
 Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niemand ohne eigenen Identity Provider ausgesperrt wird.
 
-- **Login-Methoden:** E-Mail und Passkey (WebAuthn mit Benutzerverifizierung), OIDC über das Generic-OAuth-Plugin (z. B. Keycloak, Authentik, Pocket ID) mit beliebig vielen Providern, konfiguriert per Env-Variablen
+- **Login-Methoden:** E-Mail und Passkey (WebAuthn mit Benutzerverifizierung), OIDC über das Generic-OAuth-Plugin (z. B. Keycloak, Authentik, Pocket ID) mit beliebig vielen Providern, konfiguriert per nummerierten Env-Variablen (`TSUMIKI_OIDC_<n>_NAME`, `_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`)
 - **Login-Seite:** Sie zeigt nur nutzbare Methoden: eine Schaltfläche pro OIDC-Provider und den Passkey-Login nur, wenn es in der Instanz Passkeys gibt oder sich gerade jemand damit registrieren kann.
 - **Konten:** Ein Konto gehört zu der Methode, mit der es angelegt wurde. Dieselbe E-Mail-Adresse bei einem anderen Provider öffnet es nicht.
 - **Profilbild:** Liefert der OIDC-Provider ein Bild, zeigt Tsumiki es statt der Initialen. Jede Anmeldung aktualisiert es. Der Browser lädt es direkt beim Provider.

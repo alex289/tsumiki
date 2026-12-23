@@ -69,36 +69,27 @@ All settings are configured via environment variables.
 
 #### Optional
 
-| Variable                     | Default  | Description                                                                                                                                                                                     |
-| ---------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TSUMIKI_DATA_DIR`           | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                                                                                         |
-| `TSUMIKI_REGISTRATION`       | —        | Registration mode: `invite`, `open`, or `oidc-only`. When set, it cannot be changed in the app. When empty, the instance admin chooses it under **Settings → Account**, starting with `invite`. |
-| `TSUMIKI_OIDC_ISSUER`        | —        | OIDC issuer URL (set together with client ID and secret; callback URL is `${TSUMIKI_URL}/api/auth/callback/oidc`).                                                                              |
-| `TSUMIKI_OIDC_CLIENT_ID`     | —        | OIDC client ID.                                                                                                                                                                                 |
-| `TSUMIKI_OIDC_CLIENT_SECRET` | —        | OIDC client secret.                                                                                                                                                                             |
-| `TSUMIKI_OIDC_NAME`          | `OIDC`   | Name of the provider on the login screen.                                                                                                                                                       |
-| `TSUMIKI_OIDC_PROVIDERS`     | —        | Comma-separated IDs of further OIDC providers, see [below](#multiple-oidc-providers).                                                                                                           |
-| `TSUMIKI_WEBHOOK_HOSTS`      | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks.                                                                     |
-| `TSUMIKI_TRUSTED_PROXIES`    | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                                                                                     |
+| Variable                  | Default  | Description                                                                                                                                                                                     |
+| ------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TSUMIKI_DATA_DIR`        | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                                                                                         |
+| `TSUMIKI_REGISTRATION`    | —        | Registration mode: `invite`, `open`, or `oidc-only`. When set, it cannot be changed in the app. When empty, the instance admin chooses it under **Settings → Account**, starting with `invite`. |
+| `TSUMIKI_WEBHOOK_HOSTS`   | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks.                                                                     |
+| `TSUMIKI_TRUSTED_PROXIES` | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                                                                                     |
 
-### Multiple OIDC providers
+#### OIDC providers
 
-List an ID for each provider in `TSUMIKI_OIDC_PROVIDERS` and configure it with variables that contain the ID in upper case. IDs consist of lowercase letters, digits and underscores.
+OIDC is optional. Each provider is identified by a numeric index `<n>` starting at `0`:
 
-```sh
-TSUMIKI_OIDC_PROVIDERS=keycloak,google
+| Variable                         | Description                                                           |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `TSUMIKI_OIDC_<n>_NAME`          | Display name on the login screen. **Required.**                       |
+| `TSUMIKI_OIDC_<n>_ISSUER`        | Issuer URL without `/.well-known/openid-configuration`. **Required.** |
+| `TSUMIKI_OIDC_<n>_CLIENT_ID`     | OIDC client ID. **Required.**                                         |
+| `TSUMIKI_OIDC_<n>_CLIENT_SECRET` | OIDC client secret. **Required.**                                     |
 
-TSUMIKI_OIDC_KEYCLOAK_ISSUER=https://id.example.com/realms/main
-TSUMIKI_OIDC_KEYCLOAK_CLIENT_ID=tsumiki
-TSUMIKI_OIDC_KEYCLOAK_CLIENT_SECRET=...
-TSUMIKI_OIDC_KEYCLOAK_NAME=Company login
+Register `${TSUMIKI_URL}/api/auth/callback/<n>` as the redirect URI with each provider, for example `https://tsumiki.example.com/api/auth/callback/0`.
 
-TSUMIKI_OIDC_GOOGLE_ISSUER=https://accounts.google.com
-TSUMIKI_OIDC_GOOGLE_CLIENT_ID=...
-TSUMIKI_OIDC_GOOGLE_CLIENT_SECRET=...
-```
-
-The callback URL is `${TSUMIKI_URL}/api/auth/callback/<id>`. Keep an ID once people have signed in with it, because their accounts belong to it. A provider configured with `TSUMIKI_OIDC_ISSUER` keeps working next to the list and has the ID `oidc`.
+Keep the index of a provider once people have signed in with it, because their accounts belong to it. You can remove a provider without renumbering the others.
 
 An account belongs to the method it was created with. Signing in through another provider with the same email address is refused.
 

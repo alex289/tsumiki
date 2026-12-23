@@ -90,16 +90,17 @@ test('OIDC-only registration checks the server-side callback method', () => {
 })
 test('without an IdP the social endpoint cannot start OIDC sign-in', async () => {
   const { send } = testInstance()
-  const result = await send('sign-in/social', { provider: 'oidc', callbackURL: '/' })
+  const result = await send('sign-in/social', { provider: '0', callbackURL: '/' })
   expect(result.ok).toBe(false)
 })
 
-// Disposable identity providers. Each ID maps to the issuer https://<id>.example.org.
-function identityProviders(...ids: string[]) {
-  const settings: NodeJS.ProcessEnv = { TSUMIKI_OIDC_PROVIDERS: ids.join(',') }
-  for (const id of ids) {
-    const prefix = `TSUMIKI_OIDC_${id.toUpperCase()}_`
-    settings[prefix + 'ISSUER'] = `https://${id}.example.org`
+// Disposable identity providers, numbered in the given order. Each has the issuer https://<name>.example.org.
+function identityProviders(...names: string[]) {
+  const settings: NodeJS.ProcessEnv = {}
+  for (const [index, name] of names.entries()) {
+    const prefix = `TSUMIKI_OIDC_${index}_`
+    settings[prefix + 'NAME'] = name
+    settings[prefix + 'ISSUER'] = `https://${name}.example.org`
     settings[prefix + 'CLIENT_ID'] = 'tsumiki'
     settings[prefix + 'CLIENT_SECRET'] = 'test-client-secret'
   }
@@ -128,11 +129,11 @@ function identityProviders(...ids: string[]) {
 
   async function signIn(
     { send, auth }: ReturnType<typeof testInstance>,
-    provider: string,
+    name: string,
     profile: object,
   ) {
     const start = await send('sign-in/social', {
-      provider,
+      provider: String(names.indexOf(name)),
       callbackURL: '/',
       errorCallbackURL: '/',
       disableRedirect: true,
@@ -171,9 +172,7 @@ test('configured OIDC starts discovery with a verified callback and blocks passk
   const alice = { sub: 'alice', email: 'alice@example.org', name: 'Alice' }
   const { url, location, user } = await signIn(instance, 'keycloak', alice)
   expect(url.origin).toBe('https://keycloak.example.org')
-  expect(url.searchParams.get('redirect_uri')).toBe(
-    'http://localhost:3000/api/auth/callback/keycloak',
-  )
+  expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/callback/0')
   expect(url.searchParams.get('nonce')).toBeTruthy()
   expect(url.searchParams.get('code_challenge')).toBeTruthy()
   expect(location).toBe('/')
@@ -183,7 +182,7 @@ test('configured OIDC starts discovery with a verified callback and blocks passk
   expect(registrationPolicy(instance.db, instance.env)).toMatchObject({
     fixed: true,
     passkeys: false,
-    providers: [{ id: 'keycloak', name: 'Keycloak' }],
+    providers: [{ id: '0', name: 'keycloak' }],
   })
 })
 

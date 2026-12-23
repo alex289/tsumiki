@@ -147,7 +147,7 @@ Erledigte Aufgaben werden hier abgehakt.
 
 ### M10 · Anmeldung und Verwaltung
 
-- [x] Mehrere OIDC-Provider per Env-Variablen, eine Schaltfläche pro Provider
+- [x] Mehrere OIDC-Provider per nummerierten Env-Variablen, eine Schaltfläche pro Provider
 - [x] Login-Seite zeigt nur verfügbare Methoden und nennt den Grund, wenn eine OIDC-Anmeldung scheitert
 - [x] Registrierungsmodus kommt entweder aus der Env-Variable oder aus den Einstellungen
 - [x] Workspaces und Projekte umbenennen

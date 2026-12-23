@@ -5,7 +5,7 @@ services:
       - '127.0.0.1:3000:3000'
     volumes:
       - tsumiki-data:/data
-    # Passes the variables of named OIDC providers. The values below take precedence.
+    # Passes the numbered OIDC variables. The values below take precedence.
     env_file:
       - path: .env
         required: false
@@ -17,10 +17,5 @@ services:
       TSUMIKI_REGISTRATION: ${TSUMIKI_REGISTRATION:-}
       TSUMIKI_WEBHOOK_HOSTS: ${TSUMIKI_WEBHOOK_HOSTS:-}
       TSUMIKI_TRUSTED_PROXIES: ${TSUMIKI_TRUSTED_PROXIES:-}
-      TSUMIKI_OIDC_ISSUER: ${TSUMIKI_OIDC_ISSUER:-}
-      TSUMIKI_OIDC_CLIENT_ID: ${TSUMIKI_OIDC_CLIENT_ID:-}
-      TSUMIKI_OIDC_CLIENT_SECRET: ${TSUMIKI_OIDC_CLIENT_SECRET:-}
-      TSUMIKI_OIDC_NAME: ${TSUMIKI_OIDC_NAME:-}
-      TSUMIKI_OIDC_PROVIDERS: ${TSUMIKI_OIDC_PROVIDERS:-}
 volumes:
   tsumiki-data:

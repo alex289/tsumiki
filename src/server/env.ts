@@ -48,17 +48,15 @@ const environment = z.object({
   TSUMIKI_DATA_DIR: z.string().trim().min(1).default('./data'),
   // Without a value, the instance admin chooses the mode in the settings.
   TSUMIKI_REGISTRATION: optionalSetting(z.enum(registrationModes)),
-  TSUMIKI_OIDC_PROVIDERS: list,
 })
 
 const text = z.string().trim().min(1)
 const oidcProvider = z.object({
+  NAME: text.max(50),
   ISSUER: webUrl,
   CLIENT_ID: text,
   CLIENT_SECRET: text,
-  NAME: optionalSetting(text.max(50)),
 })
-const oidcFields = Object.keys(oidcProvider.shape)
 export type OidcProvider = {
   id: string
   name: string
@@ -67,40 +65,42 @@ export type OidcProvider = {
   clientSecret: string
 }
 
-// TSUMIKI_OIDC_ISSUER and its siblings describe one provider with the ID "oidc".
-// Each ID in TSUMIKI_OIDC_PROVIDERS adds another one with its own TSUMIKI_OIDC_<ID>_ISSUER etc.
-function oidcProviders(source: NodeJS.ProcessEnv, ids: string[], invalid: string[]) {
-  const providers: OidcProvider[] = []
-  function add(id: string, prefix: string, label: string) {
-    const result = oidcProvider.safeParse(
-      Object.fromEntries(oidcFields.map((field) => [field, source[prefix + field]])),
-    )
-    if (!result.success) {
-      invalid.push(...result.error.issues.map((issue) => prefix + issue.path.join('.')))
-      return
-    }
-    const { ISSUER: issuer, CLIENT_ID: clientId, CLIENT_SECRET: clientSecret, NAME } = result.data
-    providers.push({ id, name: NAME ?? label, issuer, clientId, clientSecret })
+const oidcVariable = /^TSUMIKI_OIDC_(0|[1-9]\d*)_(NAME|ISSUER|CLIENT_ID|CLIENT_SECRET)$/
+
+// Providers are numbered: TSUMIKI_OIDC_0_ISSUER, TSUMIKI_OIDC_1_ISSUER and so on.
+// The number is the provider ID, so gaps are fine and the others keep theirs.
+function oidcProviders(source: NodeJS.ProcessEnv, invalid: string[]) {
+  const settings = new Map<string, Record<string, string>>()
+  for (const [key, value] of Object.entries(source)) {
+    const [, id, field] = oidcVariable.exec(key) ?? []
+    if (id && value) settings.set(id, { ...settings.get(id), [field]: value })
   }
-  if (oidcFields.some((field) => source['TSUMIKI_OIDC_' + field]))
-    add('oidc', 'TSUMIKI_OIDC_', 'OIDC')
-  if (
-    new Set(ids).size !== ids.length ||
-    ids.some((id) => id === 'oidc' || !/^[a-z][a-z0-9_]{0,31}$/.test(id))
-  )
-    invalid.push('TSUMIKI_OIDC_PROVIDERS')
-  else
-    for (const id of ids)
-      add(id, `TSUMIKI_OIDC_${id.toUpperCase()}_`, id[0].toUpperCase() + id.slice(1))
+  const providers: OidcProvider[] = []
+  for (const [id, values] of [...settings].sort(([a], [b]) => Number(a) - Number(b))) {
+    const result = oidcProvider.safeParse(values)
+    if (!result.success) {
+      invalid.push(
+        ...result.error.issues.map((issue) => `TSUMIKI_OIDC_${id}_${issue.path.join('.')}`),
+      )
+      continue
+    }
+    const {
+      NAME: name,
+      ISSUER: issuer,
+      CLIENT_ID: clientId,
+      CLIENT_SECRET: clientSecret,
+    } = result.data
+    providers.push({ id, name, issuer, clientId, clientSecret })
+  }
   return providers
 }
 
 export function readEnv(source: NodeJS.ProcessEnv = process.env) {
   const result = environment.safeParse(source)
   const invalid = result.success ? [] : result.error.issues.map((issue) => String(issue.path[0]))
-  const providers = oidcProviders(source, result.data?.TSUMIKI_OIDC_PROVIDERS ?? [], invalid)
+  const providers = oidcProviders(source, invalid)
   if (result.data?.TSUMIKI_REGISTRATION === 'oidc-only' && !providers.length && !invalid.length)
-    invalid.push('TSUMIKI_OIDC_ISSUER')
+    invalid.push('TSUMIKI_OIDC_0_ISSUER')
   if (!result.success || invalid.length)
     throw new Error(`Invalid or missing environment variables: ${invalid.join(', ')}`)
   return { ...result.data, oidcProviders: providers }

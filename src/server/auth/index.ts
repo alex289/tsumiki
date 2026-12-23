@@ -175,7 +175,7 @@ export function handleAuth(request: Request, service: Auth = getAuth()) {
         '/api/auth/sign-out',
         '/api/auth/sign-in/social',
       ].includes(path)) ||
-    /^\/api\/auth\/callback\/[a-z][a-z0-9_]*$/.test(path)
+    /^\/api\/auth\/callback\/\d+$/.test(path)
   ) {
     return service.handler(request)
   }
