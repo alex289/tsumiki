@@ -89,7 +89,7 @@ test('OAuth consent lets an agent move an issue with visible attribution', async
   } finally {
     await client.close()
   }
-  await page.goto('/')
+  await page.goto('/board')
   await page.getByRole('region', { name: 'Review' }).getByRole('button', { name: /WEB-1/ }).click()
   const move = page.locator('div', {
     hasText: /^Tester via Build agentMCPmoved from Todo to Review/,
