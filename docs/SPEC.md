@@ -1,293 +1,206 @@
-# Tsumiki – Projekt-Spec
+# Tsumiki spec
 
-Stand: 21. Dezember 2026
+Product decisions and the reasons behind them. Setup and configuration are in the [README](../README.md), the stack and code rules in [AGENTS.md](../AGENTS.md), the interface in [DESIGN.md](DESIGN.md).
 
-## Vision und Zielgruppe
+When a decision changes, update this file in the same commit.
 
-Tsumiki verbindet Wissens-Docs wie in Obsidian mit Issue-Tracking wie in Jira in einer Open-Source-Web-App, die man selbst hostet. Docs und Issues leben im selben Projekt und sind über Wikilinks verbunden. KI-Agents arbeiten über MCP gleichberechtigt mit.
+## Vision
 
-Der Name kommt vom japanischen 積み木 (Bauklötze): Projekte entstehen aus vielen kleinen Bausteinen.
+Tsumiki combines knowledge docs like Obsidian with issue tracking like Jira in one open-source web app that people host themselves. Docs and issues live in the same project and are connected through wikilinks. AI agents work alongside people over MCP.
 
-- **Zielgruppe:** kleine Teams und Einzelpersonen, die ihre Daten selbst hosten wollen
-- **Betrieb:** ein Docker-Container pro Instanz mit beliebig vielen Workspaces, kein SaaS
-- **Abgrenzung:** kein Ersatz für große Enterprise-Jira-Setups und keine Echtzeit-Kollaboration in v1
+The name comes from the Japanese 積み木 (building blocks): projects are built from many small pieces.
 
-## Entscheidungen
+- **Audience:** small teams and individuals who want to host their own data
+- **Operation:** one Docker container per instance with any number of workspaces, no SaaS, no telemetry
+- **Not a goal:** replacing large enterprise Jira setups, or real-time collaborative editing in v1
 
-Die Grundsatzfragen sind geklärt. Offene Punkte stehen am Ende der Spec.
+## Decisions
 
-| Thema | Entscheidung |
+| Topic | Decision |
 | --- | --- |
-| Lizenz | MIT |
-| Betrieb | Open Source, self-hosted, ein Container pro Instanz |
-| Sprache der Oberfläche | Nur Englisch, ohne Übersetzungsschicht |
-| Workspaces | Mehrere pro Instanz über das Organization-Plugin von Better Auth. Jeder User bekommt einen persönlichen Workspace. Rechte gelten pro Workspace |
-| Docs und Issues | Leben im selben Projekt, verbunden über `[[Wikilinks]]` und Backlinks |
-| Todos | Issues ohne Projekt, im Eingang eines Workspaces |
-| Speicherort Markdown | In SQLite, mit Export und Import als Obsidian-Vault |
-| Editor | Rohes Markdown (CodeMirror 6), keine Echtzeit-Kollaboration in v1 |
-| Diagramme | Mermaid-Codeblöcke im Markdown |
-| Skizzen | Excalidraw (MIT), gespeichert als `.excalidraw`-Datei |
-| Theme | Hell, Dunkel oder System, pro User gespeichert |
-| Benachrichtigungen | In-App-Inbox, Discord und Signal in v1, E-Mail später |
-| Connectors | Einweg-Sync von GitHub und Azure DevOps nach Tsumiki, nie zurück |
-| Status | Eigene Status pro Projekt, jeder gehört zu einer festen Kategorie. Spalten der Kategorien Done und Cancelled sind auf dem Board standardmäßig eingeklappt |
-| Desktop-App | Vorerst nicht, PWA reicht. Tauri später, falls nötig |
-| Agents | MCP-Server mit OAuth plus API-Keys |
+| License | MIT |
+| UI language | English only, no translation layer |
+| Workspaces | Many per instance. Every user gets a personal one. Permissions apply per workspace |
+| Docs and issues | Live in the same project, connected by `[[wikilinks]]` and backlinks |
+| Todos | Issues without a project |
+| Markdown storage | In SQLite, with export and import as an Obsidian vault |
+| Editor | Raw Markdown, no real-time collaboration in v1 |
+| Diagrams | Mermaid code blocks in Markdown |
+| Sketches | Excalidraw, stored as `.excalidraw` JSON |
+| Theme | Light, dark or system, stored per user |
+| Notifications | In-app inbox, Discord, Signal and generic webhooks |
+| Connectors | One-way sync from GitHub and Azure DevOps into Tsumiki, never back |
+| Status | Custom statuses per project, each in a fixed category |
+| Desktop app | Not for now, the PWA is enough |
+| Agents | MCP server with OAuth, plus API keys |
 
-## Tech-Stack
+## Data model
 
-TanStack Start statt nur Router, weil MCP-Endpoint, Webhooks und Auth ohnehin einen Server brauchen. Start ist seit 13. Oktober 2026 als 1.0 stabil.
+A workspace contains projects, and each project contains issues and docs. The full schema is in `src/server/db/schema.ts`. These rules are not obvious from it:
 
-| Bereich | Wahl | Anmerkung |
-| --- | --- | --- |
-| Framework | TanStack Start, React, Vite | Server Functions und Server Routes für API und MCP |
-| UI | shadcn/ui mit Base UI, Tailwind CSS, Geist + Geist Mono | Command Palette mit Base UI Autocomplete und Dialog |
-| Auth | Better Auth | Generic OAuth/SSO für OIDC, MCP-Plugin, API-Key-Plugin |
-| Datenbank | SQLite mit Drizzle | WAL-Modus, FTS5 für die Volltextsuche |
-| Editor | CodeMirror 6 | Markdown-Modus, Autocomplete für `[[` |
-| Echtzeit | Server-Sent Events | Board-Updates, kein WebSocket nötig |
-| Tooling | oxlint, oxfmt | oxfmt ist noch Beta, Version pinnen |
-| Kanban-Sortierung | Fractional Indexing | Kein Umnummerieren beim Verschieben |
-| Betrieb | Ein Docker-Image, amd64 + arm64 | Läuft auch auf einem Raspberry Pi |
+- **Status categories** are fixed: Backlog, Todo, In Progress, Done, Cancelled. They let agents and connectors understand custom statuses. New projects start with Backlog, Todo, In Progress, Review (category In Progress), Done and Cancelled.
+- **Board:** columns in the Done and Cancelled categories are collapsed by default. Fractional indexing keeps the order, so moving a card does not renumber the others.
+- **Issue keys** (`ABC-123`) are built from the project key and count up per project.
+- **Priority** is a fixed scale: None, Low, Medium, High, Urgent.
+- **Effort** is story points or T-shirt sizes, chosen per project.
+- **Relations:** blocks / blocked by, parent / sub-issue, relates to.
+- **Activity** records the actor, the action, the values before and after, and the source: UI, MCP, API key or connector.
 
-## Datenmodell
+## Docs and Markdown
 
-Ein Workspace enthält Projekte, jedes Projekt enthält Issues und Docs. Status gehören immer zu einer festen Kategorie, damit Agents, Connectors und Statistiken eigene Status verstehen.
+- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets.
+- **Link targets:** Doc titles are unique per project. Doc links refer to the current project, issue keys to the active workspace. Renaming a doc updates matching wikilinks in docs, issue descriptions and comments.
+- **Backlinks:** Every doc and issue shows where it is mentioned. Links are parsed on save and stored in the link table.
+- **Preview:** Issue links render as a chip with status and title.
+- **Search:** Full-text search covers docs, issues and comments and is available from the command palette.
+- **Folders:** All workspace members may create, edit, rename and move docs and folders.
+- **Vault export and import:** All members can export and import a project's docs, folders and sketches as an Obsidian-compatible ZIP. Existing folders are reused. If file paths or titles conflict, the import stops before changing anything.
+- **Graph:** Shows all docs of the current project, including unconnected ones. Edges are wikilinks between these docs.
 
-| Entität | Wichtige Felder | Hinweis |
-| --- | --- | --- |
-| Workspace | Name, Slug, Typ (persönlich oder geteilt), Mitglieder mit Rolle | Organisation im Organization-Plugin |
-| Projekt | Name, Key (z. B. `ABC`), Effort-Modus | Key bildet die Issue-IDs |
-| Status | Name, Farbe, Kategorie, Position | Kategorie: Backlog, Todo, In Progress, Done, Cancelled |
-| Issue | Key (`ABC-123`), Titel, Markdown-Body, Status, Priorität, Effort, Fälligkeit (Datum, optional Uhrzeit), Assignee, Labels, Rang | Projekt optional: ohne Projekt ist es ein Todo |
-| Label | Name, Farbe | Pro Workspace, optional auf ein Projekt beschränkt |
-| Priorität | Feste Skala | None, Low, Medium, High, Urgent |
-| Effort | Story Points oder T-Shirt-Größe | Pro Projekt wählbar |
-| Relation | Typ, Quelle, Ziel | blocks / blocked by, parent / sub-issue, relates to |
-| Doc | Titel, Pfad/Ordner, Markdown-Body | Gehört zu einem Projekt |
-| Link | Quelle, Ziel | Aus `[[...]]` geparst, Basis für Backlinks |
-| Skizze | Excalidraw-JSON, SVG-Vorschau | Eingebettet per `![[name.excalidraw]]` |
-| Kommentar | Autor, Markdown, Zeitstempel | An Issues |
-| Activity | Akteur, Aktion, Vorher/Nachher, Quelle | Quelle: UI, MCP, API-Key, Connector |
-| Watcher | User, Issue oder Doc | Bestimmt, wer benachrichtigt wird. Dazu kommt die Tabelle Erinnerung: User, Issue, Zeitpunkt (absolut oder relativ), gesendet am |
-| Benachrichtigung | Empfänger, Ereignis, Auslöser, gelesen | Speist Inbox, Discord, Signal und Webhooks |
-| Anhang | Datei, Größe, Speicherort | Volume oder S3-kompatibel |
-| Externe Referenz | Connector, externe ID, URL, letzter Sync | Verknüpft gesyncte Issues |
+## Auth and roles
 
-## Docs und Markdown
+OIDC is optional, so nobody without their own identity provider is locked out.
 
-Docs werden als rohes Markdown in CodeMirror 6 geschrieben und in SQLite gespeichert. Die Verbindung zu Issues läuft über Wikilinks.
+- **Login methods:** email and passkey (WebAuthn with user verification), or OIDC (for example Keycloak, Authentik, Pocket ID).
+- **First start:** The first registered user becomes instance admin. In `invite` mode the first admin must enter the one-time token from `TSUMIKI_SETUP_TOKEN`. After that, only invitations work.
+- **Registration mode:** open, invite only or OIDC only, set by environment variable and in the admin settings.
+- **Roles:** owner, admin and member per workspace.
+- **Project management:** Owners and admins manage projects and statuses. All members can edit issues, labels, relations and comments.
+- **Removing members:** Owners remove admins and members, admins remove only members. Owners cannot be removed. Access ends immediately, including API keys, agent connections and reminders in the workspace, and the person's open invitations expire. Issues, docs, comments and assignments stay. Connectors they set up pass to whoever removes them.
+- **Revoking invitations:** Owners and admins see open invitations and can revoke them. The link then stops working.
+- **Saved views:** Members save personal filters with a board or list layout per project. Owners and admins also manage shared views for all members.
+- **Pins:** Every member pins saved views and docs to their own sidebar. Pins are personal and apply per workspace.
+- **Agent access:** Members manage their own OAuth connections and API keys. Each applies to one workspace and optionally one project. OAuth supports client metadata URLs and dynamic registration with explicit consent.
 
-- **Wikilinks:** `[[Doc-Titel]]` verlinkt ein Doc, `[[ABC-42]]` ein Issue. Beim Tippen von `[[` schlägt der Editor passende Ziele vor.
-- **Backlinks:** Jedes Doc und jedes Issue zeigt, wo es erwähnt wird. Die Links werden beim Speichern geparst und in der Link-Tabelle abgelegt.
-- **Vorschau:** Issue-Links rendern als Chip mit Status und Titel.
-- **Suche:** FTS5 über Docs, Issues und Kommentare, erreichbar über die Command Palette.
-- **Ordner:** Alle Workspace-Mitglieder dürfen Docs und Ordner anlegen, bearbeiten, umbenennen und verschieben.
-- **Link-Ziele:** Doc-Titel sind pro Projekt eindeutig. Doc-Links beziehen sich auf das aktuelle Projekt, Issue-Keys auf den aktiven Workspace. Beim Umbenennen eines Docs werden passende Wikilinks in Docs, Issue-Beschreibungen und Kommentaren automatisch aktualisiert.
-- **Vault-Export und -Import:** Alle Mitglieder können Docs, Ordner und Skizzen eines Projekts als Obsidian-kompatibles ZIP exportieren und importieren. Bestehende Ordner werden wiederverwendet. Bei Konflikten mit Dateipfaden oder Titeln wird der Import vor der ersten Änderung abgebrochen.
-- **Graph-Ansicht:** Alle Docs des aktuellen Projekts, auch ohne Verbindungen. Kanten zeigen Wikilinks zwischen diesen Docs.
-- **Später:** Daily Notes, Vorlagen für Docs und Issues.
+## Workspaces and sharing
 
-## Auth und Rollen
+Everything belongs to a workspace. Permissions apply per workspace, and private projects or teams inside a workspace are not planned. This is not SaaS multi-tenancy but several workspaces in one instance and one SQLite file.
 
-Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niemand ohne eigenen Identity Provider ausgesperrt wird.
+- **Personal workspace:** created automatically on registration and visible only to that user.
+- **Shared workspaces:** for teams or joint projects. Sharing means inviting people into the workspace by link.
+- **Moving projects:** A project can move from a personal to a shared workspace.
+- **Across workspaces:** My work and the inbox show entries from all of the user's workspaces. Only entries of the active workspace can be edited. Opening another entry switches to its workspace.
 
-- **Login-Methoden:** E-Mail und Passkey (WebAuthn mit Benutzerverifizierung), OIDC über das Generic-OAuth- bzw. SSO-Plugin (z. B. Keycloak, Authentik, Pocket ID)
-- **Erster Start:** Der erste registrierte User wird Admin der Instanz. Im Modus `invite` muss der erste Admin das einmalige Setup-Token aus `TSUMIKI_SETUP_TOKEN` angeben. Nach der ersten Registrierung gilt nur noch eine Einladung.
-- **Registrierungsmodus:** offen, nur mit Einladung oder nur über OIDC, per Env-Variable und in den Admin-Einstellungen
-- **Rollen:** Owner, Admin und Mitglied pro Workspace über das Organization-Plugin. Eigene Rollen sind per Access Control möglich.
-- **Mitglieder entfernen:** Owner entfernen Admins und Mitglieder, Admins nur Mitglieder. Owner können nicht entfernt werden. Der Zugriff samt API-Keys, Agent-Verbindungen und Erinnerungen im Workspace endet sofort, offene Einladungen dieser Person verfallen. Issues, Docs, Kommentare und Zuweisungen bleiben erhalten. Eingerichtete Connectoren gehen an die Person über, die das Mitglied entfernt.
-- **Einladungen zurückziehen:** Owner und Admins sehen offene Einladungen und können sie zurückziehen. Der Link ist danach ungültig.
-- **Projektverwaltung:** Owner und Admin verwalten Projekte und Status. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
-- **Gespeicherte Ansichten:** Mitglieder speichern pro Projekt persönliche Filter samt Board- oder Listenansicht. Owner und Admin verwalten zusätzlich gemeinsame Ansichten für alle Mitglieder.
-- **Angepinnt:** Jedes Mitglied pinnt gespeicherte Ansichten und Docs in seine Seitenleiste. Pins sind persönlich und gelten pro Workspace.
-- **Standardstatus:** Backlog, Todo, In Progress, Review (Kategorie In Progress), Done und Cancelled.
-- **Agent-Zugänge:** OAuth-Tokens für MCP-Clients und API-Keys, beide an einen User gebunden
-- **Zugriff:** Mitglieder verwalten eigene Zugänge. Jeder Zugang gilt für einen Workspace und optional für ein Projekt. OAuth unterstützt Client-Metadaten-URLs und dynamische Registrierung mit ausdrücklicher Zustimmung.
+## Todos
 
-## Workspaces und Teilen
+A todo is an issue without a project. This keeps a single data model, and a todo can move into a project later.
 
-Alles in Tsumiki gehört zu einem Workspace. Ein Workspace ist eine Organisation im Organization-Plugin von Better Auth, das Mitglieder, Einladungen und Rollen mitbringt. Rechte gelten pro Workspace, private Projekte oder Teams innerhalb eines Workspaces sind nicht vorgesehen. Das ist kein SaaS-Multi-Tenant, sondern mehrere Workspaces in einer Instanz und einer SQLite-Datei.
+- Todos are private in a personal workspace and visible to everyone in a shared one.
+- They only have open/done, a due date, labels and an assignee. Priority and effort are optional.
+- Moving a todo to a project assigns an issue key and the first status in the Todo category.
+- In a shared workspace, a new todo from quick entry belongs to the person who creates it. They can assign it to someone else or leave it unassigned before saving.
+- **Recurring todos:** daily, weekly or monthly. Completing one creates the next occurrence once, in the original rhythm. Missed occurrences are skipped. The local time is kept. Short months use their last day if needed, then return to the original day. Only relative reminders carry over.
 
-- **Persönlicher Workspace:** wird bei der Registrierung automatisch angelegt (Hook beim Erstellen des Users). Nur der User selbst sieht ihn.
-- **Geteilte Workspaces:** für Teams oder gemeinsame Projekte. Teilen heißt: Leute per Einladungslink oder E-Mail in den Workspace holen.
-- **Projekt verschieben:** Ein Projekt lässt sich vom persönlichen in einen geteilten Workspace verschieben, wenn es später doch gemeinsam bearbeitet wird.
-- **Workspace-Wechsel:** Umschalter oben in der Seitenleiste. Die aktive Auswahl speichert Better Auth in der Session.
-- **Übergreifende Sicht:** „My work“ und die Inbox zeigen Einträge aus allen Workspaces des Users. Bearbeiten lassen sich nur Einträge des aktiven Workspaces. Wer einen anderen Eintrag öffnet, wechselt dabei in dessen Workspace.
-- **Daten:** Jede Tabelle mit Inhalt bekommt eine `workspaceId`. Jede Query und jedes MCP-Tool filtert danach.
+## My work and quick entry
 
-## Todos ohne Projekt
+My work is the start page. It lists open issues assigned to the user and all todos from their workspaces.
 
-Ein Todo ist ein Issue ohne Projekt. So bleibt es ein einziges Datenmodell, und ein Todo kann später ohne Umbau in ein Projekt wandern.
+- **Groups:** Overdue, Today, In progress, This week, Later, No date and Unassigned todos. "Assigned to others" and "Completed" contain only todos and are collapsed. "In progress" contains started issues without a due date. The week ends on Sunday.
+- **Counter:** The sidebar shows how many of the user's own entries are due today or overdue.
+- **Quick entry:** One line creates issues and todos, for example `Fix login #web @sam !high tomorrow 9am`. With a project it becomes an issue, without one a todo. On a project page that project is preselected. Anything not recognised stays in the title. An issue starts in the first status of the Todo category. Dates work in English and German.
+- **Side panel:** Issues and todos open next to the list, where title, status, priority, assignee and due date can be changed directly. Issues also have a full page.
+- **Undo:** After changing status, priority, assignee or due date, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence.
+- **Command palette:** searches content, opens pages and runs actions on the selected entry.
 
-- Todos landen im **Eingang** des Workspaces: privat im persönlichen, gemeinsam im geteilten.
-- Die Woche endet am Sonntag. Spätere Fälligkeiten stehen unter „Later“.
-- Sie haben nur offen/erledigt, Fälligkeit, Labels und Assignee. Priorität und Effort sind optional.
-- **In Projekt verschieben** vergibt einen Issue-Key und den ersten Status der Kategorie Todo.
-- Schnell anlegen per Tastenkürzel von überall, auch über MCP (`create_issue` ohne Projekt).
-- In einem geteilten Workspace gehört ein neues Todo aus der Schnelleingabe der Person, die es anlegt. Sie kann es vor dem Speichern jemand anderem zuweisen oder offen lassen.
+## Due dates and reminders
 
-## My work und Schnelleingabe
+The due date is the deadline. A reminder is the moment Tsumiki notifies someone.
 
-„My work“ ist die Startseite. Sie sammelt offene Issues, die dem User zugewiesen sind, und alle Todos aus seinen Workspaces in einer Liste.
+- **Due date:** a date, optionally with a time. Without a time the whole day counts.
+- **Reminders:** any number, absolute (Thu, 9:00) or relative to the due date (1 hour before, 18:00 the day before). A reminder belongs to the user who sets it. Default reminders are off until a user turns them on.
+- **Snooze:** from the notification: in 1 hour, this evening (20:00, only offered before then) or tomorrow morning (08:00), in the profile time zone.
+- **Time zones:** Times are stored in UTC. Display and relative times follow the time zone in the user's profile.
+- **Scheduler:** runs inside the container and checks every minute, with no external service. After a restart it catches up on missed reminders.
+- **Calendar feed:** a personal ICS link with all open issues and todos that have a due date, across the user's current workspaces. The secret link can be replaced or revoked.
 
-- **Gruppen:** Overdue, Today, In progress, This week, Later, No date und Unassigned todos. „Assigned to others“ und „Completed“ enthalten nur Todos und sind eingeklappt. „In progress“ enthält begonnene Issues ohne Fälligkeit.
-- **Zähler:** Die Seitenleiste zeigt, wie viele eigene Einträge heute fällig oder überfällig sind.
-- **Schnelleingabe (C):** Eine Zeile legt Issues und Todos an, zum Beispiel `Fix login #web @sam !high tomorrow 9am`. Mit Projekt entsteht ein Issue, ohne Projekt ein Todo. Auf einer Projektseite ist das Projekt vorausgewählt. Unbekannte Angaben bleiben im Titel. Ein Issue beginnt im ersten Status der Kategorie Todo.
-- **Detailbereich:** Issues und Todos öffnen sich neben der Liste. Titel, Status, Priorität, Zuweisung und Fälligkeit lassen sich dort direkt ändern. Für Issues gibt es weiterhin die ganze Seite.
-- **Rückgängig:** Nach einer Änderung an Status, Priorität, Zuweisung oder Fälligkeit und nach dem Abhaken lässt sich der letzte Schritt kurz zurücknehmen. Ausgenommen ist das Abhaken wiederkehrender Todos, weil dabei schon der nächste Termin entsteht.
-- **⌘K:** durchsucht Inhalte, öffnet Seiten und führt Aktionen für den ausgewählten Eintrag aus.
-- **Inbox:** zeigt zuerst Ungelesenes. „Needs you“ enthält Zuweisungen, Erwähnungen, Erinnerungen, überfällige Einträge und Einladungen. Alles andere steht unter „Updates“.
+## Notifications
 
-## Fälligkeit und Erinnerungen
+Each user chooses what they receive per channel.
 
-Issues und Todos haben eine Fälligkeit mit optionaler Uhrzeit und beliebig viele Erinnerungen. Die Fälligkeit ist die Deadline, eine Erinnerung ist der Zeitpunkt, an dem Tsumiki benachrichtigt.
-
-- **Fälligkeit:** Datum, optional mit Uhrzeit. Ohne Uhrzeit gilt der ganze Tag.
-- **Erinnerungen:** absolut (z. B. Do, 9:00) oder relativ zur Fälligkeit (z. B. 1 Std. vorher, am Vortag 18:00). Eine Erinnerung gehört dem User, der sie setzt. Standard-Erinnerungen sind zunächst deaktiviert. Jeder User kann sie selbst aktivieren, z. B. 30 Min. vorher bei Uhrzeit und 9:00 am Tag ohne Uhrzeit.
-- **Zustellung:** Inbox und persönliche Ziele (Discord, Signal, Webhook) in v1, Web-Push und E-Mail später.
-- **Schlummern:** direkt aus der Benachrichtigung: in 1 Std., heute Abend (20:00, nur davor verfügbar), morgen früh (08:00), jeweils in der Profil-Zeitzone.
-- **Zeitzonen:** gespeichert wird in UTC, die Zeitzone steht im User-Profil. Anzeige und relative Angaben richten sich danach.
-- **Technik:** kein externer Dienst. Ein Scheduler im Container prüft jede Minute die Tabelle `reminder` auf fällige Einträge. Nach einem Neustart holt er verpasste Erinnerungen nach.
-- **Schnelleingabe:** „morgen 9 Uhr“ oder „Fr 18:00“ im Titel wird als Fälligkeit erkannt. chrono-node kann das, unterstützt Deutsch aber nur teilweise. Für häufige deutsche Ausdrücke braucht es eigene Regeln.
-- **MCP:** `create_issue` und `update_issue` nehmen Fälligkeit und Erinnerungen an. Ein Agent kann so „erinnere mich morgen daran“ umsetzen.
-- **Kalender-Feed:** Persönlicher ICS-Link für alle offenen Issues und Todos mit Fälligkeit in allen aktuellen Workspaces des Users. Der geheime Link lässt sich ersetzen oder widerrufen.
-- **Wiederkehrende Todos:** täglich, wöchentlich oder monatlich. Beim Abhaken entsteht einmalig der nächste Termin im ursprünglichen Rhythmus. Verpasste Termine werden übersprungen. Die lokale Uhrzeit bleibt erhalten. In kurzen Monaten gilt bei Bedarf der letzte Tag, danach wieder der ursprüngliche Kalendertag. Nur relative Erinnerungen werden übernommen.
-
-## Benachrichtigungen
-
-Jedes Ereignis erzeugt einen Eintrag für die Watcher eines Issues oder Docs. Jeder User legt pro Kanal fest, was er bekommt.
-
-| Ereignis | Wer wird benachrichtigt |
+| Event | Who is notified |
 | --- | --- |
-| Zugewiesen | Neuer Assignee |
-| @-Erwähnung in Issue, Kommentar oder Doc | Erwähnte Person |
-| Neuer Kommentar | Watcher |
-| Statuswechsel | Watcher |
-| Eigene Erinnerung erreicht, Fälligkeit überschritten | Wer die Erinnerung gesetzt hat bzw. der Assignee |
-| Änderung durch einen Agent über MCP | Assignee und Ersteller |
-| Einladung in einen Workspace | Eingeladene Person |
+| Assigned | New assignee |
+| @-mention in an issue, comment or doc | Mentioned person |
+| New comment | Watchers |
+| Status change | Watchers |
+| Own reminder reached, due date passed | Whoever set the reminder, or the assignee |
+| Change by an agent over MCP | Assignee and creator |
+| Workspace invitation | Invited person |
 
-- **Watcher automatisch:** Ersteller, Assignee, Kommentierende und Erwähnte
-- **Kanäle:** In-App-Inbox mit SSE und Badge, Discord, Signal und ein ausgehender Webhook für eigene Systeme wie ntfy oder Gotify (v1). E-Mail per SMTP und Web-Push über die PWA kommen später.
-- **Bündeln:** Mehrere Änderungen am selben Issue innerhalb von drei Minuten werden zu einer Benachrichtigung zusammengefasst.
-- **Vorgaben:** Inbox aktiv, externe Kanäle erst nach Einrichtung. Erinnerungen werden sofort zugestellt.
-- **Ziele:** Owner und Admins verwalten gemeinsame Ziele, Mitglieder ihre persönlichen. Standardmäßig nur öffentliches HTTPS, selbst gehostete Dienste nur über eine explizite Host-Freigabe.
+- **Automatic watchers:** creator, assignee, commenters and mentioned people.
+- **Inbox:** Unread entries come first. "Needs you" contains assignments, mentions, reminders, overdue entries and invitations. Everything else is under "Updates".
+- **Bundling:** Several changes to the same issue within three minutes become one notification. Reminders are delivered immediately.
+- **Defaults:** The inbox is on, external channels only after setup.
+- **Destinations:** Owners and admins manage shared destinations, members their personal ones. Only public HTTPS is allowed by default. Self-hosted services need an explicit host allowance (`TSUMIKI_WEBHOOK_HOSTS`). Destination details are encrypted at rest.
+- **Discord:** A destination is a channel webhook URL, no bot needed. Destinations exist per workspace, per project or per person, each with its own event filter.
+- **Signal:** Signal has no official HTTP API, so Tsumiki sends through a self-hosted [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) gateway. Scopes, filters and test messages work as with Discord. The gateway has no login of its own and must not be publicly reachable.
 
-**Discord:** Ein Ziel ist eine Webhook-URL eines Discord-Kanals, ein Bot ist nicht nötig. Ziele lassen sich pro Workspace oder pro Projekt anlegen, jeweils mit eigenem Filter (z. B. neue Issues, erledigt, Kommentare, Änderungen durch Agents). Nachrichten kommen als Embed mit Key, Titel, Status-Farbe und Link. Wer persönliche Benachrichtigungen in Discord will, hinterlegt eine eigene Webhook-URL, etwa für einen privaten Server. Die URLs werden wie Connector-Tokens verschlüsselt gespeichert.
+## Diagrams and sketches
 
-**Signal:** Signal hat keine offizielle HTTP-API. Tsumiki sendet deshalb über ein selbst betriebenes Gateway mit [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api) (`POST /v2/send`). Jedes Ziel enthält Gateway-URL, Absendernummer und einen Empfänger (Telefonnummer im internationalen Format oder Gruppen-ID `group.…`), alles zusammen verschlüsselt gespeichert. Scopes, Ereignis-Filter und Testnachricht funktionieren wie bei Discord. Nachrichten sind reiner Text mit Titel, Änderungen und Link. Für Gateways im privaten Netz oder über HTTP gilt dieselbe Host-Freigabe wie bei Webhooks. Das Gateway hat keine eigene Anmeldung und darf nicht ungeschützt öffentlich erreichbar sein.
+Diagrams are text, sketches are files. Both stay compatible with Obsidian.
 
-## Diagramme und Skizzen
+- **Diagrams:** Mermaid blocks, so agents can write them as plain text. Mermaid loads only when a doc contains one.
+- **Sketches:** Excalidraw JSON plus an SVG preview, embedded with `![[name.excalidraw]]`. The vault export writes `.excalidraw.md`, the format of the Obsidian Excalidraw plugin.
+- **Why not tldraw:** Its SDK needs a license key in production, and the free hobby license covers only non-commercial use. That does not fit an open-source tool others may run commercially.
 
-Diagramme sind Text, Skizzen sind Dateien. Beides bleibt mit Obsidian kompatibel.
+## Theme
 
-- **Diagramme:** Mermaid-Codeblöcke im Markdown, im Vorschau-Modus gerendert. Obsidian kann das ebenfalls, und Agents können Diagramme über MCP einfach als Text schreiben. Mermaid wird erst geladen, wenn ein Doc einen solchen Block enthält.
-- **Skizzen:** Excalidraw als React-Komponente (MIT-Lizenz). Gespeichert als `.excalidraw`-JSON plus SVG-Vorschau, eingebettet per `![[skizze.excalidraw]]`. Öffnen per Klick, Bearbeiten im Vollbild.
-- **Vault-Export:** Skizzen als `.excalidraw.md` exportieren, dem Format des Obsidian-Excalidraw-Plugins.
-- **Nicht tldraw:** Das tldraw-SDK braucht in Produktion einen Lizenzschlüssel, die kostenlose Hobby-Lizenz gilt nur für nicht-kommerzielle Nutzung. Für ein Open-Source-Tool, das andere auch kommerziell betreiben, passt das nicht.
+The default is the system setting. The choice is stored in the user profile and in a cookie, so the server renders the right theme and nothing flashes on load. Mermaid, Excalidraw and CodeMirror follow it.
 
-## Hell und Dunkel
+## MCP for agents
 
-Tsumiki hat ein helles und ein dunkles Theme, Standard ist die Systemeinstellung.
+Agents always act on behalf of a user, and every change lands in the activity log with the client name, for example "Alex via Claude".
 
-- Umsetzung über die CSS-Variablen von shadcn/ui und die Klasse `dark` am `html`-Element
-- Die Wahl liegt im User-Profil und zusätzlich in einem Cookie, damit das SSR gleich das richtige Theme ausliefert und nichts aufblitzt.
-- Mermaid, Excalidraw und CodeMirror wechseln ihr Theme mit.
+- **OAuth** for MCP clients, **API keys** for CI, scripts and clients without an OAuth flow.
+- **Scopes:** `read` and `write`, optionally limited to one project.
+- `create_issue` and `update_issue` accept due dates and reminders, so an agent can handle "remind me about this tomorrow".
 
-## MCP für Agents
-
-Tsumiki stellt einen MCP-Server unter `/mcp` bereit. Agents handeln immer im Namen eines Users und jede Änderung landet im Activity Log.
-
-- **OAuth:** Das MCP-Plugin von Better Auth macht Tsumiki zum OAuth-2.1-Server für MCP-Clients. In der aktuellen Version braucht es zusätzlich das JWT-Plugin.
-- **API-Keys:** Für CI, Skripte und Clients ohne OAuth-Flow, pro User erstellt und widerrufbar
-- **Scopes:** `read` und `write`, optional pro Projekt eingeschränkt
-- **Nachvollziehbarkeit:** Activity-Einträge zeigen „via MCP“ mit Client-Namen, z. B. „Alex via Claude“
-
-| Tool | Zweck | Scope |
+| Tool | Purpose | Scope |
 | --- | --- | --- |
-| `list_projects` | Projekte und ihre Status auflisten | read |
-| `search` | Volltextsuche über Docs und Issues | read |
-| `list_issues` | Issues nach Status, Label, Priorität, Assignee filtern | read |
-| `get_issue` | Issue mit Kommentaren, Relationen und verlinkten Docs | read |
-| `create_issue` | Neues Issue anlegen | write |
-| `update_issue` | Felder ändern, Status verschieben | write |
-| `add_comment` | Kommentar an ein Issue | write |
-| `get_doc` | Doc mit Backlinks lesen | read |
-| `create_doc` / `update_doc` | Docs schreiben | write |
+| `list_projects` | List projects and their statuses | read |
+| `search` | Full-text search across docs and issues | read |
+| `list_issues` | Filter issues by status, label, priority, assignee | read |
+| `get_issue` | Issue with comments, relations and linked docs | read |
+| `create_issue` | Create an issue, or a todo without a project | write |
+| `update_issue` | Change fields, move status | write |
+| `add_comment` | Comment on an issue | write |
+| `get_doc` | Read a doc with backlinks | read |
+| `create_doc` / `update_doc` | Write docs | write |
 
-## Connectors: GitHub und Azure DevOps
+## Connectors
 
-Der Sync läuft nur von GitHub und Azure DevOps nach Tsumiki. Felder aus der Quelle sind in Tsumiki schreibgeschützt, damit der nächste Sync keine lokalen Änderungen überschreibt.
+Sync runs only from GitHub and Azure DevOps into Tsumiki. Fields owned by the source are read-only, so the next sync never overwrites local changes.
 
-| Feld | Gehört | In Tsumiki bearbeitbar |
+| Field | Owner | Editable in Tsumiki |
 | --- | --- | --- |
-| Titel, Beschreibung | Quelle | Nein |
-| Offen/geschlossen bzw. DevOps-State | Quelle, gemappt auf Status-Kategorie | Nein |
-| Labels/Tags aus der Quelle | Quelle | Nein |
-| Zuweisung und Fälligkeit | Quelle, wenn vorhanden | Nur ohne Quellwert |
-| Priorität, Effort | Tsumiki | Ja |
-| Tsumiki-Labels, Verlinkungen zu Docs, Kommentare | Tsumiki | Ja |
+| Title, description | Source | No |
+| Open/closed or DevOps state | Source, mapped to a status category | No |
+| Labels/tags from the source | Source | No |
+| Assignee and due date | Source, if present | Only without a source value |
+| Priority, effort | Tsumiki | Yes |
+| Tsumiki labels, doc links, comments | Tsumiki | Yes |
 
-- **Status-Mapping:** GitHub kennt nur offen und geschlossen. Azure DevOps hat je nach Prozessvorlage (Agile, Scrum, CMMI) eigene States, daher eine Mapping-Tabelle pro Connector.
-- **Aktualisierung:** Polling als Standard (Intervall konfigurierbar), Webhooks optional für öffentlich erreichbare Instanzen
-- **Auth:** Personal Access Token für beide in v1, verschlüsselt gespeichert. Eine GitHub App kann später folgen.
-- **Verwaltung:** Owner und Admins verwalten Connectors für GitHub.com und Azure DevOps Services. Standardintervall sind fünf Minuten.
-- **Import:** Neue Issues und Work Items werden nur im offenen Zustand übernommen. Bereits übernommene Einträge folgen auch beim Schließen der Quelle. GitHub ordnet `open` standardmäßig Todo und `closed` Done zu.
-- **Unterbrechungen:** Beim Trennen oder Wegfall eines Eintrags bleiben das Issue und lokale Änderungen erhalten. Der Eintrag wird als nicht mehr synchronisiert gekennzeichnet. Bei erneuter Verbindung erfolgt der Abgleich über die externe ID.
-- **Zuweisung:** Owner und Admins können pro Connector GitHub-Logins und Azure-Identitäten Mitgliedern zuordnen. Manuelle Zuordnungen haben Vorrang vor exakter E-Mail-Übereinstimmung. Das erste zuordenbare Mitglied wird ausgewählt, weitere und unbekannte Namen bleiben sichtbar.
-- **Fälligkeit:** GitHub-Milestone bzw. Azure-Work-Item. Sobald die Quelle Zuweisung oder Fälligkeit entfernt, gilt der zuvor gespeicherte lokale Wert wieder.
-- **Zuordnung:** Ein Connector bindet ein Repo bzw. ein DevOps-Projekt an ein Tsumiki-Projekt.
-- **Erweiterbar:** Connectors über ein gemeinsames Interface, damit GitLab oder Gitea später dazukommen können
+- **Scope:** A connector binds one repository or DevOps project to one Tsumiki project. GitHub.com and Azure DevOps Services are supported. Owners and admins manage connectors.
+- **Auth:** personal access tokens, encrypted at rest.
+- **Updates:** polling every five minutes by default, with optional GitHub webhooks for publicly reachable instances.
+- **Status mapping:** GitHub `open` maps to Todo and `closed` to Done by default. Azure DevOps states depend on the process template, so each connector has a mapping table.
+- **Import:** New issues and work items are imported only while open. Imported entries keep following the source when it closes.
+- **Interruptions:** If a connector is disconnected or an entry disappears, the issue and local changes stay and are marked as no longer synced. Reconnecting matches entries by external ID.
+- **Assignees:** Owners and admins can map GitHub logins and Azure identities to members. Manual mappings take precedence over an exact email match. The first match is assigned, other and unknown names stay visible.
+- **Due dates:** come from the GitHub milestone or the Azure work item. When the source removes an assignee or due date, the previously stored local value applies again.
+- **Extensible:** Connectors share one interface so GitLab or Gitea can follow.
 
-## Deployment und Self-Hosting
+## Not built yet
 
-Tsumiki läuft als ein Container mit einem Volume unter `/data`. Mehr braucht eine Instanz nicht.
+Ideas that were deliberately postponed. None of them are scheduled.
 
-```yaml
-services:
-  tsumiki:
-    image: ghcr.io/<org>/tsumiki:latest
-    ports:
-      - "3000:3000"
-    volumes:
-      - ./data:/data
-    environment:
-      TSUMIKI_URL: https://tsumiki.example.com
-      TSUMIKI_SECRET: <zufälliger String>
-      TSUMIKI_REGISTRATION: invite
-```
+- Attachments
+- Email (invitations and notifications) and web push
+- Daily notes, templates for docs and issues
+- GitHub App instead of personal access tokens, GitLab and Gitea connectors
+- Desktop app with Tauri
 
-- **Daten:** SQLite-Datei und Anhänge unter `/data`, WAL-Modus aktiv
-- **Migrationen:** Drizzle-Migrationen laufen automatisch beim Start
-- **Konfiguration:** alles über Env-Variablen mit sinnvollen Defaults, dazu eine `.env.example`
-- **Secrets:** Connector-Tokens werden mit einem Schlüssel aus `TSUMIKI_SECRET` verschlüsselt
-- **Backups:** Litestream oder ein einfacher `sqlite3 .backup`-Job, im README dokumentiert
-- **Image:** Multi-Arch (amd64, arm64), Healthcheck unter `/api/health`
-- **Telemetrie:** keine
+## Open questions
 
-## Roadmap
-
-| Phase | Inhalt |
-| --- | --- |
-| 1 · Kern (MVP) | Auth (E-Mail mit Passkey, optional OIDC), Workspaces und Teilen, Projekte, Issues, Todos, Kanban mit eigenen Status, Docs mit Wikilinks, Backlinks, Suche, Hell und Dunkel |
-| 2 · Agents & Inbox | MCP-Server, OAuth + API-Keys, Scopes read/write, Activity Log, Benachrichtigungen (Inbox, Discord, Erinnerungen) |
-| 3 · Connectors | GitHub-Sync, Azure-DevOps-Sync, Status-Mapping, Polling + Webhooks |
-| 4 · Ausbau | Mermaid-Diagramme, Excalidraw-Skizzen, Command Palette, gespeicherte Views, Graph-Ansicht, Vault-Export |
-
-Phase 1 reicht für den eigenen Alltag. Die Agents kommen vor den Connectors, weil MCP der eigentliche Unterschied zu anderen Tools ist.
-
-## Offene Fragen
-
-- [ ] Anhänge: Nur lokales Volume in v1, oder direkt S3-kompatiblen Speicher anbieten?
-- [ ] Domain und GitHub-Organisation für Tsumiki sichern
-
-## Quellen
-
-- [TanStack Start 1.0 is Stable](https://tanstack.com/blog/tanstack-start-1-0)
-- [Better Auth: MCP-Plugin](https://better-auth.com/docs/plugins/mcp)
-- [Better Auth: Organization-Plugin](https://better-auth.com/docs/plugins/organization)
-- [Oxfmt Beta](https://oxc.rs/blog/2026-02-24-oxfmt-beta)
-- [tldraw: License key](https://tldraw.dev/sdk-features/license-key)
-- [Excalidraw: JSON-Schema](https://docs.excalidraw.com/docs/codebase/json-schema)
+- Attachments: local volume only, or S3-compatible storage from the start?
+- Secure a domain and a GitHub organization for Tsumiki?

@@ -2,14 +2,12 @@
 
 Tsumiki is an open-source, self-hosted tool that combines Obsidian-style Markdown docs with Jira-style issue tracking, plus an MCP server so AI agents can work in it. One Docker container per instance, many workspaces per instance, SQLite as the only database.
 
-Read these before you start any task:
+Read what the task needs:
 
-- `docs/SPEC.md`: what we are building and every decision made so far (German)
-- `docs/PLAN.md`: milestones, tasks and acceptance criteria (German)
-- `docs/DESIGN.md`: design tokens, components and screen reference (German)
-- `docs/mockups/`: screenshots and source of the agreed mockups
+- `docs/SPEC.md`: product behaviour and the decisions behind it. Read the relevant section before changing behaviour.
+- `docs/DESIGN.md`: interaction rules, token usage and components. Read it before changing UI.
 
-If the spec and this file disagree, the spec wins. If something is not decided in the spec, ask before inventing product behaviour.
+If the spec and this file disagree, the spec wins. If something is not decided in the spec, ask before inventing product behaviour. When a decision changes, update the spec in the same commit.
 
 ## Stack
 
@@ -50,7 +48,7 @@ pnpm db:migrate     # apply migrations (also runs automatically on server start)
 docker compose up --build
 ```
 
-## Project structure (target)
+## Project structure
 
 ```
 src/
@@ -64,7 +62,7 @@ src/
     jobs/                # scheduler (reminders, connector polling)
   components/            # shared UI (shadcn components live in components/ui)
   lib/                   # client utilities
-docs/                    # spec, plan, design, mockups
+docs/                    # spec, design, brand assets
 ```
 
 Business logic lives in `src/server/domain`. Server functions, API routes and MCP tools are thin wrappers that call the same domain functions, so UI and agents always behave the same way.
@@ -91,8 +89,7 @@ Business logic lives in `src/server/domain`. Server functions, API routes and MC
 
 ## How to work
 
-1. Work on one milestone from `docs/PLAN.md` at a time, task by task.
-2. For each task: plan briefly, implement, add or update tests, then run `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test`. Fix everything before moving on.
-3. Tick the task in `docs/PLAN.md` when its acceptance criteria are met, and commit.
-4. At the end of a milestone, check every acceptance criterion of that milestone, run the e2e tests and `docker compose up --build`, and summarise what was done and what is open.
-5. If a decision is missing or the spec seems wrong, stop and ask instead of guessing.
+1. Plan briefly, implement, and add or update tests.
+2. Run `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test` and fix everything before committing. Run the e2e tests when a user flow changes, and `docker compose up --build` when the build or container changes.
+3. Track new work in GitHub issues, not in a plan file in the repo.
+4. If a decision is missing or the spec seems wrong, stop and ask instead of guessing.
