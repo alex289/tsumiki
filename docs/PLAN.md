@@ -133,3 +133,14 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Gespeicherte Ansichten und Filter
 - [x] Graph-Ansicht für Docs
 - [x] Wiederkehrende Todos
+
+### M9 · Navigation und Arbeitsfluss
+
+- [x] „My work“ als Startseite: zugewiesene Issues und Todos aller Workspaces in einer Liste
+- [x] Seitenleiste mit allen Projekten, persönlichen Pins und einem Kontomenü
+- [x] Gemeinsamer Projekt-Header mit „Issues“ und „Docs“, Ansichten als Reiter
+- [x] Schnelleingabe für Issues und Todos in einer Zeile
+- [x] Detailbereich neben der Liste, Eigenschaften direkt änderbar, „Undo“ nach Änderungen
+- [x] ⌘K mit Aktionen, Tastenkürzel für Listen, Board und Inbox
+
+**Fertig, wenn:** sich ein Issue von jeder Seite aus in einer Zeile anlegen, öffnen und erledigen lässt, ohne die Liste zu verlassen.

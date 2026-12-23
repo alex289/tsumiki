@@ -14,7 +14,8 @@ Tsumiki combines Obsidian-style Markdown docs with Jira-style issue tracking in 
 
 - **Boards & issues** – live Kanban board and filterable list with custom statuses, saved views, labels, relations, Markdown comments, and activity history
 - **Markdown docs** – autosaving editor with wikilinks, backlinks, Mermaid diagrams, Excalidraw sketches, document graph, Obsidian vault ZIP import/export, and full-text search
-- **Todos & reminders** – quick entry with natural-language dates, recurring schedules, private iCal feeds, and a cross-workspace inbox
+- **My work** – assigned issues and todos from every workspace in one list, with a side panel, keyboard shortcuts, undo, and a command palette
+- **Todos & reminders** – one-line entry for issues and todos with natural-language dates, recurring schedules, private iCal feeds, and a cross-workspace inbox
 - **Workspaces & auth** – personal and shared workspaces with passkeys, optional OIDC, and invite links
 - **Issue connectors** – read-only sync from GitHub and Azure DevOps with polling and optional GitHub webhooks
 - **Notifications** – per-event inbox preferences plus Discord, Signal and generic outgoing webhooks

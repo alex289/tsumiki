@@ -101,6 +101,7 @@ Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niem
 - **Einladungen zurückziehen:** Owner und Admins sehen offene Einladungen und können sie zurückziehen. Der Link ist danach ungültig.
 - **Projektverwaltung:** Owner und Admin verwalten Projekte und Status. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
 - **Gespeicherte Ansichten:** Mitglieder speichern pro Projekt persönliche Filter samt Board- oder Listenansicht. Owner und Admin verwalten zusätzlich gemeinsame Ansichten für alle Mitglieder.
+- **Angepinnt:** Jedes Mitglied pinnt gespeicherte Ansichten und Docs in seine Seitenleiste. Pins sind persönlich und gelten pro Workspace.
 - **Standardstatus:** Backlog, Todo, In Progress, Review (Kategorie In Progress), Done und Cancelled.
 - **Agent-Zugänge:** OAuth-Tokens für MCP-Clients und API-Keys, beide an einen User gebunden
 - **Zugriff:** Mitglieder verwalten eigene Zugänge. Jeder Zugang gilt für einen Workspace und optional für ein Projekt. OAuth unterstützt Client-Metadaten-URLs und dynamische Registrierung mit ausdrücklicher Zustimmung.
@@ -113,7 +114,7 @@ Alles in Tsumiki gehört zu einem Workspace. Ein Workspace ist eine Organisation
 - **Geteilte Workspaces:** für Teams oder gemeinsame Projekte. Teilen heißt: Leute per Einladungslink oder E-Mail in den Workspace holen.
 - **Projekt verschieben:** Ein Projekt lässt sich vom persönlichen in einen geteilten Workspace verschieben, wenn es später doch gemeinsam bearbeitet wird.
 - **Workspace-Wechsel:** Umschalter oben in der Seitenleiste. Die aktive Auswahl speichert Better Auth in der Session.
-- **Übergreifende Sicht:** „Meine Issues“ und die Inbox zeigen Einträge aus allen Workspaces des Users.
+- **Übergreifende Sicht:** „My work“ und die Inbox zeigen Einträge aus allen Workspaces des Users. Bearbeiten lassen sich nur Einträge des aktiven Workspaces. Wer einen anderen Eintrag öffnet, wechselt dabei in dessen Workspace.
 - **Daten:** Jede Tabelle mit Inhalt bekommt eine `workspaceId`. Jede Query und jedes MCP-Tool filtert danach.
 
 ## Todos ohne Projekt
@@ -125,6 +126,19 @@ Ein Todo ist ein Issue ohne Projekt. So bleibt es ein einziges Datenmodell, und 
 - Sie haben nur offen/erledigt, Fälligkeit, Labels und Assignee. Priorität und Effort sind optional.
 - **In Projekt verschieben** vergibt einen Issue-Key und den ersten Status der Kategorie Todo.
 - Schnell anlegen per Tastenkürzel von überall, auch über MCP (`create_issue` ohne Projekt).
+- In einem geteilten Workspace gehört ein neues Todo aus der Schnelleingabe der Person, die es anlegt. Sie kann es vor dem Speichern jemand anderem zuweisen oder offen lassen.
+
+## My work und Schnelleingabe
+
+„My work“ ist die Startseite. Sie sammelt offene Issues, die dem User zugewiesen sind, und alle Todos aus seinen Workspaces in einer Liste.
+
+- **Gruppen:** Overdue, Today, In progress, This week, Later, No date und Unassigned todos. „Assigned to others“ und „Completed“ enthalten nur Todos und sind eingeklappt. „In progress“ enthält begonnene Issues ohne Fälligkeit.
+- **Zähler:** Die Seitenleiste zeigt, wie viele eigene Einträge heute fällig oder überfällig sind.
+- **Schnelleingabe (C):** Eine Zeile legt Issues und Todos an, zum Beispiel `Fix login #web @sam !high tomorrow 9am`. Mit Projekt entsteht ein Issue, ohne Projekt ein Todo. Auf einer Projektseite ist das Projekt vorausgewählt. Unbekannte Angaben bleiben im Titel. Ein Issue beginnt im ersten Status der Kategorie Todo.
+- **Detailbereich:** Issues und Todos öffnen sich neben der Liste. Titel, Status, Priorität, Zuweisung und Fälligkeit lassen sich dort direkt ändern. Für Issues gibt es weiterhin die ganze Seite.
+- **Rückgängig:** Nach einer Änderung an Status, Priorität, Zuweisung oder Fälligkeit und nach dem Abhaken lässt sich der letzte Schritt kurz zurücknehmen. Ausgenommen ist das Abhaken wiederkehrender Todos, weil dabei schon der nächste Termin entsteht.
+- **⌘K:** durchsucht Inhalte, öffnet Seiten und führt Aktionen für den ausgewählten Eintrag aus.
+- **Inbox:** zeigt zuerst Ungelesenes. „Needs you“ enthält Zuweisungen, Erwähnungen, Erinnerungen, überfällige Einträge und Einladungen. Alles andere steht unter „Updates“.
 
 ## Fälligkeit und Erinnerungen
 
