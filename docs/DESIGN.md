@@ -35,7 +35,8 @@ Seitenleiste, Projekt-Header und die Seite „My work“ sind neuer als die Mock
 - Umschalt+D wechselt zwischen Hell und Dunkel. In Eingabefeldern bleibt das Kürzel inaktiv. Die Einstellung „System“ lässt sich im Profil wählen.
 - Fälligkeit und absolute Erinnerungen haben ein Datumsfeld mit Kalender-Popover. Das Datum lässt sich auch als `YYYY-MM-DD` eingeben. Die Pfeiltaste nach unten öffnet den Kalender.
 - Uhrzeiten lassen sich als `HH:MM` oder mit vier Ziffern eingeben. Die Uhr oder die Pfeiltaste nach unten öffnet die Auswahl für Stunden und Minuten. „Set“ übernimmt die Uhrzeit.
-- „Create workspace“ öffnet im Workspace-Menü und unter „Settings“ denselben Dialog. Beim Abbrechen bleibt die aktuelle Seite erhalten.
+- „Create workspace“ liegt nur im Workspace-Menü und öffnet einen Dialog. Beim Abbrechen bleibt die aktuelle Seite erhalten.
+- Workspaces lassen sich unter „Settings“ → „Workspace“ umbenennen, Projekte über „Project settings“ im Projekt-Header. Dort liegen auch die Status.
 
 ### Tastenkürzel
 

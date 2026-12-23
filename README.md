@@ -16,7 +16,7 @@ Tsumiki combines Obsidian-style Markdown docs with Jira-style issue tracking in 
 - **Markdown docs** – autosaving editor with wikilinks, backlinks, Mermaid diagrams, Excalidraw sketches, document graph, Obsidian vault ZIP import/export, and full-text search
 - **My work** – assigned issues and todos from every workspace in one list, with a side panel, keyboard shortcuts, undo, and a command palette
 - **Todos & reminders** – one-line entry for issues and todos with natural-language dates, recurring schedules, private iCal feeds, and a cross-workspace inbox
-- **Workspaces & auth** – personal and shared workspaces with passkeys, optional OIDC, and invite links
+- **Workspaces & auth** – personal and shared workspaces with passkeys, any number of OIDC providers, and invite links
 - **Issue connectors** – read-only sync from GitHub and Azure DevOps with polling and optional GitHub webhooks
 - **Notifications** – per-event inbox preferences plus Discord, Signal and generic outgoing webhooks
 - **AI agents via MCP** – OAuth or API-key scoped access at `${TSUMIKI_URL}/mcp` with traceable activity
@@ -69,15 +69,38 @@ All settings are configured via environment variables.
 
 #### Optional
 
-| Variable                     | Default  | Description                                                                                                                 |
-| ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `TSUMIKI_DATA_DIR`           | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                     |
-| `TSUMIKI_REGISTRATION`       | `invite` | Registration mode: `invite`, `open`, or `oidc-only`.                                                                        |
-| `TSUMIKI_OIDC_ISSUER`        | —        | OIDC issuer URL (set together with client ID and secret; callback URL is `${TSUMIKI_URL}/api/auth/callback/oidc`).          |
-| `TSUMIKI_OIDC_CLIENT_ID`     | —        | OIDC client ID.                                                                                                             |
-| `TSUMIKI_OIDC_CLIENT_SECRET` | —        | OIDC client secret.                                                                                                         |
-| `TSUMIKI_WEBHOOK_HOSTS`      | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks. |
-| `TSUMIKI_TRUSTED_PROXIES`    | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                 |
+| Variable                     | Default  | Description                                                                                                                                                                                     |
+| ---------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TSUMIKI_DATA_DIR`           | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                                                                                         |
+| `TSUMIKI_REGISTRATION`       | —        | Registration mode: `invite`, `open`, or `oidc-only`. When set, it cannot be changed in the app. When empty, the instance admin chooses it under **Settings → Account**, starting with `invite`. |
+| `TSUMIKI_OIDC_ISSUER`        | —        | OIDC issuer URL (set together with client ID and secret; callback URL is `${TSUMIKI_URL}/api/auth/callback/oidc`).                                                                              |
+| `TSUMIKI_OIDC_CLIENT_ID`     | —        | OIDC client ID.                                                                                                                                                                                 |
+| `TSUMIKI_OIDC_CLIENT_SECRET` | —        | OIDC client secret.                                                                                                                                                                             |
+| `TSUMIKI_OIDC_NAME`          | `OIDC`   | Name of the provider on the login screen.                                                                                                                                                       |
+| `TSUMIKI_OIDC_PROVIDERS`     | —        | Comma-separated IDs of further OIDC providers, see [below](#multiple-oidc-providers).                                                                                                           |
+| `TSUMIKI_WEBHOOK_HOSTS`      | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks.                                                                     |
+| `TSUMIKI_TRUSTED_PROXIES`    | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                                                                                     |
+
+### Multiple OIDC providers
+
+List an ID for each provider in `TSUMIKI_OIDC_PROVIDERS` and configure it with variables that contain the ID in upper case. IDs consist of lowercase letters, digits and underscores.
+
+```sh
+TSUMIKI_OIDC_PROVIDERS=keycloak,google
+
+TSUMIKI_OIDC_KEYCLOAK_ISSUER=https://id.example.com/realms/main
+TSUMIKI_OIDC_KEYCLOAK_CLIENT_ID=tsumiki
+TSUMIKI_OIDC_KEYCLOAK_CLIENT_SECRET=...
+TSUMIKI_OIDC_KEYCLOAK_NAME=Company login
+
+TSUMIKI_OIDC_GOOGLE_ISSUER=https://accounts.google.com
+TSUMIKI_OIDC_GOOGLE_CLIENT_ID=...
+TSUMIKI_OIDC_GOOGLE_CLIENT_SECRET=...
+```
+
+The callback URL is `${TSUMIKI_URL}/api/auth/callback/<id>`. Keep an ID once people have signed in with it, because their accounts belong to it. A provider configured with `TSUMIKI_OIDC_ISSUER` keeps working next to the list and has the ID `oidc`.
+
+An account belongs to the method it was created with. Signing in through another provider with the same email address is refused.
 
 ### Signal notifications
 

@@ -93,13 +93,16 @@ Docs werden als rohes Markdown in CodeMirror 6 geschrieben und in SQLite gespeic
 
 Better Auth übernimmt Login, Sessions und Rollen. OIDC ist optional, damit niemand ohne eigenen Identity Provider ausgesperrt wird.
 
-- **Login-Methoden:** E-Mail und Passkey (WebAuthn mit Benutzerverifizierung), OIDC über das Generic-OAuth- bzw. SSO-Plugin (z. B. Keycloak, Authentik, Pocket ID)
+- **Login-Methoden:** E-Mail und Passkey (WebAuthn mit Benutzerverifizierung), OIDC über das Generic-OAuth-Plugin (z. B. Keycloak, Authentik, Pocket ID) mit beliebig vielen Providern, konfiguriert per Env-Variablen
+- **Login-Seite:** Sie zeigt nur nutzbare Methoden: eine Schaltfläche pro OIDC-Provider und den Passkey-Login nur, wenn es in der Instanz Passkeys gibt oder sich gerade jemand damit registrieren kann.
+- **Konten:** Ein Konto gehört zu der Methode, mit der es angelegt wurde. Dieselbe E-Mail-Adresse bei einem anderen Provider öffnet es nicht.
+- **Profilbild:** Liefert der OIDC-Provider ein Bild, zeigt Tsumiki es statt der Initialen. Jede Anmeldung aktualisiert es. Der Browser lädt es direkt beim Provider.
 - **Erster Start:** Der erste registrierte User wird Admin der Instanz. Im Modus `invite` muss der erste Admin das einmalige Setup-Token aus `TSUMIKI_SETUP_TOKEN` angeben. Nach der ersten Registrierung gilt nur noch eine Einladung.
-- **Registrierungsmodus:** offen, nur mit Einladung oder nur über OIDC, per Env-Variable und in den Admin-Einstellungen
+- **Registrierungsmodus:** offen, nur mit Einladung oder nur über OIDC. Ist `TSUMIKI_REGISTRATION` gesetzt, gilt dieser Wert und die Einstellungen zeigen ihn nur an. Ohne Env-Variable wählt der Instanz-Admin den Modus in den Einstellungen, Standard ist `invite`.
 - **Rollen:** Owner, Admin und Mitglied pro Workspace über das Organization-Plugin. Eigene Rollen sind per Access Control möglich.
 - **Mitglieder entfernen:** Owner entfernen Admins und Mitglieder, Admins nur Mitglieder. Owner können nicht entfernt werden. Der Zugriff samt API-Keys, Agent-Verbindungen und Erinnerungen im Workspace endet sofort, offene Einladungen dieser Person verfallen. Issues, Docs, Kommentare und Zuweisungen bleiben erhalten. Eingerichtete Connectoren gehen an die Person über, die das Mitglied entfernt.
 - **Einladungen zurückziehen:** Owner und Admins sehen offene Einladungen und können sie zurückziehen. Der Link ist danach ungültig.
-- **Projektverwaltung:** Owner und Admin verwalten Projekte und Status. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
+- **Projektverwaltung:** Owner und Admin verwalten Projekte und Status und benennen Projekte um. Der Projekt-Key bleibt dabei gleich. Alle Mitglieder können Issues, Labels, Relationen und Kommentare bearbeiten.
 - **Gespeicherte Ansichten:** Mitglieder speichern pro Projekt persönliche Filter samt Board- oder Listenansicht. Owner und Admin verwalten zusätzlich gemeinsame Ansichten für alle Mitglieder.
 - **Angepinnt:** Jedes Mitglied pinnt gespeicherte Ansichten und Docs in seine Seitenleiste. Pins sind persönlich und gelten pro Workspace.
 - **Standardstatus:** Backlog, Todo, In Progress, Review (Kategorie In Progress), Done und Cancelled.
@@ -112,6 +115,7 @@ Alles in Tsumiki gehört zu einem Workspace. Ein Workspace ist eine Organisation
 
 - **Persönlicher Workspace:** wird bei der Registrierung automatisch angelegt (Hook beim Erstellen des Users). Nur der User selbst sieht ihn.
 - **Geteilte Workspaces:** für Teams oder gemeinsame Projekte. Teilen heißt: Leute per Einladungslink oder E-Mail in den Workspace holen.
+- **Umbenennen:** Owner und Admins benennen Workspaces um, auch den persönlichen.
 - **Projekt verschieben:** Ein Projekt lässt sich vom persönlichen in einen geteilten Workspace verschieben, wenn es später doch gemeinsam bearbeitet wird.
 - **Workspace-Wechsel:** Umschalter oben in der Seitenleiste. Die aktive Auswahl speichert Better Auth in der Session.
 - **Übergreifende Sicht:** „My work“ und die Inbox zeigen Einträge aus allen Workspaces des Users. Bearbeiten lassen sich nur Einträge des aktiven Workspaces. Wer einen anderen Eintrag öffnet, wechselt dabei in dessen Workspace.

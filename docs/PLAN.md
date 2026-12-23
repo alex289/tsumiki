@@ -144,3 +144,14 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] ⌘K mit Aktionen, Tastenkürzel für Listen, Board und Inbox
 
 **Fertig, wenn:** sich ein Issue von jeder Seite aus in einer Zeile anlegen, öffnen und erledigen lässt, ohne die Liste zu verlassen.
+
+### M10 · Anmeldung und Verwaltung
+
+- [x] Mehrere OIDC-Provider per Env-Variablen, eine Schaltfläche pro Provider
+- [x] Login-Seite zeigt nur verfügbare Methoden und nennt den Grund, wenn eine OIDC-Anmeldung scheitert
+- [x] Registrierungsmodus kommt entweder aus der Env-Variable oder aus den Einstellungen
+- [x] Workspaces und Projekte umbenennen
+- [x] „Create workspace“ nur noch im Workspace-Menü
+- [x] Profilbilder aus OIDC
+
+**Fertig, wenn:** sich zwei User über zwei verschiedene Provider anmelden und ihr Profilbild in der App erscheint.
