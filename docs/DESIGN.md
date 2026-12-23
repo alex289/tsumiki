@@ -17,18 +17,44 @@ Schlicht im Stil von shadcn/ui: neutrale Zinc-Töne, eine Akzentfarbe, Geist als
 
 Die Quelldateien sind Mockups in einem Design-Tool-Format (HTML mit Platzhaltern wie `{{accent}}` und einem kleinen Skript am Ende). Sie sind nicht zum Einbauen gedacht, sondern zum Nachschlagen von Struktur, Texten, Farben und Abständen. Umgesetzt wird mit shadcn-Komponenten auf Basis von Base UI und Tailwind.
 
+Seitenleiste, Projekt-Header und die Seite „My work“ sind neuer als die Mockups. Für sie gilt der folgende Abschnitt.
+
 ## Navigation und Bedienung
 
-- Die globale Seitenleiste bleibt beim Seitenwechsel gleich. Unter der Workspace-Auswahl stehen „My issues“, „Inbox“ und „Todos“. Der Projektumschalter bündelt die Projekte. „Board“, „Issues“ und „Docs“ bleiben darunter direkt erreichbar.
-- Am Desktop wechselt die Schaltfläche neben dem Logo oder Strg+B (macOS ⌘B) zwischen der vollständigen Seitenleiste und der Symbolleiste mit Tooltips. In Eingabefeldern bleibt das Kürzel inaktiv. Der Browser merkt sich Breite und Ansicht.
+- Die Seitenleiste ist auf jeder Seite gleich: Workspace-Auswahl, „New“ und Suche, darunter „Inbox“ und „My work“, dann „Pinned“ und „Projects“. Jedes Projekt steht in einer Zeile mit farbiger Kachel und der Zahl offener Issues. Beim Überfahren erscheinen die Verknüpfungen zu Docs und neuem Issue. Ohne Pins entfällt „Pinned“.
+- Alle Projektseiten haben denselben Header: Kachel und Projektname, „Issues“ und „Docs“ als Bereiche, für Issues zusätzlich „Board“ und „List“. Darunter stehen die Ansichten „All issues“, „Assigned to me“, „Unassigned“ und die gespeicherten Ansichten als Reiter.
+- Details eines Issues oder Todos öffnen sich rechts neben der Liste (400 px). Unter 1100 px liegt der Bereich über der Seite, mobil füllt er den Bildschirm. Esc schließt ihn.
+- Listenzeilen sind mindestens 40 px hoch, mobil 48 px. Links steht der Status oder die Checkbox, rechts stehen Labels, Projekt, Key und Fälligkeit.
+- Meldungen erscheinen acht Sekunden lang unten in der Mitte, immer nur eine. Sie bieten „Undo“ oder „Open“ an.
+- Mobil liegen „Inbox“, „My work“, die Schaltfläche zum Anlegen, „Projects“ und „Search“ in der unteren Leiste. „Projects“ öffnet Projekte und Pins.
+- Am Desktop wechselt die Schaltfläche neben der Workspace-Auswahl oder Strg+B (macOS ⌘B) zwischen der vollständigen Seitenleiste und der Symbolleiste mit Tooltips. In Eingabefeldern bleibt das Kürzel inaktiv. Der Browser merkt sich Breite und Ansicht.
 - Den rechten Rand der Seitenleiste ziehen oder mit den Pfeiltasten verschieben. Pos1 und Ende wählen die kleinste und größte Breite. Doppelklick oder Eingabe stellt die Standardbreite wieder her.
-- „Docs“ öffnet die Projektdateien im Hauptbereich. Im Editor steht der kompakte Dateibaum bei den Dokumentdetails. Die Verknüpfung „Docs“ im Header führt zurück zur Übersicht.
-- „Settings“ enthält die Bereiche „Account“, „Notifications“, „Workspace“ und „Integrations“. Ein Strich in Akzentfarbe markiert den aktuellen Bereich. „Sign out“ liegt im Kontomenü, mobil unter „More“.
+- „Docs“ öffnet die Projektdateien im Hauptbereich. Im Editor steht der kompakte Dateibaum bei den Dokumentdetails. Der Pfad im Header führt zum Projekt und zur Übersicht der Docs.
+- „Settings“ enthält die Bereiche „Account“, „Notifications“, „Workspace“ und „Integrations“. Ein Strich in Akzentfarbe markiert den aktuellen Bereich. „Settings“, der Wechsel zwischen Hell und Dunkel, die Tastenkürzel und „Sign out“ liegen im Kontomenü.
 - Umschalter für Ansichten und Filter haben eine gemeinsame Fläche in z100 mit 2 px Innenabstand. Das ausgewählte Segment hat eine eigene Rundung und eine Fläche in z0.
 - Umschalt+D wechselt zwischen Hell und Dunkel. In Eingabefeldern bleibt das Kürzel inaktiv. Die Einstellung „System“ lässt sich im Profil wählen.
 - Fälligkeit und absolute Erinnerungen haben ein Datumsfeld mit Kalender-Popover. Das Datum lässt sich auch als `YYYY-MM-DD` eingeben. Die Pfeiltaste nach unten öffnet den Kalender.
 - Uhrzeiten lassen sich als `HH:MM` oder mit vier Ziffern eingeben. Die Uhr oder die Pfeiltaste nach unten öffnet die Auswahl für Stunden und Minuten. „Set“ übernimmt die Uhrzeit.
 - „Create workspace“ öffnet im Workspace-Menü und unter „Settings“ denselben Dialog. Beim Abbrechen bleibt die aktuelle Seite erhalten.
+
+### Tastenkürzel
+
+In Eingabefeldern und bei offenen Dialogen sind die Kürzel ohne Strg oder ⌘ inaktiv. `?` zeigt die Übersicht in der App.
+
+| Kürzel | Aktion |
+| --- | --- |
+| Strg/⌘ K | Suche und Befehle |
+| C | Issue oder Todo anlegen |
+| Alt T | Todo anlegen |
+| G I, G W, G 1–9 | Inbox, My work, Projekt öffnen |
+| J, K | nächster, vorheriger Eintrag |
+| Enter, Esc | Details öffnen, schließen |
+| X | erledigen oder wieder öffnen |
+| S, A, D, P | Status, Zuweisung, Fälligkeit, Priorität |
+| M | Todo in ein Projekt verschieben |
+| E | in der Inbox als gelesen markieren |
+| Z | letzte Änderung rückgängig machen |
+| Strg/⌘ B, Umschalt D | Seitenleiste, Hell und Dunkel |
 
 ## Farben
 
@@ -79,11 +105,12 @@ shadcn mit Basisfarbe Zinc. Die Mockups nutzen diese Skala, im Dark Mode gespieg
 
 | Element | shadcn-Komponente |
 | --- | --- |
-| Workspace-Umschalter, Projekt-Auswahl | DropdownMenu |
+| Workspace-Umschalter, Kontomenü | DropdownMenu |
 | ⌘K, Wikilink-Autocomplete | Base UI Autocomplete, bei ⌘K in einem Dialog |
-| Board/Liste, Inbox-Filter, Todo-Bereiche | Tabs bzw. ToggleGroup |
+| Board/Liste, Inbox-Filter | Links bzw. ToggleGroup |
 | Labels, Status-Chips | Badge |
-| Eigenschaften im Issue | Button (ghost) + Popover |
+| Eigenschaften im Issue | Button + DropdownMenu |
+| Meldungen mit „Undo“ | Base UI Toast |
 | Avatare | Avatar |
 | Fälligkeit | Popover + Calendar |
 | Mobile Menüs | Drawer bzw. Sheet |
