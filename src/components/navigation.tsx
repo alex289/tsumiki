@@ -32,8 +32,8 @@ import { Separator } from './ui/separator'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from './ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import mark from '../../docs/brand/tsumiki-mark.svg'
-import darkMark from '../../docs/brand/tsumiki-mark-dark.svg'
+import { Sidebar, SidebarHint, type SidebarState } from './sidebar'
+import { cn } from '../lib/utils'
 
 const CreateIssue = lazy(() => import('./issue-form').then((m) => ({ default: m.IssueForm })))
 const QuickTodo = lazy(() => import('./quick-todo').then((m) => ({ default: m.QuickTodo })))
@@ -64,28 +64,44 @@ function Unread() {
     </Badge>
   )
 }
-function NavLink({ page }: { page: Page }) {
+function NavLink({ page, collapsed }: { page: Page; collapsed: boolean }) {
   const { view } = useProject()
+  const unread = page.to === '/inbox' ? view?.unread : 0
   return (
-    <Link
-      to={page.to}
-      search={view?.current ? { project: view.current.id } : {}}
-      activeOptions={{ exact: page.to !== settings.to, includeSearch: false }}
-      className="group flex h-9 items-center gap-2.5 rounded-md px-2.5 text-secondary-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
-    >
-      <page.icon
-        size={16}
-        aria-hidden
-        className="text-subtle group-aria-[current=page]:text-brand dark:group-aria-[current=page]:text-agent"
-      />
-      {page.label}
-      {page.to === '/inbox' && <Unread />}
-      {page.to === '/todos' && (
-        <Kbd aria-hidden className="ml-auto bg-transparent px-0 text-[11px]">
-          Alt T
-        </Kbd>
-      )}
-    </Link>
+    <SidebarHint label={collapsed && (unread ? 'Inbox · ' + unread + ' unread' : page.label)}>
+      <Link
+        aria-label={page.label}
+        aria-description={unread ? unread + ' unread' : undefined}
+        to={page.to}
+        search={view?.current ? { project: view.current.id } : {}}
+        activeOptions={{ exact: page.to !== settings.to, includeSearch: false }}
+        className={cn(
+          'group relative flex h-9 items-center gap-2.5 rounded-md text-secondary-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-brand/10 aria-[current=page]:font-medium aria-[current=page]:text-agent',
+          collapsed ? 'justify-center' : 'px-2.5',
+        )}
+      >
+        <page.icon
+          size={16}
+          aria-hidden
+          className="text-subtle group-aria-[current=page]:text-brand dark:group-aria-[current=page]:text-agent"
+        />
+        {!collapsed && page.label}
+        {!!unread &&
+          (collapsed ? (
+            <span
+              aria-hidden
+              className="absolute top-1 right-1 size-2 rounded-full bg-brand ring-2 ring-muted"
+            />
+          ) : (
+            <Unread />
+          ))}
+        {!collapsed && page.to === '/todos' && (
+          <Kbd aria-hidden className="ml-auto bg-transparent px-0 text-[11px]">
+            Alt T
+          </Kbd>
+        )}
+      </Link>
+    </SidebarHint>
   )
 }
 
@@ -98,7 +114,7 @@ function ThemeButton({ pending, toggle }: { pending: boolean; toggle: () => void
             disabled={pending}
             variant="ghost"
             size="icon"
-            className="text-subtle max-md:size-11"
+            className="text-subtle hover:bg-accent max-md:size-11"
             aria-label="Toggle dark mode"
             aria-keyshortcuts="Shift+d"
             onClick={toggle}
@@ -115,9 +131,10 @@ function ThemeButton({ pending, toggle }: { pending: boolean; toggle: () => void
   )
 }
 
-export function Navigation({ account }: { account: Account }) {
+export function Navigation({ account, sidebar }: { account: Account; sidebar: SidebarState }) {
   const { view } = useProject()
   const router = useRouter()
+  const { collapsed, toggle } = sidebar
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const toggleTheme = useCallback(async () => {
@@ -160,22 +177,32 @@ export function Navigation({ account }: { account: Account }) {
         setOpen(true)
         return
       }
-      if (event.metaKey || event.ctrlKey) return
-      if (event.altKey && !event.shiftKey && event.code === 'KeyT') {
-        event.preventDefault()
-        setQuick(true)
-        return
-      }
-      if (event.altKey) return
       const target = event.target
-      if (
+      const editing =
         target instanceof HTMLElement &&
         (target.isContentEditable ||
           target.closest(
             'input,textarea,select,[role="textbox"],[role="combobox"],[role="listbox"]',
           ))
-      )
+      if (event.metaKey || event.ctrlKey) {
+        if (
+          !editing &&
+          key === 'b' &&
+          !event.altKey &&
+          !event.shiftKey &&
+          matchMedia('(min-width: 48rem)').matches
+        ) {
+          event.preventDefault()
+          toggle()
+        }
         return
+      }
+      if (event.altKey && !event.shiftKey && event.code === 'KeyT') {
+        event.preventDefault()
+        setQuick(true)
+        return
+      }
+      if (event.altKey || editing) return
       if (event.shiftKey && key === 'd') {
         event.preventDefault()
         void toggleTheme()
@@ -186,7 +213,7 @@ export function Navigation({ account }: { account: Account }) {
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [open, projectId, toggleTheme])
+  }, [open, projectId, toggleTheme, toggle])
   return (
     <>
       {issue && projectId && (
@@ -203,48 +230,63 @@ export function Navigation({ account }: { account: Account }) {
           </div>
         </Modal>
       )}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-3 overflow-y-auto border-r bg-muted px-3 pt-4 pb-2 md:flex">
-        <Link
-          to="/"
-          className="flex items-center gap-2 px-2.5 py-1 text-lg font-semibold tracking-[-0.03em]"
+      <Sidebar sidebar={sidebar}>
+        <WorkspaceMenu account={account} collapsed={collapsed} />
+        <SidebarHint
+          label={
+            collapsed && (
+              <>
+                Search <Kbd>⌘K</Kbd>
+              </>
+            )
+          }
         >
-          <img src={mark} width={22} height={22} className="dark:hidden" alt="" />
-          <img src={darkMark} width={22} height={22} className="hidden dark:block" alt="" />
-          tsumiki
-        </Link>
-        <WorkspaceMenu account={account} />
-        <Button
-          disabled={!hydrated}
-          variant="outline"
-          aria-keyshortcuts="Control+k Meta+k"
-          className="h-9 justify-start px-2.5 font-normal text-muted-foreground shadow-none"
-          onClick={() => setOpen(true)}
-        >
-          <Search />
-          Search…
-          <Kbd aria-hidden className="ml-auto bg-transparent px-0 font-mono">
-            ⌘K
-          </Kbd>
-        </Button>
+          <Button
+            disabled={!hydrated}
+            variant="outline"
+            aria-label="Search pages"
+            aria-keyshortcuts="Control+k Meta+k"
+            className={cn(
+              'h-9 text-muted-foreground shadow-none',
+              collapsed ? 'px-0' : 'justify-start px-2.5 font-normal',
+            )}
+            onClick={() => setOpen(true)}
+          >
+            <Search />
+            {!collapsed && (
+              <>
+                Search…
+                <Kbd aria-hidden className="ml-auto bg-transparent px-0 font-mono">
+                  ⌘K
+                </Kbd>
+              </>
+            )}
+          </Button>
+        </SidebarHint>
         <nav aria-label="General" className="mt-1 grid gap-0.5">
           {general.map((page) => (
-            <NavLink key={page.to} page={page} />
+            <NavLink key={page.to} page={page} collapsed={collapsed} />
           ))}
         </nav>
         <Separator />
-        <ProjectNav>
+        <ProjectNav collapsed={collapsed}>
           {project.map((page) => (
-            <NavLink key={page.to} page={page} />
+            <NavLink key={page.to} page={page} collapsed={collapsed} />
           ))}
         </ProjectNav>
-        <div className="mt-auto grid gap-2">
-          <NavLink page={settings} />
-          <div className="flex items-center gap-1 border-t pt-2">
-            <AccountMenu />
+        <div className="mt-auto grid min-w-0 gap-2 pt-3">
+          <NavLink page={settings} collapsed={collapsed} />
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-1 border-t pt-2',
+              collapsed && 'flex-col-reverse',
+            )}
+          >
+            <AccountMenu collapsed={collapsed} />
             <ThemeButton pending={!hydrated || pending} toggle={toggleTheme} />
           </div>
         </div>
-      </aside>
+      </Sidebar>
       <div className="flex h-16 items-center pr-2 pl-4 md:hidden">
         <WorkspaceMenu account={account} mobile />
         <Button

@@ -1,5 +1,7 @@
+import { SidebarHint } from './sidebar'
+import { cn } from '../lib/utils'
 import { useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useHydrated, useNavigate } from '@tanstack/react-router'
 import { ChevronUp, LogOut, UserRound } from 'lucide-react'
 import { authRequest } from './account-access'
 import { useProject } from './projects'
@@ -12,8 +14,15 @@ import {
   DropdownMenuSeparator,
 } from './ui/dropdown-menu'
 
-export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
+export function AccountMenu({
+  onNavigate,
+  collapsed,
+}: {
+  onNavigate?: () => void
+  collapsed?: boolean
+}) {
   const { account, view, saveDocumentRef } = useProject()
+  const hydrated = useHydrated()
   const navigate = useNavigate()
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -36,20 +45,34 @@ export function AccountMenu({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="min-w-0 flex-1">
       <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={'Account menu, ' + account.name}
-          disabled={busy}
-          className="flex h-11 w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium hover:bg-accent aria-expanded:bg-accent"
+        <SidebarHint label={collapsed && account.name}>
+          <DropdownMenuTrigger
+            aria-label={'Account menu, ' + account.name}
+            disabled={!hydrated || busy}
+            className={cn(
+              'flex h-11 w-full items-center gap-2 rounded-md text-[13px] font-medium hover:bg-accent aria-expanded:bg-accent',
+              collapsed ? 'w-9 justify-center' : 'px-2',
+            )}
+          >
+            <Avatar size="sm">
+              <AvatarFallback className="bg-brand/10 text-[10px] font-semibold text-agent">
+                {account.name.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            {!collapsed && (
+              <>
+                <span className="truncate">{account.name}</span>
+                <ChevronUp size={14} className="ml-auto shrink-0 text-muted-foreground" />
+              </>
+            )}
+          </DropdownMenuTrigger>
+        </SidebarHint>
+        <DropdownMenuContent
+          side={collapsed ? 'right' : 'top'}
+          sideOffset={collapsed ? 16 : 4}
+          align={collapsed ? 'end' : 'start'}
+          className="w-56"
         >
-          <Avatar size="sm">
-            <AvatarFallback className="bg-brand/10 text-[10px] font-semibold text-agent">
-              {account.name.slice(0, 2).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
-          <span className="truncate">{account.name}</span>
-          <ChevronUp size={14} className="ml-auto shrink-0 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" className="w-56">
           <div className="px-2 py-1.5">
             <p className="truncate font-medium">{account.name}</p>
             <p className="truncate text-xs text-muted-foreground">{account.email}</p>

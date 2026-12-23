@@ -1,3 +1,5 @@
+import { SidebarHint } from './sidebar'
+import { cn } from '../lib/utils'
 import { useProject, useSwitchProject } from './projects'
 import { useHydrated, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Check, ChevronsUpDown, Plus, UserPlus } from 'lucide-react'
@@ -15,27 +17,43 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
-function WorkspaceLabel({ workspace }: { workspace: Account['workspaces'][number] }) {
+function WorkspaceLabel({
+  workspace,
+  compact,
+}: {
+  workspace: Account['workspaces'][number]
+  compact?: boolean
+}) {
   return (
     <>
       <span className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-border text-[11px] font-semibold">
         {workspace.name.slice(0, 2).toUpperCase()}
       </span>
-      <span className="min-w-0 flex-1 text-left leading-tight">
-        <span className="block truncate text-[13px] font-semibold">{workspace.name}</span>
-        <span className="block text-[11px] text-muted-foreground">
-          {workspace.personalOwnerId
-            ? 'Only you'
-            : workspace.count === 1
-              ? '1 member'
-              : workspace.count + ' members'}
+      {!compact && (
+        <span className="min-w-0 flex-1 text-left leading-tight">
+          <span className="block truncate text-[13px] font-semibold">{workspace.name}</span>
+          <span className="block text-[11px] text-muted-foreground">
+            {workspace.personalOwnerId
+              ? 'Only you'
+              : workspace.count === 1
+                ? '1 member'
+                : workspace.count + ' members'}
+          </span>
         </span>
-      </span>
+      )}
     </>
   )
 }
 
-export function WorkspaceMenu({ account, mobile = false }: { account: Account; mobile?: boolean }) {
+export function WorkspaceMenu({
+  account,
+  mobile = false,
+  collapsed,
+}: {
+  account: Account
+  mobile?: boolean
+  collapsed?: boolean
+}) {
   const { view, createProject, saveDocumentRef } = useProject()
   const switchProject = useSwitchProject()
   const projectPage = useRouterState({
@@ -61,34 +79,46 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
   return (
     <div className="min-w-0 max-md:flex-1">
       <DropdownMenu>
-        <DropdownMenuTrigger
-          ref={trigger}
-          disabled={!hydrated}
-          aria-label={
-            current
-              ? 'Switch project or workspace, ' + current.name + ', ' + active.name
-              : 'Switch workspace, ' + active.name
-          }
-          className="flex h-11 w-full items-center gap-2.5 bg-background md:rounded-md md:border md:px-2.5"
-        >
-          {current ? (
-            <>
-              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white">
-                {current.key[0]}
-              </span>
-              <span className="min-w-0 text-left leading-tight">
-                <span className="block truncate text-[17px] font-semibold tracking-tight">
-                  {current.name}
+        <SidebarHint label={collapsed && 'Workspace · ' + active.name}>
+          <DropdownMenuTrigger
+            ref={trigger}
+            disabled={!hydrated}
+            aria-label={
+              current
+                ? 'Switch project or workspace, ' + current.name + ', ' + active.name
+                : 'Switch workspace, ' + active.name
+            }
+            className={cn(
+              'flex h-11 w-full items-center gap-2.5 bg-background transition-colors md:rounded-md md:border md:hover:border-divider md:aria-expanded:border-divider',
+              collapsed ? 'justify-center' : 'md:px-2.5',
+            )}
+          >
+            {current ? (
+              <>
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white">
+                  {current.key[0]}
                 </span>
-                <span className="block truncate text-xs text-muted-foreground">{active.name}</span>
-              </span>
-            </>
-          ) : (
-            <WorkspaceLabel workspace={active} />
-          )}
-          <ChevronsUpDown size={14} className="text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" sideOffset={4} className="w-(--anchor-width)">
+                <span className="min-w-0 text-left leading-tight">
+                  <span className="block truncate text-[17px] font-semibold tracking-tight">
+                    {current.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {active.name}
+                  </span>
+                </span>
+              </>
+            ) : (
+              <WorkspaceLabel workspace={active} compact={collapsed} />
+            )}
+            {!collapsed && <ChevronsUpDown size={14} className="shrink-0 text-muted-foreground" />}
+          </DropdownMenuTrigger>
+        </SidebarHint>
+        <DropdownMenuContent
+          align="start"
+          side={collapsed ? 'right' : 'bottom'}
+          sideOffset={collapsed ? 16 : 4}
+          className="min-w-56"
+        >
           {mobile && view && view.projects.length > 0 && (
             <>
               <DropdownMenuGroup>

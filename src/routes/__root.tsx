@@ -5,6 +5,7 @@ import { ProjectProvider } from '../components/projects'
 import { projectSearch } from '../lib/project'
 import { AccountAccess } from '../components/account-access'
 import { loadAccount } from '../lib/account'
+import { useSidebar } from '../components/sidebar'
 import { Navigation } from '../components/navigation'
 import { TooltipProvider } from '../components/ui/tooltip'
 import appCss from '../styles.css?url'
@@ -35,6 +36,8 @@ export const Route = createRootRoute({
 
 function App() {
   const view = Route.useLoaderData()
+  // Keep the layout when the project provider remounts for a different project.
+  const sidebar = useSidebar(view.sidebar)
   const { project } = Route.useSearch()
   return (
     <TooltipProvider>
@@ -42,7 +45,7 @@ function App() {
         {view.account && (
           <ProjectProvider account={view.account} key={view.account.active.id + project}>
             <div className="min-h-dvh md:flex">
-              <Navigation account={view.account} />
+              <Navigation account={view.account} sidebar={sidebar} />
               <main
                 key={view.account.active.id}
                 className="min-w-0 flex-1 pb-[calc(68px+env(safe-area-inset-bottom))] md:pb-0"

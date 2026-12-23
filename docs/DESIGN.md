@@ -20,6 +20,8 @@ Die Quelldateien sind Mockups in einem Design-Tool-Format (HTML mit Platzhaltern
 ## Navigation und Bedienung
 
 - Die globale Seitenleiste bleibt beim Seitenwechsel gleich. Unter der Workspace-Auswahl stehen „My issues“, „Inbox“ und „Todos“. Der Projektumschalter bündelt die Projekte. „Board“, „Issues“ und „Docs“ bleiben darunter direkt erreichbar.
+- Am Desktop wechselt die Schaltfläche neben dem Logo oder Strg+B (macOS ⌘B) zwischen der vollständigen Seitenleiste und der Symbolleiste mit Tooltips. In Eingabefeldern bleibt das Kürzel inaktiv. Der Browser merkt sich Breite und Ansicht.
+- Den rechten Rand der Seitenleiste ziehen oder mit den Pfeiltasten verschieben. Pos1 und Ende wählen die kleinste und größte Breite. Doppelklick oder Eingabe stellt die Standardbreite wieder her.
 - „Docs“ öffnet die Projektdateien im Hauptbereich. Im Editor steht der kompakte Dateibaum bei den Dokumentdetails. Die Verknüpfung „Docs“ im Header führt zurück zur Übersicht.
 - „Settings“ enthält die Bereiche „Account“, „Notifications“, „Workspace“ und „Integrations“. Ein Strich in Akzentfarbe markiert den aktuellen Bereich. „Sign out“ liegt im Kontomenü, mobil unter „More“.
 - Umschalter für Ansichten und Filter haben eine gemeinsame Fläche in z100 mit 2 px Innenabstand. Das ausgewählte Segment hat eine eigene Rundung und eine Fläche in z0.
@@ -70,7 +72,7 @@ shadcn mit Basisfarbe Zinc. Die Mockups nutzen diese Skala, im Dark Mode gespieg
 
 - Radien: 6 px kleine Buttons, 8 px Buttons und Inputs, 10 px Karten und Menüs, 12 px Panels
 - Rahmen 1 px in z200, Schatten nur leicht (`0 1px 2px rgba(0,0,0,.04)`), Menüs und Popover etwas stärker
-- Seitenleiste 240 px, Header mit 14 px vertikalem Padding und Rahmen unten
+- Seitenleiste standardmäßig 240 px (200–400 px, eingeklappt 64 px), Header mit 14 px vertikalem Padding und Rahmen unten
 - Board-Spalten mindestens 208 px, 16 px Abstand
 
 ## Komponenten

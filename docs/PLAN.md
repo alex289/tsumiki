@@ -86,6 +86,7 @@ Erledigte Aufgaben werden hier abgehakt.
 - [x] Navigation und Formulare überarbeiten: Projektumschalter, Dateibaum im Docs-Bereich, Kontomenü, gegliederte Einstellungen, einheitliche Umschalter und Kalender für Fälligkeiten und Erinnerungen
 - [x] Uhrzeit für Fälligkeiten, Erinnerungen und Vorgaben per Tastatur oder Popover wählen
 - [x] Geteilte Workspaces direkt im Dialog anlegen
+- [x] Desktop-Seitenleiste per Maus und Tastatur anpassen, auf Symbole einklappen und die Auswahl im Browser speichern
 - [x] Leere Zustände und Fehlerseiten
 - [x] README mit Installation per Docker Compose, Konfiguration und Backup
 - [x] Release `v0.1.0` mit Changesets vorbereiten. GitHub-Release und GHCR-Image erst bei manueller Freigabe veröffentlichen

@@ -1,3 +1,4 @@
+import { sidebarPreference } from './sidebar'
 import { getCookie, setCookie } from '@tanstack/react-start/server'
 import { createServerFn } from '@tanstack/react-start'
 import { context, refreshSession } from '../server/context'
@@ -11,7 +12,7 @@ export const loadAccount = createServerFn({ method: 'GET' }).handler(async () =>
   const cookie = getCookie('tsumiki-theme')
   const theme = view.account?.theme ?? themes.find((t) => t === cookie) ?? 'system'
   if (view.account && theme !== cookie) saveThemeCookie(theme)
-  return { ...view, theme }
+  return { ...view, theme, sidebar: sidebarPreference.parse(getCookie('tsumiki-sidebar')) }
 })
 function saveThemeCookie(theme: (typeof themes)[number]) {
   setCookie('tsumiki-theme', theme, { path: '/', maxAge: 31536000, sameSite: 'lax' })

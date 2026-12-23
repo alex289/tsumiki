@@ -1,3 +1,5 @@
+import { SidebarHint } from './sidebar'
+import { cn } from '../lib/utils'
 import {
   createContext,
   useCallback,
@@ -255,47 +257,74 @@ export function useSwitchProject() {
     })
 }
 
-export function ProjectNav({ children }: { children: ReactNode }) {
+export function ProjectNav({ children, collapsed }: { children: ReactNode; collapsed: boolean }) {
   const { view, createProject } = useProject()
   const current = view?.current
   const switchProject = useSwitchProject()
   return (
-    <nav aria-label="Projects" className="grid gap-0.5">
-      <div className="flex items-center justify-between pl-2.5 pr-1 text-xs font-medium text-muted-foreground">
-        Project
-        {view?.canManage && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label="New project"
-                  onClick={createProject}
-                />
-              }
-            >
-              <Plus />
-            </TooltipTrigger>
-            <TooltipContent>New project</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
+    <nav aria-label="Projects" className="grid min-w-0 gap-0.5">
+      {(!collapsed || (view?.canManage && !view.projects.length)) && (
+        <div
+          className={cn(
+            'flex items-center text-xs font-medium text-muted-foreground',
+            collapsed ? 'justify-center' : 'justify-between pl-2.5 pr-1',
+          )}
+        >
+          {!collapsed && 'Project'}
+          {view?.canManage && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="New project"
+                    onClick={createProject}
+                  />
+                }
+              >
+                <Plus />
+              </TooltipTrigger>
+              <TooltipContent>New project</TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+      )}
       {!!view?.projects.length && (
         <DropdownMenu>
-          <DropdownMenuTrigger
-            className="mb-1 flex h-9 min-w-0 items-center gap-2.5 rounded-md px-2.5 text-left font-semibold hover:bg-accent aria-expanded:bg-accent"
-            aria-label={'Switch project, ' + (current?.name ?? 'Select a project')}
+          <SidebarHint label={collapsed && 'Project · ' + (current?.name ?? 'Select a project')}>
+            <DropdownMenuTrigger
+              className={cn(
+                'mb-1 flex h-9 min-w-0 items-center gap-2.5 rounded-md text-left font-semibold hover:bg-accent aria-expanded:bg-accent',
+                collapsed ? 'justify-center' : 'px-2.5',
+              )}
+              aria-label={'Switch project, ' + (current?.name ?? 'Select a project')}
+            >
+              {(current || collapsed) && (
+                <span
+                  className={cn(
+                    'grid shrink-0 place-items-center bg-brand text-white',
+                    collapsed
+                      ? 'size-6 rounded-md text-xs'
+                      : 'size-[18px] rounded-[5px] text-[10px]',
+                  )}
+                >
+                  {current?.key[0] ?? <ChevronsUpDown size={14} />}
+                </span>
+              )}
+              {!collapsed && (
+                <>
+                  <span className="flex-1 truncate">{current?.name ?? 'Select a project'}</span>
+                  <ChevronsUpDown size={14} className="text-muted-foreground" />
+                </>
+              )}
+            </DropdownMenuTrigger>
+          </SidebarHint>
+          <DropdownMenuContent
+            side={collapsed ? 'right' : 'bottom'}
+            sideOffset={collapsed ? 16 : 4}
+            className="min-w-56"
           >
-            {current && (
-              <span className="grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-brand text-[10px] text-white">
-                {current.key[0]}
-              </span>
-            )}
-            <span className="flex-1 truncate">{current?.name ?? 'Select a project'}</span>
-            <ChevronsUpDown size={14} className="text-muted-foreground" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="min-w-56">
             {view.projects.map((p) => (
               <DropdownMenuItem
                 key={p.id}
