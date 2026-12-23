@@ -25,7 +25,8 @@ import { Check } from 'lucide-react'
 import type { ProjectView } from '../server/domain/projects'
 import { changeDoc } from '../lib/doc-api'
 import { DocTree, folderPath } from './doc-tree'
-import { useProject } from './projects'
+import { PinButton } from './pin-button'
+import { ProjectTile, useProject } from './projects'
 import { Button } from './ui/button'
 import { Segments, Segment } from './ui/segments'
 
@@ -217,6 +218,15 @@ export function DocEditor({ item, project, nodes }: Props) {
     <>
       <header className="flex min-h-[63px] flex-wrap gap-2 border-b px-4 py-3.5 md:px-6 items-center text-[13px]">
         <Link
+          to="/board"
+          search={{ project: project.id }}
+          className="flex max-w-48 min-w-0 items-center gap-2 text-subtle hover:underline"
+        >
+          <ProjectTile id={project.id} />
+          <span className="truncate">{project.name}</span>
+        </Link>
+        <span className="text-divider">/</span>
+        <Link
           to="/docs"
           search={{ project: project.id }}
           aria-label="All project docs"
@@ -231,6 +241,7 @@ export function DocEditor({ item, project, nodes }: Props) {
           {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
           {doc.state}
         </output>
+        <PinButton kind="doc" targetId={item.id} />
         <Graph />
         <Vault flush={doc.flush} />
         <Segments

@@ -1,308 +1,461 @@
-import { StatusSettings } from './status-settings'
-import { updateAccount } from '../lib/account'
-import { searchContent } from '../lib/search-api'
-import type { SearchHit } from '../server/domain/search'
-import { AccountMenu } from './account-menu'
-import { ProjectNav, useProject } from './projects'
-import { WorkspaceMenu } from './workspace-menu'
-import type { Account } from '../server/domain/workspaces'
-import { Link, useHydrated, useRouter } from '@tanstack/react-router'
 import {
-  Ellipsis,
-  MessageSquare,
-  Folder,
-  CircleDot,
-  Columns3,
+  Link,
+  useHydrated,
+  useNavigate,
+  useRouter,
+  useRouterState,
+  useSearch,
+} from '@tanstack/react-router'
+import {
+  CircleCheck,
   FileText,
+  FolderKanban,
   Inbox,
-  List,
+  ListFilter,
+  Plus,
   Search,
-  Settings,
-  SquareCheck,
-  Moon,
-  Sun,
+  type LucideIcon,
 } from 'lucide-react'
-import { Modal } from './ui/modal'
-import { useCallback, useEffect, useState, useRef, lazy, Suspense } from 'react'
-import { Badge } from './ui/badge'
-import { Button } from './ui/button'
-import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
-import { Kbd } from './ui/kbd'
-import { Separator } from './ui/separator'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from './ui/sheet'
-import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { Autocomplete } from '@base-ui/react/autocomplete'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { updateAccount } from '../lib/account'
+import type { Account } from '../server/domain/workspaces'
+import { AccountMenu } from './account-menu'
+import { CommandPalette, pinTarget } from './command-palette'
+import { shortcutsBlocked, useItemActions, type Item } from './item-actions'
+import { ProjectTile, useProject } from './projects'
+import { Shortcuts } from './shortcuts'
 import { Sidebar, SidebarHint, type SidebarState } from './sidebar'
+import { Badge } from './ui/badge'
+import { Button, buttonVariants } from './ui/button'
+import { Kbd } from './ui/kbd'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from './ui/sheet'
+import { WorkspaceMenu } from './workspace-menu'
 import { cn } from '../lib/utils'
 
-const CreateIssue = lazy(() => import('./issue-form').then((m) => ({ default: m.IssueForm })))
-const QuickTodo = lazy(() => import('./quick-todo').then((m) => ({ default: m.QuickTodo })))
-const general = [
-  { to: '/my-issues', label: 'My issues', icon: CircleDot },
-  { to: '/inbox', label: 'Inbox', icon: Inbox },
-  { to: '/todos', label: 'Todos', icon: SquareCheck },
-] as const
-const project = [
-  { to: '/', label: 'Board', icon: Columns3 },
-  { to: '/issues', label: 'Issues', icon: List },
-  { to: '/docs', label: 'Docs', icon: FileText },
-] as const
-const settings = { to: '/settings', label: 'Settings', icon: Settings } as const
-const pages = [...general, ...project, settings]
-const mobile = [project[0], general[1], general[2], project[2]]
-type Page = (typeof pages)[number]
+const QuickEntry = lazy(() => import('./quick-entry').then((m) => ({ default: m.QuickEntry })))
 
-function Unread() {
-  const { view } = useProject()
-  if (!view?.unread) return null
+const row =
+  'group relative flex h-9 min-w-0 items-center gap-2.5 rounded-md text-secondary-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-brand/10 aria-[current=page]:font-medium aria-[current=page]:text-agent'
+
+function NavLink({
+  to,
+  label,
+  icon: Icon,
+  count,
+  countLabel,
+  urgent,
+  collapsed,
+}: {
+  to: '/' | '/inbox'
+  label: string
+  icon: LucideIcon
+  count: number
+  countLabel: string
+  urgent?: boolean
+  collapsed: boolean
+}) {
   return (
-    <Badge
-      aria-hidden
-      className="min-w-5 bg-brand px-1.5 text-[11px] leading-4 text-white md:ml-auto"
-    >
-      {view.unread}
-    </Badge>
-  )
-}
-function NavLink({ page, collapsed }: { page: Page; collapsed: boolean }) {
-  const { view } = useProject()
-  const unread = page.to === '/inbox' ? view?.unread : 0
-  return (
-    <SidebarHint label={collapsed && (unread ? 'Inbox · ' + unread + ' unread' : page.label)}>
+    <SidebarHint label={collapsed && label + (count ? ' · ' + count + ' ' + countLabel : '')}>
       <Link
-        aria-label={page.label}
-        aria-description={unread ? unread + ' unread' : undefined}
-        to={page.to}
-        search={view?.current ? { project: view.current.id } : {}}
-        activeOptions={{ exact: page.to !== settings.to, includeSearch: false }}
-        className={cn(
-          'group relative flex h-9 items-center gap-2.5 rounded-md text-secondary-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-brand/10 aria-[current=page]:font-medium aria-[current=page]:text-agent',
-          collapsed ? 'justify-center' : 'px-2.5',
-        )}
+        aria-label={label}
+        aria-description={count ? count + ' ' + countLabel : undefined}
+        to={to}
+        activeOptions={{ exact: true, includeSearch: false }}
+        className={cn(row, collapsed ? 'justify-center' : 'px-2.5')}
       >
-        <page.icon
+        <Icon
           size={16}
           aria-hidden
-          className="text-subtle group-aria-[current=page]:text-brand dark:group-aria-[current=page]:text-agent"
+          className="shrink-0 text-subtle group-aria-[current=page]:text-brand dark:group-aria-[current=page]:text-agent"
         />
-        {!collapsed && page.label}
-        {!!unread &&
+        {!collapsed && label}
+        {!!count &&
           (collapsed ? (
             <span
               aria-hidden
-              className="absolute top-1 right-1 size-2 rounded-full bg-brand ring-2 ring-muted"
+              className={cn(
+                'absolute top-1 right-1 size-2 rounded-full ring-2 ring-muted',
+                urgent ? 'bg-brand' : 'bg-muted-foreground',
+              )}
             />
+          ) : urgent ? (
+            <CountBadge count={count} className="ml-auto" />
           ) : (
-            <Unread />
+            <span aria-hidden className="ml-auto text-xs text-muted-foreground">
+              {count}
+            </span>
           ))}
-        {!collapsed && page.to === '/todos' && (
-          <Kbd aria-hidden className="ml-auto bg-transparent px-0 text-[11px]">
-            Alt T
-          </Kbd>
-        )}
       </Link>
     </SidebarHint>
   )
 }
-
-function ThemeButton({ pending, toggle }: { pending: boolean; toggle: () => void }) {
+function CountBadge({ count, className }: { count: number; className?: string }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
+    <Badge
+      aria-hidden
+      className={cn('min-w-5 bg-brand px-1.5 text-[11px] leading-4 text-white', className)}
+    >
+      {count}
+    </Badge>
+  )
+}
+
+function Section({
+  label,
+  collapsed,
+  action,
+  children,
+}: {
+  label: string
+  collapsed?: boolean
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <nav aria-label={label} className={cn('grid gap-0.5', collapsed && 'border-t pt-2')}>
+      {!collapsed && (
+        <div className="flex h-7 items-center justify-between pr-1 pl-2.5">
+          <h2 className="text-xs font-medium text-subtle">{label}</h2>
+          {action}
+        </div>
+      )}
+      {children}
+    </nav>
+  )
+}
+
+const pinIcons = { doc: FileText, view: ListFilter }
+
+function Pins({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
+  const { shell } = useProject()
+  if (!shell?.pins.length) return null
+  return (
+    <Section label="Pinned" collapsed={collapsed}>
+      {shell.pins.map((pin) => {
+        const Icon = pinIcons[pin.kind]
+        const project = shell.projects.find((p) => p.id === pin.projectId)?.name
+        return (
+          <SidebarHint key={pin.id} label={collapsed && pin.title + ' · ' + project}>
+            <Link
+              {...pinTarget(pin)}
+              aria-label={pin.title}
+              title={collapsed ? undefined : pin.title + ' · ' + project}
+              onClick={onNavigate}
+              className={cn(row, collapsed ? 'justify-center' : 'px-2.5')}
+            >
+              <Icon size={16} aria-hidden className="shrink-0 text-subtle" />
+              {!collapsed && <span className="truncate">{pin.title}</span>}
+            </Link>
+          </SidebarHint>
+        )
+      })}
+    </Section>
+  )
+}
+
+function Projects({
+  collapsed = false,
+  mobile = false,
+  create,
+  onNavigate,
+}: {
+  collapsed?: boolean
+  mobile?: boolean
+  create: (projectId: string) => void
+  onNavigate?: () => void
+}) {
+  const { shell, createProject } = useProject()
+  const search = useSearch({ from: '__root__' })
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const onPage = ['/board', '/issues', '/docs'].includes(path)
+  const pinned = shell?.pins.some((p) => p.targetId === (search.doc ?? search.saved))
+  return (
+    <Section
+      label="Projects"
+      collapsed={collapsed}
+      action={
+        shell?.canManage && (
           <Button
-            disabled={pending}
             variant="ghost"
-            size="icon"
-            className="text-subtle hover:bg-accent max-md:size-11"
-            aria-label="Toggle dark mode"
-            aria-keyshortcuts="Shift+d"
-            onClick={toggle}
-          />
-        }
-      >
-        <Moon className="dark:hidden" />
-        <Sun className="hidden dark:block" />
-      </TooltipTrigger>
-      <TooltipContent>
-        Toggle dark mode <Kbd>Shift D</Kbd>
-      </TooltipContent>
-    </Tooltip>
+            size="icon-xs"
+            aria-label="New project"
+            title="New project"
+            className="text-subtle hover:bg-accent max-md:size-10"
+            onClick={() => {
+              onNavigate?.()
+              createProject()
+            }}
+          >
+            <Plus />
+          </Button>
+        )
+      }
+    >
+      {shell && !shell.projects.length && !collapsed && (
+        <p className="px-2.5 py-1 text-xs text-subtle">
+          {shell.canManage ? 'Create your first project.' : 'No projects yet.'}
+        </p>
+      )}
+      {shell?.projects.map((p) => {
+        const count = shell.openIssues[p.id] ?? 0
+        return (
+          <div key={p.id} className="group/project relative min-w-0">
+            <SidebarHint label={collapsed && p.name}>
+              <Link
+                to={path === '/issues' ? '/issues' : '/board'}
+                search={{ project: p.id }}
+                aria-label={p.name}
+                aria-description={count + (count === 1 ? ' open issue' : ' open issues')}
+                // The pin is the more precise match when both lead to this page.
+                activeOptions={{ exact: true, includeSearch: true, explicitUndefined: true }}
+                aria-current={
+                  onPage && (search.project ?? shell.current?.id) === p.id && !pinned
+                    ? 'page'
+                    : undefined
+                }
+                onClick={onNavigate}
+                className={cn(row, collapsed ? 'justify-center' : 'px-2.5')}
+              >
+                <ProjectTile id={p.id} />
+                {!collapsed && (
+                  <>
+                    <span className="truncate">{p.name}</span>
+                    {!!count && (
+                      <span
+                        aria-hidden
+                        className={cn(
+                          'ml-auto text-xs font-normal text-muted-foreground',
+                          !mobile &&
+                            'group-focus-within/project:invisible group-hover/project:invisible',
+                        )}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </>
+                )}
+              </Link>
+            </SidebarHint>
+            {!collapsed && !mobile && (
+              <span className="absolute inset-y-0 right-1 flex items-center opacity-0 group-focus-within/project:opacity-100 group-hover/project:opacity-100">
+                <Link
+                  to="/docs"
+                  search={{ project: p.id }}
+                  aria-label={'Docs of ' + p.name}
+                  title="Docs"
+                  className={buttonVariants({
+                    variant: 'ghost',
+                    size: 'icon-xs',
+                    className: 'hover:bg-border',
+                  })}
+                >
+                  <FileText />
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="hover:bg-border"
+                  aria-label={'New issue in ' + p.name}
+                  title="New issue"
+                  onClick={() => create(p.id)}
+                >
+                  <Plus />
+                </Button>
+              </span>
+            )}
+          </div>
+        )
+      })}
+    </Section>
   )
 }
 
 export function Navigation({ account, sidebar }: { account: Account; sidebar: SidebarState }) {
-  const { view } = useProject()
+  const { shell } = useProject()
+  const { current } = useItemActions()
+  const { project: projectId } = useSearch({ from: '__root__' })
   const router = useRouter()
+  const navigate = useNavigate()
+  const hydrated = useHydrated()
   const { collapsed, toggle } = sidebar
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState(false)
+  const [themeFailed, setThemeFailed] = useState(false)
+  const themePending = useRef(false)
   const toggleTheme = useCallback(async () => {
-    if (pending) return
-    setPending(true)
-    setError(false)
+    if (themePending.current) return
+    themePending.current = true
+    setThemeFailed(false)
     try {
       const theme = document.documentElement.classList.contains('dark') ? 'light' : 'dark'
       const result = await updateAccount({ data: { action: 'theme', theme } })
-      if (result.error) setError(true)
+      if (result.error) setThemeFailed(true)
       else await router.invalidate()
     } catch {
-      setError(true)
+      setThemeFailed(true)
     } finally {
-      setPending(false)
+      themePending.current = false
     }
-  }, [router, pending])
-  const hydrated = useHydrated()
-  const [open, setOpen] = useState(false)
-  const [more, setMore] = useState(false)
-  const [issue, setIssue] = useState(false)
-  const projectId = view?.current?.id
-  const [quick, setQuick] = useState(false)
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return
-      const key = event.key.toLowerCase()
-      const search =
-        (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key === 'k'
-      if (search && open) {
+  }, [router])
+  const [palette, setPalette] = useState<{ item?: Item }>()
+  const [entry, setEntry] = useState<{ projectId?: string; text?: string }>()
+  const [shortcuts, setShortcuts] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  const sequence = useRef(0)
+  const openPalette = () => setPalette({ item: current() })
+  const createHere = (text?: string) => setEntry({ projectId, text })
+
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const key = event.key.toLowerCase()
+    const command = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+    if (command && key === 'k' && !event.repeat && !event.isComposing) {
+      if (palette) {
         event.preventDefault()
-        setOpen(false)
-        return
-      }
-      if (document.querySelector('[role="dialog"],[role="menu"],[role="alertdialog"]')) return
-      if (search) {
+        setPalette(undefined)
+      } else if (!document.querySelector('[role="dialog"],[role="menu"],[role="alertdialog"]')) {
         // Handle before CodeMirror can interpret Ctrl+K as delete-to-end-of-line.
         event.preventDefault()
         event.stopPropagation()
-        setOpen(true)
-        return
+        openPalette()
       }
-      const target = event.target
-      const editing =
-        target instanceof HTMLElement &&
-        (target.isContentEditable ||
-          target.closest(
-            'input,textarea,select,[role="textbox"],[role="combobox"],[role="listbox"]',
-          ))
-      if (event.metaKey || event.ctrlKey) {
-        if (
-          !editing &&
-          key === 'b' &&
-          !event.altKey &&
-          !event.shiftKey &&
-          matchMedia('(min-width: 48rem)').matches
-        ) {
-          event.preventDefault()
-          toggle()
-        }
-        return
-      }
-      if (event.altKey && !event.shiftKey && event.code === 'KeyT') {
-        event.preventDefault()
-        setQuick(true)
-        return
-      }
-      if (event.altKey || editing) return
-      if (event.shiftKey && key === 'd') {
-        event.preventDefault()
-        void toggleTheme()
-      } else if (projectId && !event.shiftKey && key === 'c') {
-        event.preventDefault()
-        setIssue(true)
-      }
+      return
     }
-    document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
-  }, [open, projectId, toggleTheme, toggle])
+    const alt = event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey
+    if (alt && event.code === 'KeyT') {
+      if (
+        event.repeat ||
+        document.querySelector('[role="dialog"],[role="menu"],[role="alertdialog"]')
+      )
+        return
+      event.preventDefault()
+      setEntry({})
+      return
+    }
+    if (shortcutsBlocked(event)) return
+    let run: (() => void) | undefined
+    if (command) {
+      if (key === 'b' && matchMedia('(min-width: 48rem)').matches) run = toggle
+    } else if (event.altKey || event.metaKey || event.ctrlKey) return
+    else if (event.key === '?') run = () => setShortcuts(true)
+    else if (event.shiftKey) {
+      if (key === 'd') run = () => void toggleTheme()
+    } else if (event.timeStamp - sequence.current < 1200) {
+      sequence.current = 0
+      const project = shell?.projects[Number(key) - 1]
+      if (key === 'i') run = () => void navigate({ to: '/inbox' })
+      else if (key === 'w') run = () => void navigate({ to: '/' })
+      else if (project) run = () => void navigate({ to: '/board', search: { project: project.id } })
+    } else if (key === 'g') run = () => void (sequence.current = event.timeStamp)
+    else if (key === 'c') run = () => createHere()
+    if (!run) return
+    event.preventDefault()
+    run()
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event)
+    document.addEventListener('keydown', listener, true)
+    return () => document.removeEventListener('keydown', listener, true)
+  }, [])
+
+  const bar =
+    'flex flex-1 flex-col items-center justify-center gap-1 text-[11px] text-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand dark:aria-[current=page]:text-agent'
   return (
     <>
-      {issue && projectId && (
-        <Suspense fallback={null}>
-          <CreateIssue close={() => setIssue(false)} />
-        </Suspense>
-      )}
-      {quick && (
-        <Modal title="New todo" onClose={() => setQuick(false)}>
-          <div className="p-4">
-            <Suspense fallback="Loading…">
-              <QuickTodo close={() => setQuick(false)} />
-            </Suspense>
-          </div>
-        </Modal>
-      )}
-      <Sidebar sidebar={sidebar}>
-        <WorkspaceMenu account={account} collapsed={collapsed} />
-        <SidebarHint
-          label={
-            collapsed && (
-              <>
-                Search <Kbd>⌘K</Kbd>
-              </>
-            )
-          }
-        >
-          <Button
-            disabled={!hydrated}
-            variant="outline"
-            aria-label="Search pages"
-            aria-keyshortcuts="Control+k Meta+k"
-            className={cn(
-              'h-9 text-muted-foreground shadow-none',
-              collapsed ? 'px-0' : 'justify-start px-2.5 font-normal',
-            )}
-            onClick={() => setOpen(true)}
+      <Sidebar
+        sidebar={sidebar}
+        header={<WorkspaceMenu account={account} collapsed={collapsed} />}
+        footer={
+          <AccountMenu
+            collapsed={collapsed}
+            toggleTheme={toggleTheme}
+            showShortcuts={() => setShortcuts(true)}
+          />
+        }
+      >
+        <div className={cn('flex gap-1.5', collapsed && 'flex-col')}>
+          <SidebarHint
+            label={
+              collapsed && (
+                <>
+                  New <Kbd>C</Kbd>
+                </>
+              )
+            }
           >
-            <Search />
-            {!collapsed && (
+            <Button
+              disabled={!hydrated}
+              aria-label="New issue or todo"
+              aria-keyshortcuts="c"
+              className={cn('h-9', collapsed ? 'px-0' : 'flex-1 justify-start px-2.5')}
+              onClick={() => createHere()}
+            >
+              <Plus />
+              {!collapsed && (
+                <>
+                  New
+                  <Kbd
+                    aria-hidden
+                    className="ml-auto bg-primary-foreground/15 text-primary-foreground"
+                  >
+                    C
+                  </Kbd>
+                </>
+              )}
+            </Button>
+          </SidebarHint>
+          <SidebarHint
+            label={
               <>
-                Search…
-                <Kbd aria-hidden className="ml-auto bg-transparent px-0 font-mono">
-                  ⌘K
-                </Kbd>
+                Search and commands <Kbd>Ctrl / ⌘ K</Kbd>
               </>
-            )}
-          </Button>
-        </SidebarHint>
-        <nav aria-label="General" className="mt-1 grid gap-0.5">
-          {general.map((page) => (
-            <NavLink key={page.to} page={page} collapsed={collapsed} />
-          ))}
-        </nav>
-        <Separator />
-        <ProjectNav collapsed={collapsed}>
-          {project.map((page) => (
-            <NavLink key={page.to} page={page} collapsed={collapsed} />
-          ))}
-        </ProjectNav>
-        <div className="mt-auto grid min-w-0 gap-2 pt-3">
-          <NavLink page={settings} collapsed={collapsed} />
-          <div
-            className={cn(
-              'flex min-w-0 items-center gap-1 border-t pt-2',
-              collapsed && 'flex-col-reverse',
-            )}
+            }
           >
-            <AccountMenu collapsed={collapsed} />
-            <ThemeButton pending={!hydrated || pending} toggle={toggleTheme} />
-          </div>
+            <Button
+              disabled={!hydrated}
+              variant="outline"
+              aria-label="Search and commands"
+              aria-keyshortcuts="Control+k Meta+k"
+              className={cn('h-9 px-0 shadow-none', !collapsed && 'w-9')}
+              onClick={openPalette}
+            >
+              <Search />
+            </Button>
+          </SidebarHint>
         </div>
+        <nav aria-label="General" className="grid gap-0.5">
+          <NavLink
+            to="/inbox"
+            label="Inbox"
+            icon={Inbox}
+            count={shell?.unread ?? 0}
+            countLabel="unread"
+            urgent
+            collapsed={collapsed}
+          />
+          <NavLink
+            to="/"
+            label="My work"
+            icon={CircleCheck}
+            count={shell?.due ?? 0}
+            countLabel="due"
+            collapsed={collapsed}
+          />
+        </nav>
+        <Pins collapsed={collapsed} />
+        <Projects collapsed={collapsed} create={(id) => setEntry({ projectId: id })} />
       </Sidebar>
-      <div className="flex h-16 items-center pr-2 pl-4 md:hidden">
+      <div className="flex h-16 items-center gap-2 border-b pr-3 pl-4 md:hidden">
         <WorkspaceMenu account={account} mobile />
-        <Button
-          className="size-11"
-          disabled={!hydrated}
-          variant="ghost"
-          size="icon"
-          aria-label="Search pages"
-          aria-keyshortcuts="Control+k Meta+k"
-          onClick={() => setOpen(true)}
-        >
-          <Search />
-        </Button>
-        <ThemeButton pending={!hydrated || pending} toggle={toggleTheme} />
+        <AccountMenu mobile toggleTheme={toggleTheme} showShortcuts={() => setShortcuts(true)} />
       </div>
-      {error && (
+      {themeFailed && (
         <p
           role="alert"
           className="fixed top-3 right-3 z-50 rounded-md border bg-background p-3 text-destructive shadow-md"
@@ -314,237 +467,76 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-10 flex h-[calc(68px+env(safe-area-inset-bottom))] border-t bg-background pt-1 pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden"
       >
-        {mobile.map(({ to, label, icon: Icon }) => (
-          <Link
-            key={to}
-            search={view?.current ? { project: view.current.id } : {}}
-            to={to}
-            activeOptions={{ exact: true, includeSearch: false }}
-            className="flex flex-1 flex-col items-center justify-center gap-1 text-[11px] text-subtle aria-[current=page]:font-semibold aria-[current=page]:text-brand dark:aria-[current=page]:text-agent"
+        <Link to="/inbox" activeOptions={{ exact: true, includeSearch: false }} className={bar}>
+          <span className="relative">
+            <Inbox size={21} />
+            {!!shell?.unread && (
+              <CountBadge count={shell.unread} className="absolute -top-1 -right-3" />
+            )}
+          </span>
+          Inbox
+        </Link>
+        <Link to="/" activeOptions={{ exact: true, includeSearch: false }} className={bar}>
+          <CircleCheck size={21} />
+          My work
+        </Link>
+        <span className="flex flex-1 items-center justify-center">
+          <Button
+            disabled={!hydrated}
+            aria-label="New issue or todo"
+            className="size-12 rounded-2xl"
+            onClick={() => createHere()}
           >
-            <span className="relative">
-              <Icon size={21} />
-              {to === '/inbox' && (
-                <span className="absolute -top-1 -right-3">
-                  <Unread />
-                </span>
-              )}
-            </span>
-            {label}
-          </Link>
-        ))}
+            <Plus className="size-5" />
+          </Button>
+        </span>
         <button
-          className="flex flex-1 flex-col items-center justify-center gap-1 text-[11px] text-subtle"
-          onClick={() => setMore(true)}
-          aria-expanded={more}
+          type="button"
+          disabled={!hydrated}
+          className={bar}
+          aria-expanded={sheet}
+          onClick={() => setSheet(true)}
         >
-          <Ellipsis size={21} />
-          More
+          <FolderKanban size={21} />
+          Projects
+        </button>
+        <button type="button" disabled={!hydrated} className={bar} onClick={openPalette}>
+          <Search size={21} />
+          Search
         </button>
       </nav>
-      <Sheet open={more} onOpenChange={setMore}>
+      <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent
           side="bottom"
-          className="gap-1 rounded-t-xl px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          className="max-h-[80dvh] gap-2 overflow-y-auto rounded-t-xl px-3 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] [&_a]:h-11"
         >
-          <SheetHeader className="px-2 py-2">
-            <SheetTitle>More</SheetTitle>
+          <SheetHeader className="px-2.5 py-2">
+            <SheetTitle>Projects and pins</SheetTitle>
           </SheetHeader>
-          {[general[0], project[1], settings].map(({ to, icon: Icon, label }) => (
-            <Link
-              className="flex h-12 items-center gap-3 rounded-md px-2 hover:bg-accent"
-              key={to}
-              to={to}
-              search={view?.current ? { project: view.current.id } : {}}
-              onClick={() => setMore(false)}
-            >
-              <Icon size={18} />
-              {label}
-            </Link>
-          ))}
-          {view?.current && view.canManage && (
-            <>
-              <Separator className="my-1" />
-              <div className="flex items-center justify-between px-2 py-2">
-                Project statuses
-                <StatusSettings />
-              </div>
-            </>
-          )}
-          <Separator />
-          <AccountMenu onNavigate={() => setMore(false)} />
+          <Pins onNavigate={() => setSheet(false)} />
+          <Projects
+            mobile
+            create={(id) => setEntry({ projectId: id })}
+            onNavigate={() => setSheet(false)}
+          />
         </SheetContent>
       </Sheet>
-      {open && <CommandPalette close={() => setOpen(false)} />}
+      {palette && (
+        <CommandPalette
+          item={palette.item}
+          create={createHere}
+          toggleTheme={toggleTheme}
+          toggleSidebar={toggle}
+          showShortcuts={() => setShortcuts(true)}
+          close={() => setPalette(undefined)}
+        />
+      )}
+      {entry && (
+        <Suspense fallback={null}>
+          <QuickEntry {...entry} close={() => setEntry(undefined)} />
+        </Suspense>
+      )}
+      {shortcuts && <Shortcuts close={() => setShortcuts(false)} />}
     </>
-  )
-}
-
-type Option = {
-  id: string
-  label: string
-  icon: Page['icon']
-  to: Page['to']
-  search: { project?: string; doc?: string; issue?: string; todo?: string }
-  hash?: string
-  context?: string
-  snippet?: string
-}
-function CommandPalette({ close }: { close: () => void }) {
-  const { account, view } = useProject()
-  const workspaceId = account.active.id
-  const input = useRef<HTMLInputElement>(null)
-  const [value, setValue] = useState('')
-  const [result, setResult] = useState<{ query: string; hits: SearchHit[]; failed?: boolean }>()
-  const query = value.trim()
-  useEffect(() => {
-    if (!query) return
-    let valid = true
-    const timer = window.setTimeout(async () => {
-      try {
-        const hits = await searchContent({ data: { workspaceId, query } })
-        if (valid) setResult({ query, hits })
-      } catch {
-        if (valid) setResult({ query, hits: [], failed: true })
-      }
-    }, 150)
-    return () => {
-      valid = false
-      window.clearTimeout(timer)
-    }
-  }, [query, workspaceId])
-  const matches = (text: string) => text.toLowerCase().includes(query.toLowerCase())
-  const entries: Option[] = pages
-    .filter((page) => matches(page.label))
-    .map((page) => ({
-      ...page,
-      id: page.to,
-      search: view?.current ? { project: view.current.id } : {},
-    }))
-  for (const project of view?.projects ?? []) {
-    if (matches(project.key + ' ' + project.name))
-      entries.push({
-        id: project.id,
-        label: project.name,
-        icon: Folder,
-        context: 'Project · ' + project.key,
-        to: '/',
-        search: { project: project.id },
-      })
-  }
-  const pending = !!query && result?.query !== query
-  const failed = !!query && !pending && result?.failed
-  if (query && !pending)
-    for (const hit of result?.hits ?? []) {
-      const project = hit.projectId ?? undefined
-      const name = view?.projects.find((p) => p.id === project)?.name
-      const kind =
-        hit.kind === 'comment' ? 'Comment' : hit.kind === 'doc' ? 'Doc' : project ? 'Issue' : 'Todo'
-      const option: Option = {
-        id: hit.id,
-        label: hit.key ? hit.key + ' · ' + hit.title : hit.title,
-        icon:
-          hit.kind === 'doc'
-            ? FileText
-            : hit.kind === 'comment'
-              ? MessageSquare
-              : project
-                ? CircleDot
-                : SquareCheck,
-        context: name ? kind + ' · ' + name : kind,
-        snippet: hit.snippet,
-        to: hit.kind === 'doc' ? '/docs' : project ? '/issues' : '/todos',
-        search:
-          hit.kind === 'doc'
-            ? { project, doc: hit.id }
-            : project
-              ? { project, issue: hit.issueId ?? undefined }
-              : { todo: hit.id },
-        hash: hit.kind === 'comment' ? 'comment-' + hit.id : undefined,
-      }
-      entries.push(option)
-    }
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close()
-      }}
-    >
-      <DialogContent
-        showCloseButton={false}
-        initialFocus={input}
-        className="top-[15dvh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[36rem]"
-      >
-        <DialogTitle className="sr-only">Search pages</DialogTitle>
-        <Autocomplete.Root
-          items={entries}
-          filter={null}
-          value={value}
-          onValueChange={setValue}
-          inline
-          open
-          autoHighlight="always"
-          itemToStringValue={(item) => item.label}
-        >
-          <div className="flex items-center gap-2 border-b px-4">
-            <Search className="size-4 text-muted-foreground" />
-            <Autocomplete.Input
-              ref={input}
-              aria-label="Search pages"
-              className="h-12 min-w-0 flex-1 bg-transparent outline-none"
-              maxLength={512}
-              placeholder="Search docs, issues, comments, or pages…"
-            />
-            <DialogClose render={<Button variant="outline" size="xs" aria-label="Close" />}>
-              <Kbd className="bg-transparent px-0 font-mono">Esc</Kbd>
-            </DialogClose>
-          </div>
-          {pending || failed ? (
-            <output className="block p-3 text-xs text-subtle">
-              {failed ? 'Could not search this workspace.' : 'Searching…'}
-            </output>
-          ) : (
-            <Autocomplete.Empty className="py-6 text-center text-subtle empty:hidden">
-              No results
-            </Autocomplete.Empty>
-          )}
-          <Autocomplete.List className="max-h-[55dvh] overflow-auto p-1">
-            {(item: Option) => (
-              <Autocomplete.Item
-                key={item.id}
-                value={item}
-                className="flex cursor-pointer items-center gap-2 rounded-md p-2 data-highlighted:bg-accent"
-                render={
-                  <Link
-                    to={item.to}
-                    search={item.search}
-                    hash={item.hash}
-                    onClick={close}
-                    tabIndex={-1}
-                  />
-                }
-              >
-                <item.icon size={16} className="shrink-0 text-subtle" />
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate">{item.label}</span>
-                  {item.snippet && (
-                    <span className="truncate text-xs text-subtle">{item.snippet}</span>
-                  )}
-                </span>
-                {item.context && (
-                  <span className="max-w-[35%] truncate text-xs text-subtle">{item.context}</span>
-                )}
-                {item.id === '/todos' && (
-                  <Kbd aria-hidden className="ml-auto bg-transparent px-0 text-[11px]">
-                    Alt T
-                  </Kbd>
-                )}
-              </Autocomplete.Item>
-            )}
-          </Autocomplete.List>
-        </Autocomplete.Root>
-      </DialogContent>
-    </Dialog>
   )
 }

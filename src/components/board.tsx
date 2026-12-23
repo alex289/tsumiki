@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   DndContext,
@@ -39,6 +39,7 @@ export function Card({ issue }: { issue: Issue }) {
 }
 const cardClass = 'block w-full text-left rounded-lg border p-3 bg-card shadow-xs'
 function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
+  const { peek } = useSearch({ from: '__root__' })
   const drag = useDraggable({ id: issue.id, disabled: !!issue.external })
   const drop = useDroppable({ id: issue.id, data: { card: true } })
   return (
@@ -53,8 +54,11 @@ function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
           cardClass,
           !issue.external && 'touch-none cursor-grab!',
           'hover:border-brand focus-visible:border-brand',
+          peek === issue.id && 'border-brand',
           drag.isDragging && 'opacity-35',
         )}
+        data-item={issue.id}
+        aria-label={issue.key + ' ' + issue.title}
         onClick={open}
         {...(!issue.external && drag.attributes)}
         {...drag.listeners}
@@ -181,7 +185,7 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
         <output className="block px-6 pt-5 text-subtle">
           {view?.issues.length
             ? 'No issues match these filters. Clear the filters to see all issues.'
-            : 'No issues yet. Press C or select New issue to add the first card.'}
+            : 'No issues yet. Press C or select New to add the first card.'}
         </output>
       )}
       <DndContext
@@ -201,7 +205,11 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
               status={status}
               items={issues.filter((i) => i.statusId === status.id)}
               open={(i) =>
-                navigate({ to: '/issues', search: { project: i.projectId!, issue: i.id } })
+                navigate({
+                  to: '.',
+                  search: (old) => ({ ...old, todo: undefined, peek: i.id }),
+                  resetScroll: false,
+                })
               }
             />
           ))}

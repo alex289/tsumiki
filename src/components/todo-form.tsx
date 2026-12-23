@@ -9,7 +9,19 @@ import { Modal } from './ui/modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { priorities, todoFields } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
-export type Todo = ProjectView['todos'][number]
+export type Todo = Pick<
+  ProjectView['todos'][number],
+  | 'id'
+  | 'title'
+  | 'priority'
+  | 'effort'
+  | 'assigneeId'
+  | 'labels'
+  | 'recurrence'
+  | 'reminders'
+  | 'dueAt'
+  | 'dueDate'
+>
 
 const priorityItems = priorities.map((p) => ({ value: p, label: p }))
 

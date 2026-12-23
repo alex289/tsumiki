@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
 import { Sketch, SketchOpen } from './sketches'
 import { Diagram } from './diagram'
+import { IssueLink } from './issue-link'
 import { Link } from '@tanstack/react-router'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -18,7 +19,7 @@ function WikiChip({ target }: { target: WikiTarget }) {
       {target.title}
     </Link>
   ) : (
-    <Link className={style} to="/issues" search={{ project: target.projectId, issue: target.id }}>
+    <IssueLink className={style} projectId={target.projectId} issueId={target.id}>
       <span
         className="size-2 shrink-0 rounded-full self-center"
         style={{ background: target.color }}
@@ -26,7 +27,7 @@ function WikiChip({ target }: { target: WikiTarget }) {
       <span className="font-mono text-xs">{target.key}</span>
       <span className="truncate">{target.title}</span>
       <span className="text-xs text-subtle">{target.status}</span>
-    </Link>
+    </IssueLink>
   )
 }
 

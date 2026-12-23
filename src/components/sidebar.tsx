@@ -1,14 +1,12 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { Link, useHydrated } from '@tanstack/react-router'
+import { useHydrated } from '@tanstack/react-router'
 import { cn } from '../lib/utils'
 import { sidebarWidth, type SidebarPreference } from '../lib/sidebar'
 import { Separator } from './ui/separator'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import mark from '../../docs/brand/tsumiki-mark.svg'
-import darkMark from '../../docs/brand/tsumiki-mark-dark.svg'
 
 export function SidebarHint({ label, children }: { label?: ReactNode; children: ReactElement }) {
   if (!label) return children
@@ -37,7 +35,17 @@ export function useSidebar(initial: SidebarPreference) {
   }
 }
 
-export function Sidebar({ sidebar, children }: { sidebar: SidebarState; children: ReactNode }) {
+export function Sidebar({
+  sidebar,
+  header,
+  footer,
+  children,
+}: {
+  sidebar: SidebarState
+  header: ReactNode
+  footer: ReactNode
+  children: ReactNode
+}) {
   const hydrated = useHydrated()
   const { collapsed, width, toggle, resize } = sidebar
   const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
@@ -56,20 +64,9 @@ export function Sidebar({ sidebar, children }: { sidebar: SidebarState; children
       )}
       style={{ width: collapsed ? 64 : current }}
     >
-      <div className="flex h-full flex-col gap-3 overflow-x-hidden overflow-y-auto px-3 pt-3 pb-2 [&>*]:shrink-0">
-        <div
-          className={cn('flex h-10 items-center', collapsed ? 'justify-center' : 'justify-between')}
-        >
-          {!collapsed && (
-            <Link
-              to="/"
-              className="flex items-center gap-2 pl-2.5 text-lg font-semibold tracking-[-0.03em]"
-            >
-              <img src={mark} width={22} height={22} className="dark:hidden" alt="" />
-              <img src={darkMark} width={22} height={22} className="hidden dark:block" alt="" />
-              tsumiki
-            </Link>
-          )}
+      <div className="flex h-full flex-col gap-3 overflow-x-hidden overflow-y-auto px-3 pt-2.5 pb-2 [&>*]:shrink-0">
+        <div className={cn('flex items-center gap-1', collapsed && 'flex-col')}>
+          <div className={cn('min-w-0', collapsed ? 'w-full' : 'flex-1')}>{header}</div>
           <SidebarHint
             label={
               <>
@@ -92,6 +89,7 @@ export function Sidebar({ sidebar, children }: { sidebar: SidebarState; children
           </SidebarHint>
         </div>
         {children}
+        <div className="sticky bottom-0 mt-auto min-w-0 bg-muted pt-2">{footer}</div>
       </div>
       {!collapsed && (
         <Separator

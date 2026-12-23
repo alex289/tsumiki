@@ -4,7 +4,7 @@ import { DocEditor } from '../components/doc-editor'
 import { createFileRoute } from '@tanstack/react-router'
 import { FileText } from 'lucide-react'
 import { DocActions, DocTree } from '../components/doc-tree'
-import { Page, EmptyState } from '../components/page'
+import { EmptyState, ProjectPage } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
 
 export const Route = createFileRoute('/docs')({ component: Docs })
@@ -17,9 +17,8 @@ function Docs() {
     return <DocEditor key={item.id} item={item} project={view.current} nodes={library.nodes} />
 
   return (
-    <Page
-      title="Docs"
-      project
+    <ProjectPage
+      section="docs"
       actions={
         library && (
           <>
@@ -59,6 +58,6 @@ function Docs() {
           )}
         </div>
       )}
-    </Page>
+    </ProjectPage>
   )
 }

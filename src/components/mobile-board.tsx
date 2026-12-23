@@ -1,14 +1,12 @@
-import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { useProject } from './projects'
-import type { useFilters } from './filters'
 import { Card } from './board'
-import { IssueForm } from './issue-form'
-import { Button } from './ui/button'
+import { IssueForm, type Issue } from './issue-form'
+import { IssueLink } from './issue-link'
 import { cn } from '../lib/utils'
 
-export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilters>) {
+export function MobileBoard({ issues }: { issues: Issue[] }) {
   const { view } = useProject()
   const [selected, setSelected] = useState('')
   const [creating, setCreating] = useState(false)
@@ -26,10 +24,10 @@ export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilt
   const cards = issues.filter((i) => i.statusId === status.id)
   const index = statuses.indexOf(status)
   return (
-    <div className="flex flex-col h-[calc(100dvh-132px-env(safe-area-inset-bottom))]">
+    <div>
       <nav
         aria-label="Status"
-        className="flex gap-2 overflow-x-auto px-4 pt-1 pb-2.5 [scrollbar-width:none] shrink-0"
+        className="flex gap-2 overflow-x-auto px-4 pt-3 pb-2.5 [scrollbar-width:none] shrink-0"
       >
         {statuses.map((s) => (
           <button
@@ -67,7 +65,7 @@ export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilt
       <section
         key={status.id}
         aria-label={status.name}
-        className="overflow-y-auto grow touch-pan-y bg-muted border-t px-4 pb-24 pt-4"
+        className="min-h-[50dvh] touch-pan-y bg-muted border-t px-4 pb-6 pt-4"
         onTouchStart={(e) => {
           const touch = e.touches[0]
           start.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null
@@ -87,11 +85,9 @@ export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilt
         }}
       >
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h1 className="font-semibold text-[15px] wrap-anywhere">{status.name}</h1>
+          <h2 className="font-semibold text-[15px] wrap-anywhere">{status.name}</h2>
           <span className="text-xs text-subtle shrink-0 ml-auto">Swipe statuses</span>
-          {button}
         </div>
-        {panel}
         <div className="grid gap-2.5">
           {!cards.length && (
             <p className="py-2 text-subtle text-center">
@@ -101,14 +97,15 @@ export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilt
             </p>
           )}
           {cards.map((i) => (
-            <Link
+            <IssueLink
               className="block rounded-xl p-3.5 border bg-card shadow-xs"
-              to="/issues"
-              search={{ project: i.projectId!, issue: i.id }}
+              data-item={i.id}
+              projectId={i.projectId!}
+              issueId={i.id}
               key={i.id}
             >
               <Card issue={i} />
-            </Link>
+            </IssueLink>
           ))}
           <button
             type="button"
@@ -119,14 +116,6 @@ export function MobileBoard({ issues, button, panel }: ReturnType<typeof useFilt
           </button>
         </div>
       </section>
-      <Button
-        aria-label="New issue"
-        size="icon"
-        className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] right-4 size-14 rounded-[18px] shadow-lg"
-        onClick={() => setCreating(true)}
-      >
-        <Plus className="size-5" />
-      </Button>
       {creating && <IssueForm initialStatus={status.id} close={() => setCreating(false)} />}
     </div>
   )
