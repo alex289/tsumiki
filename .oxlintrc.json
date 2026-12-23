@@ -1,5 +1,5 @@
 {
-  "ignorePatterns": ["src/routeTree.gen.ts", "docs/mockups/**"],
+  "ignorePatterns": ["src/routeTree.gen.ts"],
   "plugins": ["typescript", "react", "jsx-a11y"],
   "rules": { "typescript/no-explicit-any": "error" }
 }
