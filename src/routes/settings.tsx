@@ -1,7 +1,8 @@
 import { Calendar } from '../components/calendar'
 import { NotificationSettings } from '../components/notification-settings'
 import { createFileRoute, useLoaderData, useRouter, useHydrated } from '@tanstack/react-router'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { CreateWorkspace } from '../components/create-workspace'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Copy, Plus, UserPlus, X } from 'lucide-react'
 import { SettingsNav, useSettingsSection } from '../components/settings-nav'
 import { TimePicker } from '../components/time-picker'
@@ -49,6 +50,8 @@ function Settings() {
   const section = useSettingsSection()
   const { account, policy } = useLoaderData({ from: '__root__' })
   const router = useRouter()
+  const createTrigger = useRef<HTMLButtonElement>(null)
+  const [create, setCreate] = useState(false)
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
   const [pending, setPending] = useState(false)
@@ -439,22 +442,16 @@ function Settings() {
                 </>
               )}
             </Section>
-            <Section title="Create a shared workspace" id="create-workspace">
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(event) => submit(event, 'create')}
-              >
-                <div className="grid flex-1 gap-1.5">
-                  <Label htmlFor="workspace-name">Workspace name</Label>
-                  <Input name="name" id="workspace-name" required maxLength={100} />
-                </div>
-                <Button className={buttonClass} disabled={pending} type="submit">
-                  <Plus />
-                  Create workspace
-                </Button>
-              </form>
-              {feedback('create')}
-            </Section>
+            <Button
+              id="create-workspace"
+              ref={createTrigger}
+              variant="outline"
+              className="justify-self-start"
+              onClick={() => setCreate(true)}
+            >
+              <Plus /> Create workspace
+            </Button>
+            {create && <CreateWorkspace trigger={createTrigger} close={() => setCreate(false)} />}
           </>
         )}
       </fieldset>

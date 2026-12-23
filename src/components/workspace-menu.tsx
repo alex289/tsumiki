@@ -1,7 +1,8 @@
 import { useProject, useSwitchProject } from './projects'
 import { useHydrated, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Check, ChevronsUpDown, Plus, UserPlus } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { CreateWorkspace, enterWorkspace } from './create-workspace'
 import { updateAccount } from '../lib/account'
 import type { Account } from '../server/domain/workspaces'
 import {
@@ -43,6 +44,8 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
   const current = mobile && projectPage ? view?.current : null
   const hydrated = useHydrated()
   const navigate = useNavigate()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [create, setCreate] = useState(false)
   const [error, setError] = useState(false)
   const active = account.workspaces.find((w) => w.id === account.active.id)!
   async function switchTo(workspaceId: string) {
@@ -50,11 +53,7 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
       if (saveDocumentRef.current && !(await saveDocumentRef.current())) return
       const result = await updateAccount({ data: { action: 'switch', workspaceId } })
       if (result.error) setError(true)
-      // The consent page needs its signed request after the switch.
-      else
-        location.replace(
-          location.pathname + (location.pathname === '/authorize' ? location.search : ''),
-        )
+      else enterWorkspace()
     } catch {
       setError(true)
     }
@@ -63,6 +62,7 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
     <div className="min-w-0 max-md:flex-1">
       <DropdownMenu>
         <DropdownMenuTrigger
+          ref={trigger}
           disabled={!hydrated}
           aria-label={
             current
@@ -127,10 +127,7 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="gap-2.5 p-2"
-            onClick={() => navigate({ to: '/settings', hash: 'create-workspace' })}
-          >
+          <DropdownMenuItem className="gap-2.5 p-2" onClick={() => setCreate(true)}>
             <Plus size={16} />
             Create workspace
           </DropdownMenuItem>
@@ -145,6 +142,7 @@ export function WorkspaceMenu({ account, mobile = false }: { account: Account; m
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {create && <CreateWorkspace trigger={trigger} close={() => setCreate(false)} />}
       {error && (
         <p role="alert" className="mt-1 text-xs text-destructive">
           Unable to switch workspaces.

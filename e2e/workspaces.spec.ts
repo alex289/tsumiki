@@ -11,9 +11,15 @@ test('two accounts can share a workspace and switch back to Personal', async ({
   await register(page, email)
   await page.getByRole('button', { name: 'Switch workspace, Personal' }).click()
   await page.getByRole('menuitem', { name: 'Create workspace' }).click()
-  await page.getByLabel('Workspace name').fill('Open Source')
+  const dialog = page.getByRole('dialog', { name: 'Create workspace' })
+  await expect(dialog.getByLabel('Workspace name')).toBeFocused()
+  await expect(page).toHaveURL('/')
+  await dialog.getByLabel('Workspace name').fill('Open Source')
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await expect(page.getByRole('button', { name: 'Switch workspace, Open Source' })).toBeVisible()
+  await expect(page).toHaveURL('/')
+  await page.getByRole('button', { name: 'Switch workspace, Open Source' }).click()
+  await page.getByRole('menuitem', { name: 'Invite members' }).click()
   await page.getByLabel('Invite by email address').fill(partner)
   await page.getByRole('button', { name: 'Create invite link' }).click()
   const link = await page.getByLabel('Share this link', { exact: false }).inputValue()
@@ -85,6 +91,9 @@ test('an owner cancels an invitation and removes a member who has the app open',
   await page.getByLabel('Workspace name').fill('Team')
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await expect(page.getByRole('button', { name: 'Switch workspace, Team' })).toBeVisible()
+  await expect(page).toHaveURL('/')
+  await page.getByRole('button', { name: 'Switch workspace, Team' }).click()
+  await page.getByRole('menuitem', { name: 'Invite members' }).click()
   const invite = async () => {
     await page.getByLabel('Invite by email address').fill(partner)
     await page.getByRole('button', { name: 'Create invite link' }).click()
@@ -110,4 +119,21 @@ test('an owner cancels an invitation and removes a member who has the app open',
   } finally {
     await guest.close()
   }
+})
+
+test('canceling workspace creation keeps the current page and restores focus on mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await register(page, crypto.randomUUID() + '@example.org')
+  await page.getByRole('link', { name: 'Todos' }).click()
+  const trigger = page.getByRole('button', { name: 'Switch workspace, Personal' })
+  await trigger.click()
+  await page.getByRole('menuitem', { name: 'Create workspace' }).click()
+  await page.getByLabel('Workspace name').fill('  ')
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Enter a workspace name.')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await expect(page).toHaveURL('/todos')
 })
