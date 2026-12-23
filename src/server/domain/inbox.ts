@@ -73,7 +73,7 @@ export function inboxView(db: Database, grant: ProjectAccess, include = false) {
         .orderBy(desc(notification.createdAt), notification.id)
         .all()
     : []
-  return { entries, unread }
+  return { entries, unread, inboxLoaded: include }
 }
 export async function inboxAction(ctx: Context, workspaceId: string, command: InboxCommand) {
   const grant = await access(ctx, workspaceId)

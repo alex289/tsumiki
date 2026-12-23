@@ -815,3 +815,23 @@ export const savedView = sqliteTable(
   },
   (t) => [index('project_views').on(t.workspaceId, t.projectId, t.userId)],
 )
+
+// Shortcuts in one person's sidebar. Deleting the target also removes them.
+export const pin = sqliteTable(
+  'pin',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    viewId: text('view_id').references(() => savedView.id, { onDelete: 'cascade' }),
+    docId: text('doc_id').references(() => doc.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('pin_target', sql`(${t.viewId} is null) <> (${t.docId} is null)`),
+    uniqueIndex('pin_view').on(t.workspaceId, t.userId, t.viewId),
+    uniqueIndex('pin_doc').on(t.workspaceId, t.userId, t.docId),
+  ],
+)

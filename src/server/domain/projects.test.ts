@@ -384,7 +384,7 @@ test('inbox follows member workspaces and watchers while reads and reminders sta
   )
 })
 
-test('My issues shows only my assignments across memberships and rejects foreign scopes', async () => {
+test('My work shows only my open issues across memberships and rejects foreign scopes', async () => {
   const { a, b } = await projects()
   const personal = await a.add('My private issue')
   await b.add('Hidden')
@@ -402,9 +402,23 @@ test('My issues shows only my assignments across memberships and rejects foreign
     projectId,
     fields: { ...a.fields, statusId, assigneeId: null },
   })
-  const result = await projectView(a.ctx, { workspaceId, assigned: true })
-  expect(result.assigned?.map((i) => i.id).sort()).toEqual([personal, shared].sort())
-  await expect(projectView(b.ctx, { workspaceId, assigned: true })).rejects.toThrow(WorkspaceError)
+  const ids = async () =>
+    (await projectView(a.ctx, { workspaceId, work: true })).work!.items.map((i) => i.id).sort()
+  expect(await ids()).toEqual([personal, shared].sort())
+  await expect(projectView(b.ctx, { workspaceId, work: true })).rejects.toThrow(WorkspaceError)
+  const other = await projectView(b.ctx, { workspaceId: b.workspaceId, work: true })
+  expect(other.work!.items.map((i) => i.title)).toEqual(['Hidden'])
+  const view = await projectView(a.ctx, { workspaceId, issueId: shared })
+  expect(view.current?.id).toBe(projectId)
+  expect(view.detail?.issueId).toBe(shared)
+  expect(view.openIssues).toEqual({ [projectId]: 2 })
+  await projectAction(a.ctx, workspaceId, {
+    action: 'update',
+    projectId,
+    issueId: shared,
+    fields: { statusId: view.statuses.find((s) => s.category === 'Done')!.id },
+  })
+  expect(await ids()).toEqual([personal])
 })
 
 test('invitations, document mentions and agent actions reach their intended recipients only', async () => {

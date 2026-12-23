@@ -1,5 +1,7 @@
 import { repeatTodo } from './repeat'
 import { projectViews } from './views'
+import { pinView } from './pins'
+import { dueCount, workView } from './work'
 import { wikiTargets, backlinks, indexLinks } from './wiki'
 import { docView } from './docs'
 import { inboxView } from './inbox'
@@ -9,7 +11,7 @@ import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, desc } from 'drizzle-orm'
+import { and, count, eq, notInArray } from 'drizzle-orm'
 import { project, status, issue, externalReference, sketch } from '../db/schema'
 import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
 import {
@@ -23,7 +25,7 @@ import {
 export type { ProjectAccess } from './workspaces'
 export async function projectView(
   ctx: Context,
-  { workspaceId, projectId, issueId, todos, inbox, docs, docId, assigned }: ProjectQuery,
+  { workspaceId, projectId, issueId, todos, inbox, docs, docId, work }: ProjectQuery,
 ) {
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
@@ -33,7 +35,16 @@ export async function projectView(
     .where(eq(project.workspaceId, workspaceId))
     .orderBy(project.createdAt)
     .all()
-  const current = projectId ? projects.find((p) => p.id === projectId) : projects[0]
+  // An issue shown beside another page names only itself.
+  const target =
+    projectId ??
+    (issueId &&
+      db
+        .select({ id: issue.projectId })
+        .from(issue)
+        .where(and(eq(issue.workspaceId, workspaceId), eq(issue.id, issueId)))
+        .get()?.id)
+  const current = target ? projects.find((p) => p.id === target) : projects[0]
   const statuses = current
     ? db
         .select()
@@ -53,40 +64,10 @@ export async function projectView(
       ? backlinks(db, grant, issueKey)
       : []
   return {
-    assigned: assigned
-      ? db
-          .select({
-            id: issue.id,
-            workspaceId: issue.workspaceId,
-            title: issue.title,
-            key: issue.key,
-            projectId: project.id,
-            project: project.name,
-            status: status.name,
-            color: status.color,
-          })
-          .from(issue)
-          .innerJoin(
-            project,
-            and(eq(project.id, issue.projectId), eq(project.workspaceId, issue.workspaceId)),
-          )
-          .innerJoin(
-            status,
-            and(
-              eq(status.id, issue.statusId),
-              eq(status.workspaceId, issue.workspaceId),
-              eq(status.projectId, project.id),
-            ),
-          )
-          .where(
-            and(
-              inArray(issue.workspaceId, accessibleIds(db, grant.actor)),
-              eq(issue.assigneeId, grant.actor),
-            ),
-          )
-          .orderBy(desc(issue.updatedAt), issue.id)
-          .all()
-      : null,
+    work: work ? workView(db, grant) : null,
+    due: dueCount(db, grant),
+    pins: pinView(db, grant),
+    openIssues: openIssues(db, workspaceId),
     backlinks: links,
     targets: current && (docs || detail) ? wikiTargets(db, grant, current.id) : [],
     library,
@@ -116,6 +97,18 @@ export async function projectView(
     ...data,
     detail,
   }
+}
+function openIssues(db: Context['db'], workspaceId: string) {
+  const rows = db
+    .select({ projectId: status.projectId, value: count() })
+    .from(issue)
+    .innerJoin(status, and(eq(status.id, issue.statusId), eq(status.workspaceId, workspaceId)))
+    .where(
+      and(eq(issue.workspaceId, workspaceId), notInArray(status.category, ['Done', 'Cancelled'])),
+    )
+    .groupBy(status.projectId)
+    .all()
+  return Object.fromEntries(rows.map((row) => [row.projectId, row.value]))
 }
 export type ProjectView = Awaited<ReturnType<typeof projectView>>
 

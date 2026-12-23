@@ -3,7 +3,7 @@ import { ruleSchema } from './reminders.ts'
 import { z } from 'zod'
 export const id = z.string().min(1).max(128)
 export const projectQuery = z.object({
-  assigned: z.boolean().optional(),
+  work: z.boolean().optional(),
   docs: z.boolean().optional(),
   docId: id.optional(),
   inbox: z.boolean().optional(),
@@ -16,6 +16,7 @@ export const projectSearch = z.object({
   saved: id.optional().catch(undefined),
   doc: id.optional().catch(undefined),
   todo: id.optional().catch(undefined),
+  peek: id.optional().catch(undefined),
   project: id.optional().catch(undefined),
   issue: id.optional().catch(undefined),
 })
@@ -76,7 +77,12 @@ export const projectCommand = z.discriminatedUnion('action', [
     name: z.string().trim().min(1).max(64),
     color,
   }),
-  z.strictObject({ action: z.literal('issue'), projectId: id, fields: issueFields }),
+  z.strictObject({
+    action: z.literal('issue'),
+    projectId: id,
+    // Without a status, the issue starts in the first Todo status of its project.
+    fields: issueFields.extend({ statusId: id.optional() }),
+  }),
   z.strictObject({
     action: z.literal('update'),
     projectId: id,
@@ -106,6 +112,14 @@ export const projectCommand = z.discriminatedUnion('action', [
 export const projectRequest = z.strictObject({ workspaceId: id, command: projectCommand })
 export type Command = z.infer<typeof projectCommand>
 export type ProjectQuery = z.infer<typeof projectQuery>
+
+export const pinCommand = z.strictObject({
+  kind: z.enum(['view', 'doc']),
+  targetId: id,
+  pinned: z.boolean(),
+})
+export const pinRequest = z.strictObject({ workspaceId: id, command: pinCommand })
+export type PinCommand = z.infer<typeof pinCommand>
 
 export const inboxCommand = z.discriminatedUnion('action', [
   z.strictObject({

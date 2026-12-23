@@ -114,19 +114,7 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
     const todo = tx.select().from(issue).where(source).get()
     if (!todo) throw new WorkspaceError('Todo not found.')
     validateEffort(current, todo.effort)
-    const first = tx
-      .select()
-      .from(status)
-      .where(
-        and(
-          eq(status.workspaceId, workspaceId),
-          eq(status.projectId, projectId),
-          eq(status.category, 'Todo'),
-        ),
-      )
-      .orderBy(status.position)
-      .get()
-    if (!first) throw new WorkspaceError('This project needs a Todo status.')
+    const first = todoStatus(tx, workspaceId, projectId)
     const last = tx
       .select({ rank: issue.rank })
       .from(issue)
@@ -182,6 +170,7 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
       throw new WorkspaceError('Fields managed by the source are read-only.')
   }
   normalizeDue(values)
+  if (command.action === 'issue') values.statusId ??= todoStatus(tx, workspaceId, projectId).id
   const { effort, statusId, assigneeId } = values
   if (
     statusId &&
@@ -226,7 +215,7 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
     rank = generateKeyBetween(left?.rank ?? null, right?.rank ?? null)
   }
   if (command.action === 'issue') {
-    const { title, body, statusId, priority, effort, assigneeId } = command.fields
+    const { title, body, priority, effort, assigneeId } = command.fields
     tx.insert(issue)
       .values({
         id,
@@ -264,6 +253,23 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
   )
   replaceLabels(tx, workspaceId, id, labelIds)
   return id
+}
+
+function todoStatus(tx: Tx, workspaceId: string, projectId: string) {
+  const first = tx
+    .select()
+    .from(status)
+    .where(
+      and(
+        eq(status.workspaceId, workspaceId),
+        eq(status.projectId, projectId),
+        eq(status.category, 'Todo'),
+      ),
+    )
+    .orderBy(status.position)
+    .get()
+  if (!first) throw new WorkspaceError('This project needs a Todo status.')
+  return first
 }
 
 function validateAssignment(

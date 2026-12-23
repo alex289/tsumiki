@@ -4,7 +4,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { context } from '../server/context'
 import { projectAction, projectView } from '../server/domain/projects'
 import { WorkspaceError } from '../server/domain/workspaces'
-import { projectQuery, projectRequest } from './project'
+import { changePin } from '../server/domain/pins'
+import { pinRequest, projectQuery, projectRequest } from './project'
 
 export const getProject = createServerFn({ method: 'GET' })
   .validator(projectQuery)
@@ -18,6 +19,19 @@ export const changeProject = createServerFn({ method: 'POST' })
       // Database errors include the statement and its values.
       return {
         error: error instanceof WorkspaceError ? error.message : 'Could not save your changes.',
+      }
+    }
+  })
+
+export const savePin = createServerFn({ method: 'POST' })
+  .validator(pinRequest)
+  .handler(async ({ data }): Promise<{ error?: string }> => {
+    try {
+      await changePin(context(), data.workspaceId, data.command)
+      return {}
+    } catch (error) {
+      return {
+        error: error instanceof WorkspaceError ? error.message : 'Could not change your pins.',
       }
     }
   })
