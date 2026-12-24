@@ -22,7 +22,7 @@ import {
 } from '../components/ui/select'
 import { Segments, Segment } from '../components/ui/segments'
 import { updateAccount } from '../lib/account'
-import { actionSchema, themes, registrationModes } from '../lib/workspace'
+import { actionSchema, passkeyStatus, themes, registrationModes } from '../lib/workspace'
 
 export const Route = createFileRoute('/settings')({ component: Settings })
 
@@ -167,9 +167,9 @@ function Settings() {
               <Calendar workspaceId={active.id} enabled={account.calendarEnabled} />
             </Section>
             <Section title="Login & OIDC">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-3">
                 <span>Email and passkey</span>
-                <span className="text-subtle">Enabled</span>
+                <span className="shrink-0 text-subtle">{passkeyStatus(policy)}</span>
               </div>
               {policy.providers.length ? (
                 policy.providers.map((provider) => (

@@ -66,7 +66,7 @@ OIDC is optional, so nobody without their own identity provider is locked out.
 - **Accounts:** An account belongs to the method it was created with. The same email address at another provider does not open it.
 - **Profile image:** If the OIDC provider supplies an image, it replaces the initials. Every sign-in refreshes it. The browser loads it directly from the provider.
 - **First start:** The first registered user becomes instance admin. In `invite` mode the first admin must enter the one-time token from `TSUMIKI_SETUP_TOKEN`. After that, only invitations work.
-- **Registration mode:** open, invite only or OIDC only. If `TSUMIKI_REGISTRATION` is set, it applies and the settings only display it. Without it, the instance admin chooses the mode in the settings, starting with invite only.
+- **Registration mode:** open, invite only or OIDC only. If `TSUMIKI_REGISTRATION` is set, it applies and the settings only display it. Without it, the instance admin chooses the mode in the settings, starting with invite only. OIDC only blocks new passkey accounts, while existing ones can still sign in. The settings show email and passkey as disabled if no such account exists.
 - **Roles:** owner, admin and member per workspace.
 - **Project management:** Owners and admins manage projects and statuses and rename projects. The project key stays the same. All members can edit issues, labels, relations and comments.
 - **Removing members:** Owners remove admins and members, admins remove only members. Owners cannot be removed. Access ends immediately, including API keys, agent connections and reminders in the workspace, and the person's open invitations expire. Issues, docs, comments and assignments stay. Connectors they set up pass to whoever removes them.

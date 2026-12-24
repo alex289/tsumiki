@@ -2,6 +2,15 @@ import { minutes, clockTime } from './reminders.ts'
 import { z } from 'zod'
 export const themes = ['system', 'light', 'dark'] as const
 export const registrationModes = ['open', 'invite', 'oidc-only'] as const
+
+// OIDC-only blocks new passkey accounts, but existing ones can still sign in.
+export function passkeyStatus(policy: {
+  mode: (typeof registrationModes)[number]
+  passkeys: boolean
+}) {
+  if (policy.mode !== 'oidc-only') return 'Enabled'
+  return policy.passkeys ? 'Existing accounts only' : 'Disabled'
+}
 const id = z.string().trim().min(1).max(128)
 const name = z.string().trim().min(1).max(100)
 const role = z.enum(['admin', 'member'])
