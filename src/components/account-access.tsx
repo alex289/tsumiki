@@ -8,6 +8,7 @@ import {
   WebAuthnError,
 } from '@simplewebauthn/browser'
 import { z } from 'zod'
+import { BlockScene } from './block-scene'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
@@ -41,13 +42,14 @@ export function AccountAccess({ view, children }: { view: View; children: React.
   }, [])
   if (view.account && !invite) return children
   return (
-    <main className="grid min-h-dvh place-items-center bg-muted p-5">
+    <main className="grid min-h-dvh place-items-center p-5">
       <div className="w-full max-w-[390px]">
         <div className="mb-7 flex items-center justify-center gap-2.5 text-[22px] font-semibold tracking-[-0.03em]">
           <img alt="" src={icon} width={34} height={34} />
           tsumiki
         </div>
-        <Card className="py-0 shadow-xs">
+        <Card className="gap-0 py-0 shadow-xs">
+          <BlockScene />
           <CardContent className="p-7">
             {view.account && invite ? (
               <AcceptInvite email={view.account.email} invite={invite} />

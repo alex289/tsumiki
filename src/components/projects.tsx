@@ -240,7 +240,7 @@ export function ProjectTile({ id, large }: { id: string; large?: boolean }) {
     <span
       aria-hidden
       className={cn(
-        'grid shrink-0 place-items-center font-sans font-semibold text-white',
+        'grid shrink-0 place-items-center font-sans font-semibold text-white shadow-block',
         large ? 'size-6 rounded-md text-xs' : 'size-[18px] rounded-[5px] text-[10px]',
       )}
       style={{ background: tiles[Math.max(index, 0) % tiles.length] }}

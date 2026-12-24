@@ -26,7 +26,7 @@ function WorkspaceLabel({
 }) {
   return (
     <>
-      <span className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-border text-[11px] font-semibold">
+      <span className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-brand/12 text-[11px] font-semibold text-agent">
         {workspace.name.slice(0, 2).toUpperCase()}
       </span>
       {!compact && (
@@ -89,13 +89,13 @@ export function WorkspaceMenu({
                 : 'Switch workspace, ' + active.name
             }
             className={cn(
-              'flex h-11 w-full items-center gap-2.5 bg-background transition-colors md:rounded-md md:border md:hover:border-divider md:aria-expanded:border-divider',
+              'flex h-11 w-full items-center gap-2.5 transition-colors md:bg-background md:rounded-md md:border md:hover:border-divider md:aria-expanded:border-divider',
               collapsed ? 'justify-center' : 'md:px-2.5',
             )}
           >
             {current ? (
               <>
-                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white">
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white shadow-block">
                   {current.key[0]}
                 </span>
                 <span className="min-w-0 text-left leading-tight">

@@ -38,7 +38,7 @@ function IssueList() {
                 : 'No issues yet. Press C to create one.'}
             </EmptyState>
           ) : (
-            <div className="p-2 md:px-4 md:py-3">
+            <div className="grid gap-4 p-3 md:p-6">
               {view.statuses.map((status) => {
                 const rows = issues.filter((i) => i.statusId === status.id)
                 const closed = status.category === 'Done' || status.category === 'Cancelled'

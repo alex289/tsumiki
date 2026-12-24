@@ -1,9 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { CircleCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { WorkHeader } from '../components/work-header'
 import { ItemGroup, ItemRow } from '../components/item-row'
 import { useItems } from '../components/item-actions'
-import { EmptyState, Page } from '../components/page'
+import { EmptyState } from '../components/page'
 import { useProject } from '../components/projects'
 import { Badge } from '../components/ui/badge'
 import { useNow } from '../components/use-now'
@@ -46,18 +47,34 @@ function MyWork() {
       setFailed(true)
     }
   }
-  const open = workGroups.slice(0, 7).some((name) => groups.has(name))
+  const size = (...names: (typeof workGroups)[number][]) =>
+    names.reduce((sum, name) => sum + (groups.get(name)?.length ?? 0), 0)
+  const open = size(...workGroups.slice(0, 7))
   return (
-    <Page title="My work" hint="Issues and todos from all your workspaces">
+    <div className="mx-auto grid max-w-[1008px] gap-4 p-3 md:p-6">
+      <WorkHeader
+        date={now.toLocaleDateString('en-GB', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          timeZone: zone,
+        })}
+        stats={[
+          { label: 'Open', value: work && open },
+          { label: 'Overdue', value: work && size('Overdue'), dot: 'bg-destructive' },
+          { label: 'Today', value: work && size('Today'), dot: 'bg-in-progress' },
+          { label: 'This week', value: work && size('This week'), dot: 'bg-brand' },
+        ]}
+      />
       {failed && (
-        <p role="alert" className="p-4 text-destructive">
+        <p role="alert" className="px-1 text-destructive">
           Could not open this item. Check your workspace access and try again.
         </p>
       )}
       {!work ? (
-        <output className="block p-5 text-subtle">Loading your work…</output>
+        <output className="block px-1 text-subtle">Loading your work…</output>
       ) : (
-        <div className="mx-auto max-w-[960px] p-2 md:px-5 md:py-4">
+        <>
           {!open && (
             <EmptyState icon={CircleCheck}>
               Nothing to do right now. Press C to add a todo or an issue.
@@ -123,8 +140,8 @@ function MyWork() {
               </ItemGroup>
             )
           })}
-        </div>
+        </>
       )}
-    </Page>
+    </div>
   )
 }

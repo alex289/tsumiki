@@ -20,6 +20,7 @@ test('one line creates issues and todos that share the same list', async ({ page
   await expect(page.getByRole('heading', { name: 'Overdue 1' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Today 1' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'WEB-1 Fix login' })).toBeVisible()
+  await expect(page.getByRole('definition')).toHaveText(['2', '1', '1', '0'])
   await expect(page.getByRole('link', { name: 'My work' })).toHaveAccessibleDescription('2 due')
 })
 

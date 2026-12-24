@@ -52,8 +52,8 @@ export function ItemRow({
   return (
     <li
       className={cn(
-        'flex min-h-10 items-center gap-2 rounded-md px-1.5 hover:bg-muted has-[[data-item]:focus-visible]:bg-accent has-[[data-item]:focus-visible]:ring-2 has-[[data-item]:focus-visible]:ring-brand/60 max-md:min-h-12',
-        (peek === item.id || todo === item.id) && 'bg-accent',
+        'flex min-h-11 items-center gap-2 pr-4 pl-2.5 transition-colors last:rounded-b-xl hover:bg-foreground/3 has-[[data-item]:focus-visible]:bg-foreground/5 has-[[data-item]:focus-visible]:ring-2 has-[[data-item]:focus-visible]:ring-brand/60 has-[[data-item]:focus-visible]:ring-inset max-md:min-h-12 max-md:pr-3 max-md:pl-1.5',
+        (peek === item.id || todo === item.id) && 'bg-brand/8 hover:bg-brand/8',
       )}
     >
       {item.projectId ? (
@@ -120,6 +120,26 @@ export function ItemRow({
   )
 }
 
+// Lists sit in cards on the page background, one card per group.
+export const group = 'min-w-0 rounded-xl border bg-card shadow-xs'
+
+export function GroupTitle({
+  count,
+  tone,
+  children,
+}: {
+  count: number
+  tone?: string
+  children: ReactNode
+}) {
+  return (
+    <h2 className={cn('flex items-center gap-2 px-4 py-3 font-medium max-md:px-3.5', tone)}>
+      {children}{' '}
+      <span className="text-[13px] font-normal text-muted-foreground tabular-nums">{count}</span>
+    </h2>
+  )
+}
+
 export function ItemGroup({
   title,
   count,
@@ -135,27 +155,22 @@ export function ItemGroup({
   collapsed?: boolean
   children: ReactNode
 }) {
-  const list = <ul className="grid">{children}</ul>
+  const list = <ul className="grid divide-y border-t">{children}</ul>
   if (collapsed)
     return (
-      <details className="mt-3">
-        <summary className="cursor-pointer rounded-md p-2 text-[13px] font-medium text-subtle hover:bg-muted">
+      <details className={group}>
+        <summary className="cursor-pointer rounded-xl px-4 py-3 text-[13px] font-medium text-subtle transition-colors hover:bg-foreground/3 max-md:px-3.5">
           {title} · {count}
         </summary>
         {list}
       </details>
     )
   return (
-    <section className="mt-3 first:mt-0">
-      <h2
-        className={cn(
-          'flex items-center gap-2 p-2 text-[13px] font-medium text-secondary-foreground',
-          tone,
-        )}
-      >
+    <section className={group}>
+      <GroupTitle tone={tone} count={count}>
         {icon}
-        {title} <span className="font-normal text-muted-foreground">{count}</span>
-      </h2>
+        {title}
+      </GroupTitle>
       {list}
     </section>
   )

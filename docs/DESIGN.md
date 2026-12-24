@@ -1,6 +1,6 @@
 # Tsumiki design
 
-Plain, in the style of shadcn/ui: neutral zinc tones, one accent color, Geist as the typeface. The existing screens are the reference for new ones.
+Calm, in the style of shadcn/ui: neutral zinc tones, one accent color, Geist as the typeface. Content sits in cards on a slightly tinted page. Building blocks, the meaning of "tsumiki", are the visual motif. The existing screens are the reference for new ones.
 
 Token values (colors, radii, shadows) are defined in `src/styles.css`. This file explains how to use them.
 
@@ -9,7 +9,9 @@ Token values (colors, radii, shadows) are defined in `src/styles.css`. This file
 - The sidebar is the same on every page: workspace menu, "New" and search, then "Inbox" and "My work", then "Pinned" and "Projects". Each project is one row with a colored tile and its number of open issues. Hovering reveals shortcuts to its docs and a new issue. "Pinned" is hidden without pins.
 - All project pages share one header: tile and project name, "Issues" and "Docs" as sections, plus "Board" and "List" for issues. Below it, "All issues", "Assigned to me", "Unassigned" and the saved views are tabs.
 - Issue and todo details open to the right of the list (400 px). Below 1100 px the panel overlays the page, on mobile it fills the screen. Esc closes it.
-- List rows are at least 40 px high, 48 px on mobile. Status or checkbox on the left, labels, project, key and due date on the right.
+- Lists use one card per group: the group title with its count on top, then rows separated by 1 px lines. `ItemGroup` in `src/components/item-row.tsx` does this.
+- "My work" has no page header. It opens with an illustrated banner and four counts.
+- List rows are at least 44 px high, 48 px on mobile. Status or checkbox on the left, labels, project, key and due date on the right.
 - Toasts appear at the bottom center for eight seconds, one at a time. They offer "Undo" or "Open".
 - On mobile the bottom bar holds "Inbox", "My work", the create button, "Projects" and "Search". "Projects" opens projects and pins.
 - On desktop, the button next to the workspace menu or Ctrl/⌘ B switches between the full sidebar and an icon bar with tooltips. The right edge can be dragged or moved with the arrow keys. Home and End pick the smallest and largest width, double-click or Enter restores the default. The browser remembers width and state.
@@ -27,7 +29,7 @@ Token values (colors, radii, shadows) are defined in `src/styles.css`. This file
 
 ## Color
 
-- **z0:** page background, cards
+- **z0:** inputs, menus, dialogs
 - **z50:** sidebar, hover, highlighted rows
 - **z100:** active navigation, segmented controls
 - **z200:** borders
@@ -36,6 +38,10 @@ Token values (colors, radii, shadows) are defined in `src/styles.css`. This file
 - **z600:** secondary text
 - **z700:** icons, button text
 - **z900:** main text, primary button
+- **canvas:** page background
+- **card:** cards, raised above the canvas in both themes
+- **well:** board columns, below the cards they hold
+- **tint:** the banner behind the illustration
 
 Use the semantic Tailwind names mapped to these in `src/styles.css` (`bg-background`, `text-subtle`, `border-divider`). The scale is mirrored in dark mode.
 
@@ -66,11 +72,17 @@ Use the semantic Tailwind names mapped to these in `src/styles.css` (`bg-backgro
 - Radii: 6 px small buttons, 8 px buttons and inputs, 10 px cards and menus, 12 px panels
 - 1 px borders in z200, only light shadows, slightly stronger for menus and popovers
 - Sidebar 240 px by default (200–400 px, 64 px collapsed)
-- Board columns at least 208 px wide with 16 px gaps
+- Board columns are at least 224 px wide with 12 px gaps and fill the height of the page
 
 ## Components
 
 Use what exists in `src/components/ui` before adding anything, then shadcn components based on Base UI. Icon-only buttons get a tooltip. The command palette uses Base UI Autocomplete, wikilink suggestions use the CodeMirror one.
+
+## Illustration
+
+- `BlockScene` is a landscape of blocks around the mark, with a sun in light mode and a moon in dark mode. It appears on "My work" and on the sign-in page. Do not add it to working views such as the board. Its warm colors belong to the illustration only.
+- Empty states show their icon on a small stack of blocks (`EmptyState`).
+- Project tiles use `shadow-block`, a light top and dark bottom edge.
 
 ## Logo
 

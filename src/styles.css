@@ -16,6 +16,10 @@
   --z700: #3f3f46;
   --z900: #18181b;
   --agent: #3730a3;
+  --canvas: #fcfcfd;
+  --card: #ffffff;
+  --tint: #ececfb;
+  --well: #f5f5f7;
 }
 
 .dark {
@@ -30,6 +34,10 @@
   --z700: #d4d4d8;
   --z900: #fafafa;
   --agent: #c7c7ff;
+  --canvas: #09090b;
+  --card: #151518;
+  --tint: #17172e;
+  --well: #101013;
 }
 
 @theme inline {
@@ -37,7 +45,10 @@
   --font-mono: 'Geist Mono Variable', monospace;
   --color-background: var(--z0);
   --color-foreground: var(--z900);
-  --color-card: var(--z0);
+  --color-canvas: var(--canvas);
+  --color-tint: var(--tint);
+  --color-well: var(--well);
+  --color-card: var(--card);
   --color-card-foreground: var(--z900);
   --color-popover: var(--z0);
   --color-popover-foreground: var(--z900);
@@ -67,6 +78,8 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 4%);
+  /* Lit from above, so tiles read as building blocks. */
+  --shadow-block: inset 0 1px 0 rgb(255 255 255 / 28%), inset 0 -1px 0 rgb(0 0 0 / 16%);
 }
 
 @layer base {
@@ -74,7 +87,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-background font-sans text-sm text-foreground antialiased;
+    @apply bg-canvas font-sans text-sm text-foreground antialiased;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
