@@ -57,7 +57,11 @@ test('project and workspace icons are uploaded, cropped, kept private and remove
   const url = (await icon.getAttribute('src'))!
   const response = await page.request.get(url)
   expect(response.status()).toBe(200)
-  expect(response.headers()['cache-control']).toBe('private, max-age=31536000, immutable')
+  expect(response.headers()['cache-control']).toBe('private, no-cache')
+  const headers = { 'if-none-match': response.headers().etag }
+  const again = await page.request.get(url, { headers })
+  expect(again.status()).toBe(304)
+  expect(again.headers()['content-security-policy']).toContain('sandbox')
   expect(response.headers()['content-security-policy']).toContain('sandbox')
   expect(response.headers()['x-content-type-options']).toBe('nosniff')
   const stranger = await browser.newPage()
@@ -65,6 +69,7 @@ test('project and workspace icons are uploaded, cropped, kept private and remove
     expect((await stranger.request.get(url)).status()).toBe(404)
     await register(stranger, crypto.randomUUID() + '@example.org')
     expect((await stranger.request.get(url)).status()).toBe(404)
+    expect((await stranger.request.get(url, { headers })).status()).toBe(404)
   } finally {
     await stranger.close()
   }

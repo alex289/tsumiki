@@ -3,12 +3,14 @@ import { expect, test } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
 import { activity, file, member } from '../db/schema'
 import { iconLimit, iconRequest } from '../../lib/files'
+import { cleanImage } from '../../lib/image'
+import { png, webp } from '../../lib/image-fixtures'
 import { changeIcon, readFile } from './files'
 import { projectAction, projectView } from './projects'
 import { accountView, WorkspaceError } from './workspaces'
 
-const png = Buffer.from('\x89PNG\r\n\x1a\n rest', 'latin1')
-const image = (data: Buffer = png, type = 'image/png') =>
+const stored = Buffer.from(cleanImage(png)!.data)
+const image = (data: Uint8Array = png, type = 'image/png') =>
   new File([new Uint8Array(data)], 'icon', { type })
 
 async function setup() {
@@ -37,9 +39,11 @@ test('workspace and project icons are independent, replaced and removed', async 
   const first = await icons()
   expect(first.workspace).toBeTruthy()
   expect(first.project).toBeTruthy()
-  expect(await readFile(ctx, first.project!)).toEqual({ type: 'image/png', data: png })
+  expect(await readFile(ctx, first.project!)).toEqual({ type: 'image/png', data: stored })
+  // A browser that has the file only asks for permission.
+  expect(await readFile(ctx, first.project!, false)).toEqual({ type: 'image/png', data: null })
 
-  // A replaced icon gets a new address, because browsers never ask for the old one again.
+  // A replaced icon gets a new address, because the content of a file never changes.
   await changeIcon(ctx, { workspaceId, projectId, file: image() })
   const second = await icons()
   expect(second.workspace).toBe(first.workspace)
@@ -66,6 +70,7 @@ test('icons cannot be read or changed from another workspace', async () => {
   ])
     await expect(changeIcon(other, request)).rejects.toThrow(WorkspaceError)
   expect(await readFile(other, before.project!)).toBeUndefined()
+  expect(await readFile(other, before.project!, false)).toBeUndefined()
   expect(await readFile({ ...ctx, headers: new Headers() }, before.project!)).toBeUndefined()
   expect(await icons()).toEqual(before)
 })
@@ -89,7 +94,11 @@ test('only small images are stored, with the type their content shows', async ()
   const large = Buffer.concat([png, Buffer.alloc(iconLimit)])
   await expect(changeIcon(ctx, { workspaceId, file: image(large) })).rejects.toThrow('too large')
   expect(ctx.db.select().from(file).all()).toEqual([])
-  const webp = Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1')
+  // Changes the width in the PNG header.
+  const wide = png.slice()
+  wide[18] = 0xff
+  await expect(changeIcon(ctx, { workspaceId, file: image(wide) })).rejects.toThrow('256 pixels')
+  expect(ctx.db.select().from(file).all()).toEqual([])
   await changeIcon(ctx, { workspaceId, file: image(webp, 'text/html') })
   expect(ctx.db.select().from(file).get()?.type).toBe('image/webp')
 })

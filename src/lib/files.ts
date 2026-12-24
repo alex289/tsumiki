@@ -3,7 +3,10 @@ import { id } from './project.ts'
 
 // SVG is missing on purpose. It can contain scripts.
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
+export type ImageType = (typeof imageTypes)[number]
 export const iconLimit = 512 * 1024
+// The width and height of an icon in pixels.
+export const iconSize = 256
 export const fileUrl = (fileId: string) => '/api/files/' + fileId
 
 export const iconRequest = z.strictObject({

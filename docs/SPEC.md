@@ -154,7 +154,8 @@ Diagrams are text, sketches are files. Both stay compatible with Obsidian.
 Uploaded files are stored in SQLite, so one backup contains everything. S3-compatible storage can follow without changing how files are used.
 
 - **Types:** PNG, JPEG, WebP and GIF. The server detects the type from the content. SVG is not accepted because it can contain scripts.
-- **Access:** Only members of the workspace can load a file.
+- **Access:** Only members of the workspace can load a file. Browsers ask again before they show a stored copy, so access ends with the membership or the session.
+- **Metadata:** The server removes metadata such as the place where a photo was taken. Only the orientation and the color profile stay.
 
 ## Theme
 

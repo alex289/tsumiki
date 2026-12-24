@@ -1,9 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { saveIcon } from '../lib/file-api'
-import { imageTypes } from '../lib/files'
+import { iconSize, imageTypes } from '../lib/files'
 import { Button } from './ui/button'
 
-const iconSize = 256
 // Crops the middle of an image to a small square, so the server only stores what an icon needs.
 async function squareIcon(source: File) {
   const image = await createImageBitmap(source).catch(() => {
