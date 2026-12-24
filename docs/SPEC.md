@@ -79,7 +79,7 @@ OIDC is optional, so nobody without their own identity provider is locked out.
 
 Everything belongs to a workspace. Permissions apply per workspace, and private projects or teams inside a workspace are not planned. This is not SaaS multi-tenancy but several workspaces in one instance and one SQLite file.
 
-- **Personal workspace:** created automatically on registration and visible only to that user.
+- **Personal workspace:** created automatically on registration and visible only to that user. It shows the user's profile image, or a person icon without one. Shared workspaces show the first two letters of their name.
 - **Shared workspaces:** for teams or joint projects. Sharing means inviting people into the workspace by link.
 - **Renaming:** Owners and admins can rename workspaces, including the personal one.
 - **Moving projects:** A project can move from a personal to a shared workspace.

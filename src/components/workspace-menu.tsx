@@ -2,11 +2,12 @@ import { SidebarHint } from './sidebar'
 import { cn } from '../lib/utils'
 import { useProject, useSwitchProject } from './projects'
 import { useHydrated, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Check, ChevronsUpDown, Plus, UserPlus } from 'lucide-react'
+import { Check, ChevronsUpDown, Plus, User, UserPlus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { CreateWorkspace, enterWorkspace } from './create-workspace'
 import { updateAccount } from '../lib/account'
 import type { Account } from '../server/domain/workspaces'
+import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,18 +18,42 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
+// The personal workspace shows its owner's image, or a person icon without one or while it cannot load.
+function WorkspaceTile({
+  workspace,
+  image,
+}: {
+  workspace: Account['workspaces'][number]
+  image: string | null
+}) {
+  return (
+    <Avatar className="size-[26px] rounded-[7px] after:hidden">
+      {workspace.personalOwnerId && image && (
+        <AvatarImage src={image} alt="" referrerPolicy="no-referrer" className="rounded-[7px]" />
+      )}
+      <AvatarFallback className="rounded-[7px] bg-brand/12 text-[11px] font-semibold text-agent">
+        {workspace.personalOwnerId ? (
+          <User aria-hidden size={15} />
+        ) : (
+          workspace.name.slice(0, 2).toUpperCase()
+        )}
+      </AvatarFallback>
+    </Avatar>
+  )
+}
+
 function WorkspaceLabel({
   workspace,
+  image,
   compact,
 }: {
   workspace: Account['workspaces'][number]
+  image: string | null
   compact?: boolean
 }) {
   return (
     <>
-      <span className="grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-brand/12 text-[11px] font-semibold text-agent">
-        {workspace.name.slice(0, 2).toUpperCase()}
-      </span>
+      <WorkspaceTile workspace={workspace} image={image} />
       {!compact && (
         <span className="min-w-0 flex-1 text-left leading-tight">
           <span className="block truncate text-[13px] font-semibold">{workspace.name}</span>
@@ -108,7 +133,7 @@ export function WorkspaceMenu({
                 </span>
               </>
             ) : (
-              <WorkspaceLabel workspace={active} compact={collapsed} />
+              <WorkspaceLabel workspace={active} image={account.image} compact={collapsed} />
             )}
             {!collapsed && <ChevronsUpDown size={14} className="shrink-0 text-muted-foreground" />}
           </DropdownMenuTrigger>
@@ -151,7 +176,7 @@ export function WorkspaceMenu({
                 className="gap-2.5 p-2"
                 onClick={() => switchTo(workspace.id)}
               >
-                <WorkspaceLabel workspace={workspace} />
+                <WorkspaceLabel workspace={workspace} image={account.image} />
                 {active.id === workspace.id && <Check size={14} />}
               </DropdownMenuItem>
             ))}
