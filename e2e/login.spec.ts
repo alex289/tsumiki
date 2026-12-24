@@ -28,18 +28,36 @@ test('two providers sign in to separate accounts and show the profile image', as
     'Continue with Company login',
     'Continue with Partner',
   ])
+  await expect(page.getByText('Last used')).toHaveCount(0)
   await page.getByRole('button', { name: 'Continue with Company login' }).click()
   const menu = page.getByRole('button', { name: 'Account menu, Casey Lin' })
   await expect(menu.locator('img')).toHaveAttribute('src', picture)
   await openAccountPage(page, 'Settings')
   await expect(page.getByRole('main').locator('img')).toHaveAttribute('src', picture)
   await openAccountPage(page, 'Sign out')
+  const lastUsed = page.getByRole('button', { name: 'Last used' })
+  await expect(lastUsed).toHaveText('Continue with Company loginLast used')
   // The same address at the other provider must not open this account.
   await page.getByRole('button', { name: 'Continue with Partner' }).click()
   await expect(page.getByRole('alert')).toContainText('already exists')
+  await expect(lastUsed).toHaveText('Continue with Company loginLast used')
   await page.getByRole('button', { name: 'Continue with Company login' }).click()
   await expect(menu).toBeVisible()
   await expect(page).toHaveURL('/')
+})
+
+test('the login screen marks a passkey as the last used method', async ({ page }) => {
+  const email = crypto.randomUUID() + '@example.org'
+  await register(page, email)
+  await openAccountPage(page, 'Sign out')
+  const lastUsed = page.getByRole('button', { name: 'Last used' })
+  await expect(lastUsed).toHaveText('Sign in with passkeyLast used')
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await expect(lastUsed).toHaveCount(0)
+  await page.getByRole('button', { name: 'Already have an account? Sign in' }).click()
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await lastUsed.click()
+  await expect(page.getByRole('heading', { name: 'My work' })).toBeVisible()
 })
 
 test('workspaces and projects can be renamed', async ({ page }) => {
