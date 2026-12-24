@@ -100,6 +100,7 @@ A todo is an issue without a project. This keeps a single data model, and a todo
 My work is the start page. It lists open issues assigned to the user and all todos from their workspaces.
 
 - **Groups:** Overdue, Today, In progress, This week, Later, No date and Unassigned todos. "Assigned to others" and "Completed" contain only todos and are collapsed. "In progress" contains started issues without a due date. The week ends on Sunday.
+- **Header:** shows today's date in the user's time zone and the number of entries that are open, overdue, due today and due this week. "Open" counts every group except "Assigned to others" and "Completed".
 - **Counter:** The sidebar shows how many of the user's own entries are due today or overdue.
 - **Quick entry:** One line creates issues and todos, for example `Fix login #web @sam !high tomorrow 9am`. With a project it becomes an issue, without one a todo. On a project page that project is preselected. Anything not recognised stays in the title. An issue starts in the first status of the Todo category. Dates work in English and German.
 - **Side panel:** Issues and todos open next to the list, where title, status, priority, assignee and due date can be changed directly. Issues also have a full page.

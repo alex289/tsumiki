@@ -111,8 +111,15 @@ export function ProjectPage({
 export function EmptyState({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
     <div className="flex min-h-[52dvh] flex-col items-center justify-center gap-3 p-6 text-center text-subtle">
-      <Icon className="size-8 text-muted-foreground" strokeWidth={1.4} aria-hidden />
-      <p>{children}</p>
+      {/* Three blocks stacked like the logo, turned upside down. */}
+      <span aria-hidden className="mb-2 grid grid-cols-2 gap-1.5">
+        <span className="col-span-2 grid size-12 place-items-center justify-self-center rounded-xl border bg-card text-brand shadow-xs dark:text-agent">
+          <Icon className="size-5" strokeWidth={1.6} />
+        </span>
+        <span className="size-12 rounded-xl bg-brand/20" />
+        <span className="size-12 rounded-xl bg-brand/10" />
+      </span>
+      <p className="max-w-sm text-balance">{children}</p>
     </div>
   )
 }

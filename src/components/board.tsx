@@ -26,10 +26,10 @@ export function Card({ issue }: { issue: Issue }) {
         <span className="text-xs font-mono text-muted-foreground">{issue.key}</span>
         <Priority value={issue.priority} />
       </span>
-      <span className="block my-2.5 font-medium text-base leading-snug md:text-sm md:leading-5 wrap-anywhere">
+      <span className="block mt-2 not-last:mb-2.5 font-medium text-base leading-snug md:text-sm md:leading-5 wrap-anywhere">
         {issue.title}
       </span>
-      <span className="flex flex-wrap gap-1.5 items-center min-h-[22px]">
+      <span className="flex flex-wrap gap-1.5 items-center not-has-[>:not(:empty)]:hidden">
         <Labels issue={issue} />
         <span className="ml-auto text-xs text-subtle">{issue.effort}</span>
         <Avatar id={issue.assigneeId} />
@@ -37,7 +37,8 @@ export function Card({ issue }: { issue: Issue }) {
     </span>
   )
 }
-const cardClass = 'block w-full text-left rounded-lg border p-3 bg-card shadow-xs'
+const cardClass =
+  'block w-full text-left rounded-lg border p-3 bg-card shadow-xs transition-[border-color,box-shadow]'
 function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
   const { peek } = useSearch({ from: '__root__' })
   const drag = useDraggable({ id: issue.id, disabled: !!issue.external })
@@ -53,7 +54,7 @@ function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
         className={cn(
           cardClass,
           !issue.external && 'touch-none cursor-grab!',
-          'hover:border-brand focus-visible:border-brand',
+          'hover:border-brand/50 hover:shadow-md focus-visible:border-brand',
           peek === issue.id && 'border-brand',
           drag.isDragging && 'opacity-35',
         )}
@@ -87,8 +88,8 @@ function Column({
       ref={drop.setNodeRef}
       aria-label={status.name}
       className={cn(
-        'rounded-lg',
-        collapsed ? 'w-11 shrink-0' : 'flex-1 min-w-52',
+        'rounded-xl',
+        collapsed ? 'w-11 shrink-0' : 'flex-1 min-w-56 bg-well p-2',
         drop.isOver && 'bg-brand/5 ring-2 ring-brand/40',
       )}
     >
@@ -99,8 +100,8 @@ function Column({
         className={cn(
           'flex items-center gap-2 font-semibold text-[13px]',
           collapsed
-            ? 'flex-col w-full h-full rounded-lg border border-dashed bg-muted/60 py-3 hover:bg-accent'
-            : 'w-full py-1 px-0.5 mb-2 text-left rounded-md hover:bg-muted',
+            ? 'flex-col w-full h-full rounded-xl bg-well py-3 transition-colors hover:bg-accent'
+            : 'w-full px-1.5 py-1 mb-2 text-left rounded-md transition-colors hover:bg-foreground/5',
         )}
       >
         <StatusIcon status={status} />
@@ -108,7 +109,7 @@ function Column({
         <span className="font-normal text-muted-foreground">{items.length}</span>
       </button>
       {!collapsed && (
-        <div className="grid gap-2.5">
+        <div className="grid gap-2">
           {items.map((i) => (
             <DraggableCard key={i.id} issue={i} open={() => open(i)} />
           ))}
@@ -197,7 +198,7 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
       >
         <div
           aria-busy={saving}
-          className="relative flex items-stretch gap-4 min-h-[55vh] overflow-x-auto px-4 py-5 md:px-6"
+          className="relative flex items-stretch gap-3 min-h-[calc(100dvh-108px)] overflow-x-auto px-4 py-5 md:px-6"
         >
           {view?.statuses.map((status) => (
             <Column

@@ -37,7 +37,7 @@ const buttonClass = 'h-9 gap-2 text-[13px]'
 function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
     <section id={id} className="min-w-0 scroll-mt-5">
-      <h2 className="mb-3 text-lg font-semibold tracking-tight">{title}</h2>
+      <h2 className="mb-3 text-base font-medium">{title}</h2>
       <Card className="py-0 shadow-xs">
         <CardContent className="grid min-w-0 gap-4 p-4 sm:p-5">{children}</CardContent>
       </Card>

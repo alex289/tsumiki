@@ -8,6 +8,7 @@ import { UserAvatar } from '../components/user-avatar'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Segments, Segment } from '../components/ui/segments'
+import { group, GroupTitle } from '../components/item-row'
 import { EmptyState, Page } from '../components/page'
 import { useProject } from '../components/projects'
 import { dueLabel, local, snoozeTime } from '../lib/dates'
@@ -163,7 +164,7 @@ function Inbox() {
         </>
       }
     >
-      <div className="mx-auto max-w-[960px] p-2 md:px-5 md:py-4">
+      <div className="mx-auto grid max-w-[1008px] gap-4 p-3 md:p-6">
         {error && (
           <p role="alert" className="text-destructive">
             {error}
@@ -182,26 +183,19 @@ function Inbox() {
           const entries = groups.get(label)
           return (
             entries && (
-              <section key={label} className="mb-6">
-                <h2 className="mb-1 flex gap-2 p-2 text-[13px] font-medium text-secondary-foreground">
-                  {label}{' '}
-                  <span className="font-normal text-muted-foreground">{entries.length}</span>
-                </h2>
+              <section key={label} className={group + ' divide-y'}>
+                <GroupTitle count={entries.length}>{label}</GroupTitle>
                 {entries.map((entry) => {
                   const { event, actor, actorImage, title, project, key } = entry
                   const alarm = event.kind === 'reminder' || event.kind === 'overdue'
                   const due = dueLabel(entry, zone, today.toString())
                   const workspace = account.workspaces.find((w) => w.id === event.workspaceId)?.name
                   return (
-                    <article key={event.id} className="mb-2">
+                    <article key={event.id} className="group/entry">
                       <div
                         className={
-                          'flex items-center rounded-xl pr-2 hover:bg-accent ' +
-                          (event.issueId && event.issueId === (peek ?? todo)
-                            ? 'bg-accent'
-                            : !event.readAt
-                              ? 'bg-muted'
-                              : '')
+                          'flex items-center pr-2 transition-colors group-last/entry:last:rounded-b-xl hover:bg-foreground/3 ' +
+                          (event.issueId && event.issueId === (peek ?? todo) ? 'bg-brand/8' : '')
                         }
                       >
                         <button
@@ -213,7 +207,7 @@ function Inbox() {
                               ? ''
                               : undefined
                           }
-                          className="flex w-full min-w-0 items-center gap-3 rounded-xl p-3 text-left"
+                          className="flex w-full min-w-0 items-center gap-3 p-3 text-left focus-visible:-outline-offset-2 md:px-4"
                           onClick={() => act(() => open(entry))}
                         >
                           <span
@@ -290,7 +284,7 @@ function Inbox() {
                         !entry.completedAt &&
                         entry.category !== 'Done' &&
                         entry.category !== 'Cancelled' && (
-                          <div className="mt-1 flex flex-wrap items-center gap-1 pl-3 sm:pl-14">
+                          <div className="flex flex-wrap items-center gap-1 px-3 pb-3 sm:pl-[4.75rem]">
                             {entry.snoozedUntil ? (
                               <span className="text-xs text-subtle">
                                 {entry.snoozedUntil > now
