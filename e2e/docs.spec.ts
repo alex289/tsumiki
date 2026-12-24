@@ -478,3 +478,89 @@ test('images work in issue descriptions and comments', async ({ page }) => {
   await expect(details(page).locator('.markdown img')).toHaveCount(2)
   await loaded(details(page).locator('.markdown img').nth(1))
 })
+
+// Holds back image uploads until the returned function runs.
+async function holdUploads(page: Page) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().headers()['content-type']?.startsWith('multipart/')) await released
+    await route.continue()
+  })
+  return release
+}
+
+test('images keep their place while a doc changes and before it closes', async ({ page }) => {
+  test.setTimeout(60_000)
+  await startProject(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Gallery')
+  await editor.click()
+  await page.keyboard.insertText('First line\nold')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  const otherEditor = other.getByRole('textbox', { name: 'Document Markdown' })
+  await expect(otherEditor).toContainText('First line')
+
+  // Two uploads run while someone else changes the text above them.
+  let release = await holdUploads(page)
+  await page.keyboard.press('Shift+Home')
+  await transfer(editor, 'paste', await picture(page, '#f00'))
+  await transfer(editor, 'paste', await picture(page, '#0f0'))
+  await expect(page.getByText('Uploading image…')).toBeVisible()
+  await otherEditor.click()
+  await other.keyboard.press('ControlOrMeta+Home')
+  await other.keyboard.insertText('Remote ')
+  await expect(editor).toContainText('Remote First line')
+  release()
+  const lines = editor.locator('.cm-line')
+  await expect(lines).toHaveText([
+    'Remote First line',
+    /^!\[\[image(-2)?\.png\]\]!\[\[image(-2)?\.png\]\]$/,
+  ])
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+
+  // Leaving waits for the upload.
+  release = await holdUploads(page)
+  await page.keyboard.press('ControlOrMeta+End')
+  await transfer(editor, 'paste', await picture(page, '#00f'))
+  await expect(page.getByText('Uploading image…')).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Website', exact: true }).click()
+  await page.waitForTimeout(300)
+  await expect(editor).toBeVisible()
+  release()
+  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
+  await expect(otherEditor).toContainText('![[image-3.png]]')
+})
+
+test('a comment survives a failed request and images can be undone', async ({ page }) => {
+  await startProject(page)
+  await add(page, 'Broken header')
+  await page.getByText('Broken header', { exact: true }).click()
+  const comment = details(page).getByLabel('Comment')
+  await comment.click()
+  await page.keyboard.type('See this')
+  await comment.press('Shift+Home')
+  await transfer(comment, 'paste', await picture(page, '#f00'))
+  await expect(comment).toHaveValue('![[image.png]]')
+  await comment.press('ControlOrMeta+z')
+  await expect(comment).toHaveValue('See this')
+  await comment.press('ControlOrMeta+z')
+  await expect(comment).toHaveValue('')
+
+  // Images added in a row keep their order.
+  await transfer(comment, 'paste', await picture(page, '#0f0'))
+  await transfer(comment, 'paste', await picture(page, '#00f'))
+  await expect(comment).toHaveValue('![[image-2.png]]![[image-3.png]]')
+
+  await page.route('**/_serverFn/**', (route) => route.abort())
+  await details(page).getByRole('button', { name: 'Post comment' }).click()
+  await expect(details(page).getByRole('alert')).toContainText('Could not post your comment')
+  await expect(comment).toHaveValue('![[image-2.png]]![[image-3.png]]')
+  await page.unroute('**/_serverFn/**')
+  await details(page).getByRole('button', { name: 'Post comment' }).click()
+  await expect(details(page).locator('.markdown img')).toHaveCount(2)
+  await expect(comment).toHaveValue('')
+})

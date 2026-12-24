@@ -94,24 +94,53 @@ export function ImageButton({
   )
 }
 
+// The text, cursor and focus may have changed since the upload began.
+function insertText(
+  field: HTMLTextAreaElement,
+  text: string,
+  before: string,
+  start: number,
+  end: number,
+) {
+  const { selectionStart, selectionEnd } = field
+  const untouched = field.value === before && selectionStart === start && selectionEnd === end
+  const at = field.value.startsWith(before.slice(0, end)) ? end : selectionEnd
+  const from = untouched ? start : at
+  const focused = document.activeElement
+  field.focus({ preventScroll: true })
+  field.setSelectionRange(from, at)
+  // The only way to keep the undo history, although the name is deprecated.
+  if (!document.execCommand('insertText', false, text)) field.setRangeText(text, from, at, 'end')
+  if (!untouched) {
+    const moved = (position: number) => (position > at ? position + text.length : position)
+    const waiting = selectionStart === at && selectionEnd === at
+    if (!waiting) field.setSelectionRange(moved(selectionStart), moved(selectionEnd))
+  }
+  if (focused instanceof HTMLElement && focused !== document.body)
+    focused.focus({ preventScroll: true })
+}
+
 // A text field for Markdown that takes images from the clipboard, by drag and drop or as files.
 export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
   const field = useRef<HTMLTextAreaElement>(null)
   const { upload, uploading, error } = useImageUpload()
-  const locked = props.readOnly || props.disabled
+  // While a form is being sent, the field has to stay mounted, or a failure would lose the text.
+  const { readOnly, disabled } = props
   useEffect(() => {
     // Keeps the form from being sent before the text contains the image.
     field.current?.setCustomValidity(uploading ? 'Wait until the image is uploaded.' : '')
   }, [uploading])
-  async function insert(files: File[]) {
-    const before = field.current!.value.slice(0, field.current!.selectionEnd)
-    const text = await upload(files)
-    const target = field.current
-    if (!text || !target) return
-    const at = target.value.startsWith(before) ? before.length : target.selectionEnd
-    target.setRangeText(text, at, at, target.selectionEnd === at ? 'end' : 'preserve')
+  // One after the other, so that images added in a row keep their order.
+  const queue = useRef(Promise.resolve())
+  function insert(files: File[]) {
+    queue.current = queue.current.then(async () => {
+      if (!field.current) return
+      const { value, selectionStart, selectionEnd } = field.current
+      const text = await upload(files)
+      if (text && field.current)
+        insertText(field.current, text, value, selectionStart, selectionEnd)
+    })
   }
-  if (locked) return <Textarea {...props} />
   return (
     <div className="grid gap-1.5">
       <Textarea
@@ -119,22 +148,22 @@ export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
         ref={field}
         onPaste={(event) => {
           const files = pastedImages(event.clipboardData)
-          if (!files.length) return
+          if (readOnly || !files.length) return
           event.preventDefault()
           void insert(files)
         }}
         onDragOver={(event) => {
-          if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+          if (!readOnly && event.dataTransfer.types.includes('Files')) event.preventDefault()
         }}
         onDrop={(event) => {
           const files = imageFiles(event.dataTransfer)
-          if (!files.length) return
+          if (readOnly || !files.length) return
           event.preventDefault()
           void insert(files)
         }}
       />
-      <div className="flex items-center gap-2 text-xs text-subtle">
-        <ImageButton size="icon-sm" choose={insert} />
+      <div hidden={readOnly} className="flex items-center gap-2 text-xs text-subtle">
+        <ImageButton size="icon-sm" choose={insert} disabled={disabled} />
         {uploading && <output>Uploading image…</output>}
         {error && (
           <span role="alert" className="text-destructive">

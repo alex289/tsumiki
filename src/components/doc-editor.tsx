@@ -8,6 +8,7 @@ import { ImageButton, useImageUpload } from './image-upload'
 import { MarkdownText } from './markdown'
 import { useSafeMarkdown } from './safe-markdown'
 import { outline } from '../lib/markdown'
+import { changedPart } from '../lib/changed-part'
 import {
   useCallback,
   useEffect,
@@ -47,6 +48,13 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
   const timer = useRef<number | undefined>(undefined)
   const writing = useRef<Promise<boolean> | null>(null)
   const dirty = useCallback(() => !!writing.current || draft.current !== saved.current.body, [])
+  // Uploads that will still change the text. Each one tells whether it succeeded.
+  const uploads = useRef(new Set<Promise<boolean>>())
+  const track = useCallback((inserted: Promise<boolean>) => {
+    const upload = inserted.catch(() => false)
+    uploads.current.add(upload)
+    void upload.then(() => uploads.current.delete(upload))
+  }, [])
   // Serialize writes. Keystrokes during a request belong to the next revision.
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current)
@@ -90,14 +98,22 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
     },
     [flush],
   )
+  // Before the document closes, images have to arrive in the text. A failed one keeps it open, so
+  // that the message can be read.
+  const finish = useCallback(async () => {
+    while (uploads.current.size)
+      if ((await Promise.all(uploads.current)).includes(false)) return false
+    return flush()
+  }, [flush])
+  const busy = useCallback(() => dirty() || uploads.current.size > 0, [dirty])
   // Session changes bypass router blockers and must wait for pending writes too.
   useEffect(() => {
-    saveDocumentRef.current = flush
+    saveDocumentRef.current = finish
     return () => {
       saveDocumentRef.current = null
     }
-  }, [saveDocumentRef, flush])
-  useBlocker({ shouldBlockFn: async () => dirty() && !(await flush()), enableBeforeUnload: dirty })
+  }, [saveDocumentRef, finish])
+  useBlocker({ shouldBlockFn: async () => busy() && !(await finish()), enableBeforeUnload: busy })
   useEffect(
     () => () => {
       window.clearTimeout(timer.current)
@@ -125,7 +141,7 @@ function useDocument(item: Item, projectId: string, workspaceId: string) {
     }
   }, [item, dirty])
   const conflict = !!error && item.revision > failed
-  return { body, change, flush, error, state, conflict, resolve }
+  return { body, change, flush, finish, track, error, state, conflict, resolve }
 }
 
 function MarkdownEditor({
@@ -133,20 +149,20 @@ function MarkdownEditor({
   body,
   change,
   flush,
-  upload,
+  insert,
 }: Pick<ReturnType<typeof useDocument>, 'body' | 'change' | 'flush'> & {
   editorRef: RefObject<EditorView | null>
-  upload: (files: File[]) => Promise<string>
+  insert: (view: EditorView, files: File[], position?: number) => void
 }) {
   const { view: project } = useProject()
   const targets = useRef(project?.targets ?? [])
   useEffect(() => {
     targets.current = project?.targets ?? []
   }, [project])
-  const latestUpload = useRef(upload)
+  const latestInsert = useRef(insert)
   useEffect(() => {
-    latestUpload.current = upload
-  }, [upload])
+    latestInsert.current = insert
+  }, [insert])
   const mount = useRef<HTMLDivElement>(null)
 
   const [initial] = useState(body)
@@ -161,7 +177,7 @@ function MarkdownEditor({
         history(),
         markdown(),
         wikiCompletion(() => targets.current),
-        imageInput((files) => latestUpload.current(files)),
+        imageInput((...args) => latestInsert.current(...args)),
         syntaxHighlighting(classHighlighter),
         EditorView.lineWrapping,
         keymap.of([
@@ -192,10 +208,11 @@ function MarkdownEditor({
   }, [initial, change, flush, editorRef])
   useEffect(() => {
     const view = editorRef.current
-    if (view && body !== view.state.doc.toString())
+    const change = view && changedPart(view.state.doc.toString(), body)
+    if (change)
       view.dispatch({
         annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
-        changes: { from: 0, to: view.state.doc.length, insert: body },
+        changes: change,
       })
   }, [body, editorRef])
   return <div ref={mount} className="doc-editor min-w-0" />
@@ -205,6 +222,8 @@ export function DocEditor({ item, project, nodes }: Props) {
   const { account, view } = useProject()
   const doc = useDocument(item, project.id, account.active.id)
   const images = useImageUpload()
+  const insert = (view: EditorView, files: File[], position?: number) =>
+    doc.track(insertImages(view, files, images.upload, position))
   const editorRef = useRef<EditorView | null>(null)
   const rendered = useRef<HTMLElement>(null)
   const [preview, setPreview] = useState(false)
@@ -260,13 +279,13 @@ export function DocEditor({ item, project, nodes }: Props) {
         {!preview && (
           <ImageButton
             choose={(files) => {
-              if (editorRef.current) void insertImages(editorRef.current, files, images.upload)
+              if (editorRef.current) insert(editorRef.current, files)
             }}
           />
         )}
         <PinButton kind="doc" targetId={item.id} />
         <Graph />
-        <Vault flush={doc.flush} />
+        <Vault flush={doc.finish} />
         <Segments
           aria-label="Document mode"
           value={[preview ? 'Preview' : 'Edit']}
@@ -325,7 +344,7 @@ export function DocEditor({ item, project, nodes }: Props) {
               body={doc.body}
               change={doc.change}
               flush={doc.flush}
-              upload={images.upload}
+              insert={insert}
             />
           </div>
           {preview && (

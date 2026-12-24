@@ -41,9 +41,7 @@ export const transferVault = createServerFn({ method: 'POST' })
   })
   .handler(async ({ data: { request, uploads } }) => {
     try {
-      const images = new Map<string, Uint8Array>()
-      for (const [key, file] of uploads) images.set(key, new Uint8Array(await file.arrayBuffer()))
-      return { entries: await projectVault(context(), request, images) }
+      return { entries: await projectVault(context(), request, uploads) }
     } catch (error) {
       return {
         error: error instanceof WorkspaceError ? error.message : 'Could not transfer the vault.',

@@ -239,6 +239,7 @@ export const file = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index('file_workspace').on(t.workspaceId),
     uniqueIndex('workspace_icon')
       .on(t.workspaceId)
       .where(sql`${t.kind} = 'icon' and ${t.projectId} is null`),

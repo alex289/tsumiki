@@ -154,8 +154,10 @@ Diagrams are text, sketches are files. Both stay compatible with Obsidian.
 
 Uploaded files are stored in SQLite, so one backup contains everything. S3-compatible storage can follow without changing how files are used.
 
-- **Types:** PNG, JPEG, WebP and GIF, up to 10 MB per image. The server detects the type from the content. SVG is not accepted because it can contain scripts.
-- **Access:** Only members of the workspace can load a file.
+- **Types:** PNG, JPEG, WebP and GIF, up to 10 MB and 64 megapixels per image. The server detects the type from the content. SVG is not accepted because it can contain scripts.
+- **Access:** Only members of the workspace can load a file. Browsers ask again before they show a stored copy, so access ends with the membership or the session.
+- **Metadata:** The server removes metadata such as the place where a photo was taken. Only the orientation and the color profile stay.
+- **Storage limit:** The files of a workspace can take up 1 GB in total. `TSUMIKI_WORKSPACE_STORAGE_MB` changes this for the instance. Uploads and imports beyond it are refused, existing files stay.
 - **Unused images:** An image stays stored when its last embed is removed, so undoing an edit never breaks one.
 
 ## Theme

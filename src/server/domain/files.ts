@@ -1,29 +1,55 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { activity, file } from '../db/schema'
 import {
   iconLimit,
+  iconSize,
   imageLimit,
-  imageType,
+  imagePixels,
   type IconRequest,
   type ImageRequest,
   type ImageType,
 } from '../../lib/files'
+import { cleanImage } from '../../lib/image'
 import { titleKey } from '../../lib/docs'
+import type { Tx } from './issues'
 import { publishChange } from './events'
 import { checkProject } from './grants'
 import { access, accessibleIds, currentSession, WorkspaceError, type Context } from './workspaces'
 
-async function readImage(source: File, limit: number) {
+export async function readImage(source: Blob, limit = imageLimit) {
   if (source.size > limit)
     throw new WorkspaceError(
       'This image is too large. The limit is ' +
         (limit < 1024 * 1024 ? limit / 1024 + ' KB.' : limit / 1024 / 1024 + ' MB.'),
     )
-  const data = Buffer.from(await source.arrayBuffer())
-  const type = imageType(data)
-  if (!type) throw new WorkspaceError('Choose a PNG, JPEG, WebP or GIF image.')
-  return { data, type }
+  const image = cleanImage(new Uint8Array(await source.arrayBuffer()))
+  if (!image) throw new WorkspaceError('Choose a PNG, JPEG, WebP or GIF image.')
+  if (image.width * image.height > imagePixels)
+    throw new WorkspaceError(
+      'This image has too many pixels. The limit is ' + imagePixels / 1e6 + ' megapixels.',
+    )
+  return image
+}
+
+// Counts everything a workspace has stored. The size of a blob is known without reading it.
+export function reserveStorage(
+  tx: Tx,
+  { TSUMIKI_WORKSPACE_STORAGE_MB: limit }: Context['env'],
+  workspaceId: string,
+  added: number,
+) {
+  const used = tx
+    .select({ size: sql<number>`coalesce(sum(length(${file.data})), 0)` })
+    .from(file)
+    .where(eq(file.workspaceId, workspaceId))
+    .get()!.size
+  if (used + added > limit * 1024 * 1024)
+    throw new WorkspaceError(
+      'This workspace has reached its storage limit of ' +
+        limit +
+        ' MB. The administrator of this server can raise it.',
+    )
 }
 
 export async function changeIcon(ctx: Context, input: IconRequest) {
@@ -33,6 +59,9 @@ export async function changeIcon(ctx: Context, input: IconRequest) {
   const projectId = input.projectId ?? null
   checkProject(db, workspaceId, input.projectId)
   const image = input.file && (await readImage(input.file, iconLimit))
+  // The browser scales icons down. A larger one would slow down every page that shows it.
+  if (image && Math.max(image.width, image.height) > iconSize)
+    throw new WorkspaceError('An icon can be at most ' + iconSize + ' pixels wide and high.')
   const now = new Date()
   db.transaction((tx) => {
     const previous = tx
@@ -46,7 +75,7 @@ export async function changeIcon(ctx: Context, input: IconRequest) {
       )
       .returning({ id: file.id })
       .get()
-    // A new ID also gives the icon a new address, so browsers can keep the old one forever.
+    if (image) reserveStorage(tx, ctx.env, workspaceId, image.data.length)
     const id = image ? randomUUID() : null
     if (id && image)
       tx.insert(file)
@@ -55,7 +84,8 @@ export async function changeIcon(ctx: Context, input: IconRequest) {
           workspaceId,
           projectId,
           kind: 'icon',
-          ...image,
+          type: image.type,
+          data: Buffer.from(image.data),
           createdBy: actor,
           createdAt: now,
         })
@@ -104,8 +134,9 @@ export async function addImage(ctx: Context, input: ImageRequest) {
   const { projectId } = input
   const { workspaceId, actor } = await access(ctx, input.workspaceId)
   checkProject(db, workspaceId, projectId)
-  const image = await readImage(input.file, imageLimit)
+  const image = await readImage(input.file)
   const name = db.transaction((tx) => {
+    reserveStorage(tx, ctx.env, workspaceId, image.data.length)
     const names = tx
       .select({ key: file.nameKey })
       .from(file)
@@ -128,7 +159,8 @@ export async function addImage(ctx: Context, input: ImageRequest) {
         kind: 'image',
         name,
         nameKey: titleKey(name),
-        ...image,
+        type: image.type,
+        data: Buffer.from(image.data),
         createdBy: actor,
         createdAt,
       })
@@ -156,11 +188,17 @@ export async function addImage(ctx: Context, input: ImageRequest) {
 export async function readFile(
   { auth, db, headers }: Pick<Context, 'auth' | 'db' | 'headers'>,
   id: string,
+  // Without the content, this only checks that the user may still see the file.
+  content = true,
 ) {
   const session = await currentSession(auth, headers)
   if (!session) return
   return db
-    .select({ name: file.name, type: file.type, data: file.data })
+    .select({
+      name: file.name,
+      type: file.type,
+      data: content ? file.data : sql<null>`null`,
+    })
     .from(file)
     .where(and(inArray(file.workspaceId, accessibleIds(db, session.user.id)), eq(file.id, id)))
     .get()

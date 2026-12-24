@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq, and } from 'drizzle-orm'
 import { activity, doc, file, sketch } from '../db/schema'
-import { imageLimit, imageType } from '../../lib/files'
+import { readImage, reserveStorage } from './files'
 import { access, type Context, WorkspaceError } from './workspaces'
 import { checkProject } from './grants'
 import { publishChange } from './events'
@@ -9,14 +9,34 @@ import { indexLinks } from './wiki'
 import { titleKey } from '../../lib/docs'
 import { checkEntries, vaultEntry, type VaultEntry, type VaultRequest } from '../../lib/vault'
 
+// Every image entry needs its own upload. Otherwise a small request could store one file many times.
+async function readUploads(entries: VaultEntry[], uploads: ReadonlyMap<string, Blob>) {
+  const contents = new Map<string, NonNullable<Awaited<ReturnType<typeof readImage>>>>()
+  const images = entries.filter((entry) => entry.kind === 'image')
+  const keys = new Set(images.map((entry) => entry.file))
+  if (keys.size !== images.length || keys.size !== uploads.size)
+    throw new WorkspaceError('The images do not match the vault entries.')
+  for (const { file, name } of images) {
+    const upload = uploads.get(file)
+    if (!upload) throw new WorkspaceError('The image ' + name + ' is missing.')
+    try {
+      contents.set(file, await readImage(upload))
+    } catch {
+      throw new WorkspaceError('Cannot store the image ' + name + '.')
+    }
+  }
+  return contents
+}
+
 export async function projectVault(
   ctx: Context,
   { workspaceId, projectId, entries }: VaultRequest,
-  uploads: ReadonlyMap<string, Uint8Array> = new Map(),
+  uploads: ReadonlyMap<string, Blob> = new Map(),
 ) {
   const { db } = ctx
   const { actor } = await access(ctx, workspaceId)
   checkProject(db, workspaceId, projectId)
+  const contents = await readUploads(entries ?? [], uploads)
   const nodes = db
     .select()
     .from(doc)
@@ -92,6 +112,9 @@ export async function projectVault(
   }
   if (!entries) return existing
   db.transaction((tx) => {
+    let size = 0
+    for (const { data } of contents.values()) size += data.length
+    if (size) reserveStorage(tx, ctx.env, workspaceId, size)
     const now = new Date()
     const base = { workspaceId, projectId, updatedBy: actor, updatedAt: now }
     for (const entry of entries) {
@@ -146,10 +169,7 @@ export async function projectVault(
           })
           .run()
       } else if (entry.kind === 'image') {
-        const data = uploads.get(entry.file)
-        const type = data && imageType(data)
-        if (!data || !type || data.length > imageLimit)
-          throw new WorkspaceError('Cannot store the image ' + entry.name + '.')
+        const { type, data } = contents.get(entry.file)!
         tx.insert(file)
           .values({
             id,

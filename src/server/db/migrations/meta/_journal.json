@@ -218,6 +218,13 @@
       "when": 1798153073346,
       "tag": "0030_doc_images",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798156249916,
+      "tag": "0031_file_workspace_index",
+      "breakpoints": true
     }
   ]
 }

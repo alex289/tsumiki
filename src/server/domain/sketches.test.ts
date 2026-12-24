@@ -12,6 +12,16 @@ test('sketch embeds are separate from wikilinks and ignore literal code', () => 
   const images = '![[Shot.PNG]] ![[files/a.jpeg|300]] `![[b.png]]` ![[Doc]] ![[c.svg]] [[d.png]]'
   expect(wikiSpans(images, true).map((x) => x.key)).toEqual(['shot.png', 'files/a.jpeg|300'])
 })
+test('long texts with unfinished embeds do not keep the page busy', () => {
+  for (const part of ['.png|', '![[', '![[a.png|', '.excalidraw', '![[.png]'])
+    for (const start of ['![[', '']) {
+      const body = start + part.repeat(500_000 / part.length)
+      const before = performance.now()
+      wikiSpans(body + ' ![[b.png]]', true)
+      // This took minutes when one expression matched the brackets and the name.
+      expect(performance.now() - before).toBeLessThan(2000)
+    }
+})
 test('sketch names and revisions are scoped to one workspace and project', async () => {
   const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
   const ctx = { ...instance, headers: cookies(await instance.signup('user@example.org')) }

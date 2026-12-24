@@ -1,6 +1,7 @@
 import { Unzip, UnzipInflate, zipSync, strToU8, type Zippable } from 'fflate'
 import LZString from 'lz-string'
-import { imageLimit, imageName, imageType } from './files'
+import { imageLimit, imageName, imagePixels } from './files'
+import { cleanImage } from './image'
 import { sceneSchema } from './sketch'
 import { entryPath, segment, checkEntries, vaultEntry, type VaultEntry } from './vault'
 
@@ -95,20 +96,28 @@ export async function unpackVault(bytes: Uint8Array, preview: (scene: string) =>
   for (const { name: path, data } of files) {
     const folder = path.endsWith('/')
     const dirs = (folder ? path.slice(0, -1) : path).split('/')
-    if (!dirs.every((part) => segment.safeParse(part).success))
-      throw new Error('Invalid vault path.')
+    if (!dirs.every((part) => segment.safeParse(part).success)) {
+      if (folder || /\.md$/i.test(path)) throw new Error('Invalid vault path.')
+      skipped.push(path)
+      continue
+    }
     const file = dirs.pop()!
     if (folder) {
       entries.push({ kind: 'folder', dirs, name: file })
       continue
     }
     if (!/\.md$/i.test(file)) {
-      if (data.length > imageLimit || !imageType(data) || !imageName.safeParse(file).success) {
+      const image = data.length > imageLimit ? undefined : cleanImage(data)
+      if (
+        !image ||
+        image.width * image.height > imagePixels ||
+        !imageName.safeParse(file).success
+      ) {
         skipped.push(path)
         continue
       }
       const key = 'image-' + images.size
-      images.set(key, data)
+      images.set(key, image.data)
       entries.push({ kind: 'image', dirs, name: file, file: key })
       continue
     }
