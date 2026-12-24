@@ -79,9 +79,10 @@ OIDC is optional, so nobody without their own identity provider is locked out.
 
 Everything belongs to a workspace. Permissions apply per workspace, and private projects or teams inside a workspace are not planned. This is not SaaS multi-tenancy but several workspaces in one instance and one SQLite file.
 
-- **Personal workspace:** created automatically on registration and visible only to that user. It shows the user's profile image, or a person icon without one. Shared workspaces show the first two letters of their name.
+- **Personal workspace:** created automatically on registration and visible only to that user. Without an uploaded icon, it shows the user's profile image or a person icon. Shared workspaces show the first two letters of their name.
 - **Shared workspaces:** for teams or joint projects. Sharing means inviting people into the workspace by link.
 - **Renaming:** Owners and admins can rename workspaces, including the personal one.
+- **Icons:** Owners and admins can upload an icon for a workspace and for each project, and remove it again. The browser crops it to a square of at most 256 px. Without one, projects show the first letter of their key.
 - **Moving projects:** A project can move from a personal to a shared workspace.
 - **Across workspaces:** My work and the inbox show entries from all of the user's workspaces. Only entries of the active workspace can be edited. Opening another entry switches to its workspace.
 
@@ -148,6 +149,13 @@ Diagrams are text, sketches are files. Both stay compatible with Obsidian.
 - **Sketches:** Excalidraw JSON plus an SVG preview, embedded with `![[name.excalidraw]]`. The vault export writes `.excalidraw.md`, the format of the Obsidian Excalidraw plugin.
 - **Why not tldraw:** Its SDK needs a license key in production, and the free hobby license covers only non-commercial use. That does not fit an open-source tool others may run commercially.
 
+## Files
+
+Uploaded files are stored in SQLite, so one backup contains everything. S3-compatible storage can follow without changing how files are used.
+
+- **Types:** PNG, JPEG, WebP and GIF. The server detects the type from the content. SVG is not accepted because it can contain scripts.
+- **Access:** Only members of the workspace can load a file.
+
 ## Theme
 
 The default is the system setting. The choice is stored in the user profile and in a cookie, so the server renders the right theme and nothing flashes on load. Mermaid, Excalidraw and CodeMirror follow it.
@@ -207,5 +215,4 @@ Ideas that were deliberately postponed. None of them are scheduled.
 
 ## Open questions
 
-- Attachments: local volume only, or S3-compatible storage from the start?
 - Secure a domain and a GitHub organization for Tsumiki?

@@ -7,6 +7,7 @@ import { useRef, useState } from 'react'
 import { CreateWorkspace, enterWorkspace } from './create-workspace'
 import { updateAccount } from '../lib/account'
 import type { Account } from '../server/domain/workspaces'
+import { IconImage } from './icon-image'
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
 import {
   DropdownMenu,
@@ -18,8 +19,9 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
-// The personal workspace shows its owner's image, or a person icon without one or while it cannot load.
-function WorkspaceTile({
+// Without an uploaded icon, the personal workspace shows its owner's image, or a person icon without
+// one or while it cannot load.
+export function WorkspaceTile({
   workspace,
   image,
 }: {
@@ -27,18 +29,20 @@ function WorkspaceTile({
   image: string | null
 }) {
   return (
-    <Avatar className="size-[26px] rounded-[7px] after:hidden">
-      {workspace.personalOwnerId && image && (
-        <AvatarImage src={image} alt="" referrerPolicy="no-referrer" className="rounded-[7px]" />
-      )}
-      <AvatarFallback className="rounded-[7px] bg-brand/12 text-[11px] font-semibold text-agent">
-        {workspace.personalOwnerId ? (
-          <User aria-hidden size={15} />
-        ) : (
-          workspace.name.slice(0, 2).toUpperCase()
+    <IconImage icon={workspace.icon} className="size-[26px] rounded-[7px]">
+      <Avatar className="size-[26px] rounded-[7px] after:hidden">
+        {workspace.personalOwnerId && image && (
+          <AvatarImage src={image} alt="" referrerPolicy="no-referrer" className="rounded-[7px]" />
         )}
-      </AvatarFallback>
-    </Avatar>
+        <AvatarFallback className="rounded-[7px] bg-brand/12 text-[11px] font-semibold text-agent">
+          {workspace.personalOwnerId ? (
+            <User aria-hidden size={15} />
+          ) : (
+            workspace.name.slice(0, 2).toUpperCase()
+          )}
+        </AvatarFallback>
+      </Avatar>
+    </IconImage>
   )
 }
 
@@ -120,9 +124,11 @@ export function WorkspaceMenu({
           >
             {current ? (
               <>
-                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white shadow-block">
-                  {current.key[0]}
-                </span>
+                <IconImage icon={current.icon} className="size-7 rounded-md">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white shadow-block">
+                    {current.key[0]}
+                  </span>
+                </IconImage>
                 <span className="min-w-0 text-left leading-tight">
                   <span className="block truncate text-[17px] font-semibold tracking-tight">
                     {current.name}

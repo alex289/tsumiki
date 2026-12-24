@@ -15,6 +15,7 @@ import { changeInbox, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Account } from '../server/domain/workspaces'
+import { IconImage } from './icon-image'
 import { Alert, AlertDescription } from './ui/alert'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -236,17 +237,21 @@ const tiles = ['#5b5bd6', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#4d7c0f']
 export function ProjectTile({ id, large }: { id: string; large?: boolean }) {
   const { shell } = useProject()
   const index = shell?.projects.findIndex((p) => p.id === id) ?? -1
+  const project = shell?.projects[index]
+  const size = large ? 'size-6 rounded-md text-xs' : 'size-[18px] rounded-[5px] text-[10px]'
   return (
-    <span
-      aria-hidden
-      className={cn(
-        'grid shrink-0 place-items-center font-sans font-semibold text-white shadow-block',
-        large ? 'size-6 rounded-md text-xs' : 'size-[18px] rounded-[5px] text-[10px]',
-      )}
-      style={{ background: tiles[Math.max(index, 0) % tiles.length] }}
-    >
-      {shell?.projects[index]?.key[0] ?? '?'}
-    </span>
+    <IconImage icon={project?.icon} className={size}>
+      <span
+        aria-hidden
+        className={cn(
+          'grid shrink-0 place-items-center font-sans font-semibold text-white shadow-block',
+          size,
+        )}
+        style={{ background: tiles[Math.max(index, 0) % tiles.length] }}
+      >
+        {project?.key[0] ?? '?'}
+      </span>
+    </IconImage>
   )
 }
 

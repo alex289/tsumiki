@@ -12,6 +12,7 @@ import { categories, priorities } from '../../lib/project.ts'
 import { sql } from 'drizzle-orm'
 import {
   type AnySQLiteColumn,
+  blob,
   check,
   integer,
   index,
@@ -19,6 +20,7 @@ import {
   sqliteTable,
   text,
 } from 'drizzle-orm/sqlite-core'
+import { imageTypes } from '../../lib/files.ts'
 import { registrationModes, themes } from '../../lib/workspace.ts'
 import {
   destinationChannels,
@@ -214,6 +216,32 @@ export const project = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('project_key').on(t.workspaceId, t.key)],
+)
+
+// Uploaded files. Never select data in a list, it can be large.
+export const file = sqliteTable(
+  'file',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: workspaceId(),
+    // An icon without a project belongs to the workspace.
+    projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['icon'] }).notNull(),
+    type: text('type', { enum: imageTypes }).notNull(),
+    data: blob('data', { mode: 'buffer' }).notNull(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('workspace_icon')
+      .on(t.workspaceId)
+      .where(sql`${t.kind} = 'icon' and ${t.projectId} is null`),
+    uniqueIndex('project_icon')
+      .on(t.projectId)
+      .where(sql`${t.kind} = 'icon'`),
+  ],
 )
 export const status = sqliteTable(
   'status',

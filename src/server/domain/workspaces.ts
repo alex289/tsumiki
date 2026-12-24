@@ -9,7 +9,7 @@ import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import type { WorkspaceAction } from '../../lib/workspace'
 import type { Auth } from '../auth'
 import { registrationPolicy, type Database, type Environment } from '../auth/registration'
-import { instanceSettings, invitation, member, organization, user } from '../db/schema'
+import { file, instanceSettings, invitation, member, organization, user } from '../db/schema'
 
 type Session = Auth['$Infer']['Session']
 export type Context = { auth: Auth; db: Database; env: Environment; headers: Headers }
@@ -83,9 +83,14 @@ export async function accountView({ auth, db, env, headers }: Context) {
       name: organization.name,
       personalOwnerId: organization.personalOwnerId,
       count: sql<number>`(select count(*) from member m where m.workspace_id = ${organization.id})`,
+      icon: file.id,
     })
     .from(member)
     .innerJoin(organization, eq(organization.id, member.organizationId))
+    .leftJoin(
+      file,
+      and(eq(file.workspaceId, organization.id), isNull(file.projectId), eq(file.kind, 'icon')),
+    )
     .where(membership(id))
     .orderBy(organization.createdAt)
     .all()
