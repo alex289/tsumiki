@@ -61,11 +61,14 @@ A workspace contains projects, and each project contains issues and docs. The fu
 
 OIDC is optional, so nobody without their own identity provider is locked out.
 
-- **Login methods:** email and passkey (WebAuthn with user verification), or OIDC (for example Keycloak, Authentik, Pocket ID).
+- **Login methods:** email and passkey (WebAuthn with user verification), or OIDC (for example Keycloak, Authentik, Pocket ID). Any number of OIDC providers can be set up with numbered environment variables (`TSUMIKI_OIDC_<n>_…`).
+- **Login page:** shows only usable methods: one button per OIDC provider, and the passkey login only if the instance has passkeys or the visitor can register with one.
+- **Accounts:** An account belongs to the method it was created with. The same email address at another provider does not open it.
+- **Profile image:** If the OIDC provider supplies an image, it replaces the initials. Every sign-in refreshes it. The browser loads it directly from the provider.
 - **First start:** The first registered user becomes instance admin. In `invite` mode the first admin must enter the one-time token from `TSUMIKI_SETUP_TOKEN`. After that, only invitations work.
-- **Registration mode:** open, invite only or OIDC only, set by environment variable and in the admin settings.
+- **Registration mode:** open, invite only or OIDC only. If `TSUMIKI_REGISTRATION` is set, it applies and the settings only display it. Without it, the instance admin chooses the mode in the settings, starting with invite only.
 - **Roles:** owner, admin and member per workspace.
-- **Project management:** Owners and admins manage projects and statuses. All members can edit issues, labels, relations and comments.
+- **Project management:** Owners and admins manage projects and statuses and rename projects. The project key stays the same. All members can edit issues, labels, relations and comments.
 - **Removing members:** Owners remove admins and members, admins remove only members. Owners cannot be removed. Access ends immediately, including API keys, agent connections and reminders in the workspace, and the person's open invitations expire. Issues, docs, comments and assignments stay. Connectors they set up pass to whoever removes them.
 - **Revoking invitations:** Owners and admins see open invitations and can revoke them. The link then stops working.
 - **Saved views:** Members save personal filters with a board or list layout per project. Owners and admins also manage shared views for all members.
@@ -78,6 +81,7 @@ Everything belongs to a workspace. Permissions apply per workspace, and private 
 
 - **Personal workspace:** created automatically on registration and visible only to that user.
 - **Shared workspaces:** for teams or joint projects. Sharing means inviting people into the workspace by link.
+- **Renaming:** Owners and admins can rename workspaces, including the personal one.
 - **Moving projects:** A project can move from a personal to a shared workspace.
 - **Across workspaces:** My work and the inbox show entries from all of the user's workspaces. Only entries of the active workspace can be edited. Opening another entry switches to its workspace.
 

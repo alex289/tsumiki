@@ -6,7 +6,7 @@ import { useItems } from '../components/item-actions'
 import { MobileBoard } from '../components/mobile-board'
 import { ProjectPage } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
-import { StatusSettings } from '../components/status-settings'
+import { ProjectSettings } from '../components/project-settings'
 
 export const Route = createFileRoute('/board')({ component: Board })
 function Board() {
@@ -22,7 +22,7 @@ function Board() {
     return () => breakpoint.removeEventListener('change', sync)
   }, [])
   return (
-    <ProjectPage section="issues" actions={<StatusSettings />}>
+    <ProjectPage section="issues" actions={<ProjectSettings />}>
       {view?.current ? (
         <>
           {tabs}

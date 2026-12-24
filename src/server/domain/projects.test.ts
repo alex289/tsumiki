@@ -1,6 +1,8 @@
 import { inboxAction } from './inbox'
 import { workspaceStream, publishChange } from './events'
+import { eq } from 'drizzle-orm'
 import { expect, test } from 'vitest'
+import { activity, member } from '../db/schema'
 import { cookies, testInstance } from '../auth/test-support'
 import { accountView, workspaceAction, WorkspaceError } from './workspaces'
 import { projectAction, projectView } from './projects'
@@ -34,6 +36,29 @@ test('project keys and effort modes belong to one active workspace', async () =>
   })
   expect(projectCommand.parse({ ...create, key: 'ab2' })).toMatchObject({ key: 'AB2' })
   expect(projectCommand.safeParse({ ...create, key: 'ab-3' }).success).toBe(false)
+})
+
+test('renaming a project keeps its key and stays inside the workspace', async () => {
+  const { alice, bob } = await pair()
+  const { ctx, workspaceId } = alice
+  const projectId = await projectAction(ctx, workspaceId, create)
+  const rename = { action: 'renameProject', projectId, name: 'Building blocks' } as const
+  await expect(projectAction(bob.ctx, workspaceId, rename)).rejects.toThrow(WorkspaceError)
+  await expect(projectAction(bob.ctx, bob.workspaceId, rename)).rejects.toThrow('not found')
+  await projectAction(ctx, workspaceId, rename)
+  expect((await projectView(ctx, { workspaceId, projectId })).current).toMatchObject({
+    name: 'Building blocks',
+    key: 'TSU',
+  })
+  const change = ctx.db.select().from(activity).where(eq(activity.action, 'renameProject')).get()
+  expect(change).toMatchObject({
+    workspaceId,
+    source: 'ui',
+    before: { name: 'Tsumiki' },
+    after: { name: 'Building blocks' },
+  })
+  ctx.db.update(member).set({ role: 'member' }).where(eq(member.userId, alice.userId)).run()
+  await expect(projectAction(ctx, workspaceId, rename)).rejects.toThrow('Only owners and admins')
 })
 
 test('projects start with all categories and Review, and statuses are isolated', async () => {

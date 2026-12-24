@@ -6,6 +6,7 @@ import {
   activity,
   issue,
   issueLabel,
+  project,
   relation,
   status,
   type ChangeSet,
@@ -90,6 +91,14 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         .where(and(eq(status.workspaceId, workspaceId), eq(status.id, statusId)))
         .get()
       return value ? { name: value.name, color: value.color, category: value.category } : {}
+    }
+    case 'renameProject': {
+      const value = tx
+        .select({ name: project.name })
+        .from(project)
+        .where(and(eq(project.workspaceId, workspaceId), eq(project.id, command.projectId)))
+        .get()
+      return value ?? {}
     }
     case 'link':
     case 'unlink': {

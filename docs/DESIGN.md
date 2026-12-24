@@ -18,7 +18,8 @@ Token values (colors, radii, shadows) are defined in `src/styles.css`. This file
 - View switchers and filters share a z100 surface with 2 px inner spacing. The selected segment has its own rounding and a z0 surface.
 - Due dates and absolute reminders use a date field with a calendar popover. Dates can also be typed as `YYYY-MM-DD`. Arrow down opens the calendar.
 - Times can be typed as `HH:MM` or four digits. The clock icon or arrow down opens the hour and minute picker, "Set" applies it.
-- "Create workspace" opens the same dialog from the workspace menu and from settings. Cancelling keeps the current page.
+- "Create workspace" is only in the workspace menu and opens a dialog. Cancelling keeps the current page.
+- Workspaces are renamed under "Settings" → "Workspace", projects under "Project settings" in the project header, next to the statuses.
 
 ### Keyboard shortcuts
 

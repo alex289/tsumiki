@@ -33,6 +33,7 @@ export function inboxView(db: Database, grant: ProjectAccess, include = false) {
         .select({
           event: fields,
           actor: user.name,
+          actorImage: user.image,
           project: project.name,
           projectId,
           title: sql<string>`coalesce(${issue.title},${doc.title},${notification.description},'Invitation')`,

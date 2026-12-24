@@ -15,7 +15,7 @@ const instanceUrl = webUrl.refine((value) => {
     /^(([\w-]+\.)*localhost|127(\.\d+){3}|\[::1\])$/.test(url?.hostname ?? '')
   )
 })
-const optionalSetting = (schema: z.ZodString | typeof webUrl) =>
+const optionalSetting = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
 
 const list = z
@@ -39,37 +39,69 @@ const webhookHosts = list.pipe(
   ),
 )
 
-const environment = z
-  .object({
-    TSUMIKI_WEBHOOK_HOSTS: webhookHosts,
-    TSUMIKI_TRUSTED_PROXIES: trustedProxies,
-    TSUMIKI_URL: instanceUrl.default('http://localhost:3000'),
-    TSUMIKI_SECRET: z.string().trim().min(32),
-    TSUMIKI_SETUP_TOKEN: optionalSetting(z.string().trim().min(32)),
-    TSUMIKI_DATA_DIR: z.string().trim().min(1).default('./data'),
-    TSUMIKI_REGISTRATION: z.enum(registrationModes).default('invite'),
-    TSUMIKI_OIDC_ISSUER: optionalSetting(webUrl),
-    TSUMIKI_OIDC_CLIENT_ID: optionalSetting(z.string().trim().min(1)),
-    TSUMIKI_OIDC_CLIENT_SECRET: optionalSetting(z.string().trim().min(1)),
-  })
-  .superRefine((env, ctx) => {
-    const fields = [
-      'TSUMIKI_OIDC_ISSUER',
-      'TSUMIKI_OIDC_CLIENT_ID',
-      'TSUMIKI_OIDC_CLIENT_SECRET',
-    ] as const
-    if (env.TSUMIKI_REGISTRATION === 'oidc-only' || fields.some((key) => env[key])) {
-      for (const key of fields) {
-        if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'Required for OIDC' })
-      }
+const environment = z.object({
+  TSUMIKI_WEBHOOK_HOSTS: webhookHosts,
+  TSUMIKI_TRUSTED_PROXIES: trustedProxies,
+  TSUMIKI_URL: instanceUrl.default('http://localhost:3000'),
+  TSUMIKI_SECRET: z.string().trim().min(32),
+  TSUMIKI_SETUP_TOKEN: optionalSetting(z.string().trim().min(32)),
+  TSUMIKI_DATA_DIR: z.string().trim().min(1).default('./data'),
+  // Without a value, the instance admin chooses the mode in the settings.
+  TSUMIKI_REGISTRATION: optionalSetting(z.enum(registrationModes)),
+})
+
+const text = z.string().trim().min(1)
+const oidcProvider = z.object({
+  NAME: text.max(50),
+  ISSUER: webUrl,
+  CLIENT_ID: text,
+  CLIENT_SECRET: text,
+})
+export type OidcProvider = {
+  id: string
+  name: string
+  issuer: string
+  clientId: string
+  clientSecret: string
+}
+
+const oidcVariable = /^TSUMIKI_OIDC_(0|[1-9]\d*)_(NAME|ISSUER|CLIENT_ID|CLIENT_SECRET)$/
+
+// Providers are numbered: TSUMIKI_OIDC_0_ISSUER, TSUMIKI_OIDC_1_ISSUER and so on.
+// The number is the provider ID, so gaps are fine and the others keep theirs.
+function oidcProviders(source: NodeJS.ProcessEnv, invalid: string[]) {
+  const settings = new Map<string, Record<string, string>>()
+  for (const [key, value] of Object.entries(source)) {
+    const [, id, field] = oidcVariable.exec(key) ?? []
+    if (id && value) settings.set(id, { ...settings.get(id), [field]: value })
+  }
+  const providers: OidcProvider[] = []
+  for (const [id, values] of [...settings].sort(([a], [b]) => Number(a) - Number(b))) {
+    const result = oidcProvider.safeParse(values)
+    if (!result.success) {
+      invalid.push(
+        ...result.error.issues.map((issue) => `TSUMIKI_OIDC_${id}_${issue.path.join('.')}`),
+      )
+      continue
     }
-  })
+    const {
+      NAME: name,
+      ISSUER: issuer,
+      CLIENT_ID: clientId,
+      CLIENT_SECRET: clientSecret,
+    } = result.data
+    providers.push({ id, name, issuer, clientId, clientSecret })
+  }
+  return providers
+}
 
 export function readEnv(source: NodeJS.ProcessEnv = process.env) {
   const result = environment.safeParse(source)
-  if (!result.success) {
-    const fields = result.error.issues.map((issue) => issue.path.join('.'))
-    throw new Error(`Invalid or missing environment variables: ${fields.join(', ')}`)
-  }
-  return result.data
+  const invalid = result.success ? [] : result.error.issues.map((issue) => String(issue.path[0]))
+  const providers = oidcProviders(source, invalid)
+  if (result.data?.TSUMIKI_REGISTRATION === 'oidc-only' && !providers.length && !invalid.length)
+    invalid.push('TSUMIKI_OIDC_0_ISSUER')
+  if (!result.success || invalid.length)
+    throw new Error(`Invalid or missing environment variables: ${invalid.join(', ')}`)
+  return { ...result.data, oidcProviders: providers }
 }

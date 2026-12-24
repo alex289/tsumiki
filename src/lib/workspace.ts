@@ -19,6 +19,7 @@ const timeZone = z
 export const inviteSchema = z.object({ workspaceId: id, invitationId: id })
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('create'), name }),
+  z.object({ action: z.literal('rename'), workspaceId: id, name }),
   z.object({ action: z.literal('switch'), workspaceId: id }),
   inviteSchema.extend({ action: z.literal('accept') }),
   z.object({ action: z.literal('invite'), workspaceId: id, email: z.email().max(254), role }),

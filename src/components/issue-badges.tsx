@@ -4,7 +4,7 @@ import { priorities } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Issue } from './issue-form'
 import { useProject } from './projects'
-import { Avatar as UiAvatar, AvatarFallback } from './ui/avatar'
+import { UserAvatar } from './user-avatar'
 import { Badge } from './ui/badge'
 
 export type Status = ProjectView['statuses'][number]
@@ -93,15 +93,20 @@ export function Avatar({ id }: { id: string | null }) {
   const person = account.members.find((m) => m.userId === id)
   if (!person) return null
   return (
-    <UiAvatar size="sm" aria-label={person.name} title={person.name} className="size-[22px]">
-      <AvatarFallback className="bg-border text-[10px] font-semibold text-secondary-foreground">
-        {person.name
-          .split(' ')
-          .map((n) => n[0])
-          .join('')
-          .slice(0, 2)
-          .toUpperCase()}
-      </AvatarFallback>
-    </UiAvatar>
+    <UserAvatar
+      size="sm"
+      aria-label={person.name}
+      title={person.name}
+      className="size-[22px]"
+      name={person.name}
+      image={person.image}
+      fallback={person.name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()}
+      fallbackClassName="bg-border text-[10px] font-semibold text-secondary-foreground"
+    />
   )
 }

@@ -1,9 +1,9 @@
 import { Calendar } from '../components/calendar'
 import { NotificationSettings } from '../components/notification-settings'
 import { createFileRoute, useLoaderData, useRouter, useHydrated } from '@tanstack/react-router'
-import { CreateWorkspace } from '../components/create-workspace'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Check, Copy, Plus, UserPlus, X } from 'lucide-react'
+import { UserAvatar } from '../components/user-avatar'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Check, Copy, UserPlus, X } from 'lucide-react'
 import { SettingsNav, useSettingsSection } from '../components/settings-nav'
 import { TimePicker } from '../components/time-picker'
 import { TimeZoneInput } from '../components/time-zone-input'
@@ -50,8 +50,6 @@ function Settings() {
   const section = useSettingsSection()
   const { account, policy } = useLoaderData({ from: '__root__' })
   const router = useRouter()
-  const createTrigger = useRef<HTMLButtonElement>(null)
-  const [create, setCreate] = useState(false)
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
   const [pending, setPending] = useState(false)
@@ -112,11 +110,14 @@ function Settings() {
         {section === 'Account' && (
           <>
             <Section title="Profile">
-              <div className="min-w-0">
-                <p className="truncate font-medium">{account.email}</p>
-                <p className="text-xs text-muted-foreground">
-                  {account.instanceAdmin ? 'Instance administrator' : 'Account'}
-                </p>
+              <div className="flex items-center gap-3">
+                <UserAvatar size="lg" name={account.name} image={account.image} />
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{account.email}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {account.instanceAdmin ? 'Instance administrator' : 'Account'}
+                  </p>
+                </div>
               </div>
               <form
                 onSubmit={(event) => submit(event, 'profile')}
@@ -170,11 +171,32 @@ function Settings() {
                 <span>Email and passkey</span>
                 <span className="text-subtle">Enabled</span>
               </div>
-              <div className="flex justify-between">
-                <span>OpenID Connect</span>
-                <span className="text-subtle">{policy.oidc ? 'Configured' : 'Not configured'}</span>
-              </div>
-              {account.instanceAdmin && (
+              {policy.providers.length ? (
+                policy.providers.map((provider) => (
+                  <div key={provider.id} className="flex justify-between gap-3">
+                    <span className="min-w-0 truncate">{provider.name}</span>
+                    <span className="shrink-0 text-subtle">OpenID Connect</span>
+                  </div>
+                ))
+              ) : (
+                <div className="flex justify-between">
+                  <span>OpenID Connect</span>
+                  <span className="text-subtle">Not configured</span>
+                </div>
+              )}
+              {account.instanceAdmin && policy.fixed && (
+                <div className="flex justify-between gap-3">
+                  <div>
+                    <p>Registration</p>
+                    <p className="text-xs text-muted-foreground">
+                      Set by <code className="font-mono">TSUMIKI_REGISTRATION</code> on the server.
+                      Remove the variable to choose the mode here.
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-subtle">{modeLabels[policy.mode]}</span>
+                </div>
+              )}
+              {account.instanceAdmin && !policy.fixed && (
                 <form
                   className="flex flex-wrap items-center gap-2"
                   onSubmit={(event) => submit(event, 'registration')}
@@ -191,7 +213,7 @@ function Settings() {
                         <SelectItem
                           key={item.value}
                           value={item.value}
-                          disabled={item.value === 'oidc-only' && !policy.oidc}
+                          disabled={item.value === 'oidc-only' && !policy.providers.length}
                         >
                           {item.label}
                         </SelectItem>
@@ -262,6 +284,30 @@ function Settings() {
         )}
         {section === 'Workspace' && (
           <>
+            {active.role !== 'member' && (
+              <Section title="General">
+                <form
+                  key={active.name}
+                  onSubmit={(event) => submit(event, 'rename')}
+                  className="grid items-end gap-3 sm:grid-cols-[1fr_auto]"
+                >
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="rename-workspace">Workspace name</Label>
+                    <Input
+                      id="rename-workspace"
+                      name="name"
+                      required
+                      maxLength={100}
+                      defaultValue={active.name}
+                    />
+                  </div>
+                  <Button className={buttonClass} type="submit" disabled={pending}>
+                    Rename workspace
+                  </Button>
+                </form>
+                {feedback('rename')}
+              </Section>
+            )}
             <Section title="Members" id="invite">
               <p className="text-sm text-subtle">
                 {active.name} ·{' '}
@@ -274,9 +320,12 @@ function Settings() {
               <ul className="divide-y">
                 {account.members.map((person) => (
                   <li key={person.id} className="flex items-center justify-between gap-3 py-2">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{person.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{person.email}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar name={person.name} image={person.image} />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{person.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{person.email}</p>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {active.role === 'owner' && person.role !== 'owner' ? (
@@ -442,16 +491,6 @@ function Settings() {
                 </>
               )}
             </Section>
-            <Button
-              id="create-workspace"
-              ref={createTrigger}
-              variant="outline"
-              className="justify-self-start"
-              onClick={() => setCreate(true)}
-            >
-              <Plus /> Create workspace
-            </Button>
-            {create && <CreateWorkspace trigger={createTrigger} close={() => setCreate(false)} />}
           </>
         )}
       </fieldset>

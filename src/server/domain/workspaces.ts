@@ -65,7 +65,7 @@ export async function accountView({ auth, db, env, headers }: Context) {
   const session = await currentSession(auth, headers)
   const policy = registrationPolicy(db, env)
   if (!session) return { policy, account: null }
-  const { id, name, email, timeZone, instanceAdmin } = session.user
+  const { id, name, email, image, timeZone, instanceAdmin } = session.user
   const active = requireWorkspace(db, session)
   const { calendarEnabled, theme, ...defaults } = db
     .select({
@@ -95,6 +95,7 @@ export async function accountView({ auth, db, env, headers }: Context) {
       userId: user.id,
       name: user.name,
       email: user.email,
+      image: user.image,
       role: member.role,
     })
     .from(member)
@@ -126,6 +127,7 @@ export async function accountView({ auth, db, env, headers }: Context) {
       id,
       name,
       email,
+      image: image ?? null,
       timeZone,
       instanceAdmin,
       active,
@@ -214,7 +216,9 @@ export async function workspaceAction(
     case 'registration':
       if (!actor.instanceAdmin)
         throw new WorkspaceError('Only the instance admin can change registration.')
-      if (input.mode === 'oidc-only' && !env.TSUMIKI_OIDC_ISSUER)
+      if (env.TSUMIKI_REGISTRATION)
+        throw new WorkspaceError('TSUMIKI_REGISTRATION sets the registration mode on the server.')
+      if (input.mode === 'oidc-only' && !env.oidcProviders.length)
         throw new WorkspaceError('Configure OIDC first.')
       db.insert(instanceSettings)
         .values({ id: 1, registration: input.mode })
@@ -223,6 +227,12 @@ export async function workspaceAction(
       return {}
   }
   const active = requireWorkspace(db, session, input.workspaceId)
+  if (input.action === 'rename') {
+    if (active.role === 'member')
+      throw new WorkspaceError('Only owners and admins can rename a workspace.')
+    db.update(organization).set({ name: input.name }).where(eq(organization.id, active.id)).run()
+    return {}
+  }
   if (active.personalOwnerId || active.role === 'member')
     throw new WorkspaceError('You cannot manage members in this workspace.')
   if (input.action === 'invite') {
