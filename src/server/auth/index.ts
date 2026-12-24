@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
 import { getOAuthState } from 'better-auth/api'
-import { genericOAuth, organization } from 'better-auth/plugins'
+import { genericOAuth, lastLoginMethod, organization } from 'better-auth/plugins'
 import { z } from 'zod'
 import { getDatabase } from '../db/client'
 import * as schema from '../db/schema'
@@ -74,6 +74,11 @@ export function createAuth(db: Database, env: Environment) {
         cancelPendingInvitationsOnReInvite: true,
       }),
       ...oidc,
+      // Only a cookie in this browser. OIDC sign-ins are stored under their provider ID.
+      lastLoginMethod({
+        customResolveMethod: (ctx) =>
+          ctx.path === '/passkey/verify-registration' ? 'passkey' : null,
+      }),
     ],
     databaseHooks: {
       user: {

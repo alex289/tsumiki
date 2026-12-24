@@ -9,10 +9,12 @@ import {
 } from '@simplewebauthn/browser'
 import { z } from 'zod'
 import { BlockScene } from './block-scene'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
+import { authClient } from '../lib/auth-client'
 import { inviteSchema, type Invite } from '../lib/workspace'
 import { updateAccount, type loadAccount } from '../lib/account'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
@@ -130,6 +132,14 @@ function returnUrl() {
   return url.href
 }
 
+function LastUsed({ className }: { className?: string }) {
+  return (
+    <Badge variant="secondary" className={className}>
+      Last used
+    </Badge>
+  )
+}
+
 function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) {
   const setup = policy.first && policy.mode === 'invite'
   const canCreate = policy.mode === 'open' || setup || (!!invite && policy.mode === 'invite')
@@ -140,6 +150,11 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
   const providers = setup ? [] : policy.providers
   const passkey = create || policy.passkeys
   const hydrated = useHydrated()
+  // The hint only helps when there is a choice between methods to sign in with.
+  const lastUsed =
+    hydrated && !create && providers.length + Number(passkey) > 1
+      ? authClient.getLastUsedLoginMethod()
+      : null
   const title = setup ? 'Set up Tsumiki' : create ? 'Create account' : 'Sign in'
 
   async function redirect(provider: string) {
@@ -248,6 +263,7 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
               onClick={() => redirect(provider.id)}
             >
               <span className="truncate">Continue with {provider.name}</span>
+              {lastUsed === provider.id && <LastUsed className="bg-brand/10 text-agent" />}
             </Button>
           ))}
         </div>
@@ -310,6 +326,9 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
           >
             <Fingerprint />
             {busy ? 'Please wait…' : create ? 'Create passkey' : 'Sign in with passkey'}
+            {lastUsed === 'passkey' && !busy && (
+              <LastUsed className="bg-primary-foreground/15 text-primary-foreground" />
+            )}
           </Button>
         </form>
       )}

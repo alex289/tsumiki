@@ -160,7 +160,7 @@ function identityProviders(...names: string[]) {
     callback.searchParams.set('code', 'test-code')
     const response = await handleAuth(new Request(callback, { headers: cookies(start) }), auth)
     const session = await auth.api.getSession({ headers: cookies(response) })
-    return { url, location: response.headers.get('location'), user: session?.user }
+    return { url, response, location: response.headers.get('location'), user: session?.user }
   }
   return { settings, signIn }
 }
@@ -260,4 +260,21 @@ test('two pending registrations for one address cannot add a second passkey', as
   )
   expect(duplicate.status).toBe(403)
   expect(db.select().from(passkey).all()).toHaveLength(1)
+})
+
+test('the browser remembers the last successful sign-in method', async () => {
+  const { settings, signIn } = identityProviders('keycloak', 'google')
+  const instance = testInstance({ ...settings, TSUMIKI_REGISTRATION: 'open' })
+  const lastUsed = (response: Response) =>
+    response.headers.getSetCookie().find((value) => value.includes('last_used_login_method'))
+  const registered = lastUsed(await instance.signup('bob@example.org'))
+  expect(registered).toMatch(/^better-auth\.last_used_login_method=passkey;/)
+  // The login screen reads the cookie in the browser.
+  expect(registered).not.toMatch(/httponly/i)
+  const alice = { sub: 'alice', email: 'alice@example.org', name: 'Alice' }
+  const google = await signIn(instance, 'google', alice)
+  expect(lastUsed(google.response)).toMatch(/^better-auth\.last_used_login_method=1;/)
+  const refused = await signIn(instance, 'keycloak', alice)
+  expect(refused.user).toBeUndefined()
+  expect(lastUsed(refused.response)).toBeUndefined()
 })
