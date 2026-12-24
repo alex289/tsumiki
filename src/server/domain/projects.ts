@@ -89,6 +89,20 @@ export async function projectView(
             .orderBy(sketch.nameKey)
             .all()
         : [],
+    images:
+      current && (docs || detail)
+        ? db
+            .select({ id: file.id, nameKey: file.nameKey })
+            .from(file)
+            .where(
+              and(
+                eq(file.workspaceId, workspaceId),
+                eq(file.projectId, current.id),
+                eq(file.kind, 'image'),
+              ),
+            )
+            .all()
+        : [],
     ...inboxView(db, grant, inbox),
     todos: todos
       ? accessibleIds(db, grant.actor).flatMap((id) => todoView(db, { ...grant, workspaceId: id }))

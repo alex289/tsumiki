@@ -9,6 +9,8 @@ test('sketch embeds are separate from wikilinks and ignore literal code', () => 
   const body = '![[Plan.excalidraw]] and `![[Other.excalidraw]]` [[Doc]]'
   expect(wikiSpans(body, true).map((x) => x.key)).toEqual(['plan.excalidraw'])
   expect(wikiSpans(body).map((x) => x.key)).toEqual(['doc'])
+  const images = '![[Shot.PNG]] ![[files/a.jpeg|300]] `![[b.png]]` ![[Doc]] ![[c.svg]] [[d.png]]'
+  expect(wikiSpans(images, true).map((x) => x.key)).toEqual(['shot.png', 'files/a.jpeg|300'])
 })
 test('sketch names and revisions are scoped to one workspace and project', async () => {
   const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })

@@ -17,15 +17,15 @@ export function lookup(targets: WikiTarget[]) {
   return byName
 }
 
+const embed =
+  /(?<![\\])!\[\[([^\]\r\n[]+\.(?:excalidraw|(?:png|jpe?g|webp|gif)(?:\|[^\]\r\n[]*)?))\]\]/gi
 // Read source spans so a rename can preserve every byte outside the links.
 export function wikiSpans(body: string, embeds = false) {
   const spans: { from: number; to: number; key: string }[] = []
   if (!body.includes('[[')) return spans
   // The brackets must be ordinary text. The title between them may itself contain Markdown.
   const plain = proseBrackets(body)
-  for (const match of body.matchAll(
-    embeds ? /(?<![\\])!\[\[([^\]\r\n[]+\.excalidraw)\]\]/gi : /(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g,
-  )) {
+  for (const match of body.matchAll(embeds ? embed : /(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g)) {
     const from = match.index
     const to = from + match[0].length
     const key = titleKey(match[1])

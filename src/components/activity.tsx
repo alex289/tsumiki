@@ -5,7 +5,7 @@ import { MarkdownText } from './markdown'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Label } from './ui/label'
-import { Textarea } from './ui/textarea'
+import { MarkdownTextarea } from './image-upload'
 import { Avatar } from './issue-badges'
 import type { ProjectView } from '../server/domain/projects'
 type Entry = NonNullable<ProjectView['detail']>['history'][number]
@@ -131,7 +131,7 @@ export function Activity() {
         <Label htmlFor="comment" className="text-xs">
           Comment
         </Label>
-        <Textarea
+        <MarkdownTextarea
           id="comment"
           name="body"
           placeholder="Write a comment in Markdown…"

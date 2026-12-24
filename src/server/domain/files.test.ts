@@ -2,14 +2,14 @@ import { eq } from 'drizzle-orm'
 import { expect, test } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
 import { activity, file, member } from '../db/schema'
-import { iconLimit, iconRequest } from '../../lib/files'
-import { changeIcon, readFile } from './files'
+import { iconLimit, iconRequest, imageLimit } from '../../lib/files'
+import { addImage, changeIcon, readFile } from './files'
 import { projectAction, projectView } from './projects'
 import { accountView, WorkspaceError } from './workspaces'
 
 const png = Buffer.from('\x89PNG\r\n\x1a\n rest', 'latin1')
-const image = (data: Buffer = png, type = 'image/png') =>
-  new File([new Uint8Array(data)], 'icon', { type })
+const image = (data: Buffer = png, type = 'image/png', name = 'image.png') =>
+  new File([new Uint8Array(data)], name, { type })
 
 async function setup() {
   const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
@@ -37,7 +37,11 @@ test('workspace and project icons are independent, replaced and removed', async 
   const first = await icons()
   expect(first.workspace).toBeTruthy()
   expect(first.project).toBeTruthy()
-  expect(await readFile(ctx, first.project!)).toEqual({ type: 'image/png', data: png })
+  expect(await readFile(ctx, first.project!)).toEqual({
+    name: null,
+    type: 'image/png',
+    data: png,
+  })
 
   // A replaced icon gets a new address, because browsers never ask for the old one again.
   await changeIcon(ctx, { workspaceId, projectId, file: image() })
@@ -97,4 +101,42 @@ test('only small images are stored, with the type their content shows', async ()
 test('the request only accepts a file as the image', () => {
   expect(iconRequest.safeParse({ workspaceId: 'w', file: 'text' }).success).toBe(false)
   expect(iconRequest.safeParse({ workspaceId: 'w', file: image() }).success).toBe(true)
+})
+
+test('any member adds images, and taken or unsafe names are changed', async () => {
+  const { ctx, workspaceId, projectId } = await setup()
+  ctx.db.update(member).set({ role: 'member' }).where(eq(member.organizationId, workspaceId)).run()
+  const scope = { workspaceId, projectId }
+  const add = async (name: string, data = png) =>
+    (await addImage(ctx, { ...scope, file: image(data, 'image/png', name) })).name
+  expect(await add('image.png')).toBe('image.png')
+  expect(await add('IMAGE.PNG')).toBe('IMAGE-2.png')
+  expect(await add('image.png')).toBe('image-3.png')
+  expect(await add('a]]|b/..\\c#1.jpeg')).toBe('a-b-..-c-1.png')
+  expect(await add('.png')).toBe('image-4.png')
+  expect(await add('photo.png', Buffer.from('\xff\xd8\xff', 'latin1'))).toBe('photo.jpg')
+  const view = await projectView(ctx, { ...scope, docs: true })
+  expect(view.images.map((row) => row.nameKey)).toContain('image-2.png')
+  // Images do not count as icons.
+  expect(view.projects[0].icon).toBeNull()
+  expect((await projectView(ctx, scope)).images).toEqual([])
+  expect(await readFile(ctx, view.images[0].id)).toMatchObject({ type: 'image/png', data: png })
+})
+
+test('images are checked and stay inside their workspace', async () => {
+  const { ctx, other, workspaceId, projectId } = await setup()
+  const scope = { workspaceId, projectId }
+  const own = (await accountView(other)).account!.active.id
+  for (const target of [scope, { workspaceId: own, projectId }])
+    await expect(addImage(other, { ...target, file: image() })).rejects.toThrow(WorkspaceError)
+  const large = Buffer.concat([png, Buffer.alloc(imageLimit)])
+  await expect(addImage(ctx, { ...scope, file: image(large) })).rejects.toThrow('10 MB')
+  await expect(addImage(ctx, { ...scope, file: image(Buffer.from('<svg/>')) })).rejects.toThrow(
+    'Choose a PNG',
+  )
+  expect(ctx.db.select().from(file).all()).toEqual([])
+  await addImage(ctx, { ...scope, file: image() })
+  const { id } = ctx.db.select().from(file).get()!
+  expect(await readFile(ctx, id)).toBeDefined()
+  expect(await readFile(other, id)).toBeUndefined()
 })

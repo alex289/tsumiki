@@ -8,7 +8,7 @@ import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Modal } from './ui/modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { Textarea } from './ui/textarea'
+import { MarkdownTextarea } from './image-upload'
 import { useProject } from './projects'
 import { priorities, sizes, issueFields } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
@@ -108,7 +108,7 @@ export function IssueForm({
           placeholder="Issue title"
           defaultValue={issue?.title ?? draft?.title}
         />
-        <Textarea
+        <MarkdownTextarea
           name="body"
           readOnly={!!source}
           aria-label="Description"

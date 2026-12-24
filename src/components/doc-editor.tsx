@@ -3,6 +3,8 @@ import { Vault } from './vault'
 import { Backlinks } from './backlinks'
 import { wikiCompletion } from './wiki-completion'
 import { Transaction } from '@codemirror/state'
+import { imageInput, insertImages } from './image-insert'
+import { ImageButton, useImageUpload } from './image-upload'
 import { MarkdownText } from './markdown'
 import { useSafeMarkdown } from './safe-markdown'
 import { outline } from '../lib/markdown'
@@ -131,14 +133,20 @@ function MarkdownEditor({
   body,
   change,
   flush,
+  upload,
 }: Pick<ReturnType<typeof useDocument>, 'body' | 'change' | 'flush'> & {
   editorRef: RefObject<EditorView | null>
+  upload: (files: File[]) => Promise<string>
 }) {
   const { view: project } = useProject()
   const targets = useRef(project?.targets ?? [])
   useEffect(() => {
     targets.current = project?.targets ?? []
   }, [project])
+  const latestUpload = useRef(upload)
+  useEffect(() => {
+    latestUpload.current = upload
+  }, [upload])
   const mount = useRef<HTMLDivElement>(null)
 
   const [initial] = useState(body)
@@ -153,6 +161,7 @@ function MarkdownEditor({
         history(),
         markdown(),
         wikiCompletion(() => targets.current),
+        imageInput((files) => latestUpload.current(files)),
         syntaxHighlighting(classHighlighter),
         EditorView.lineWrapping,
         keymap.of([
@@ -195,6 +204,7 @@ function MarkdownEditor({
 export function DocEditor({ item, project, nodes }: Props) {
   const { account, view } = useProject()
   const doc = useDocument(item, project.id, account.active.id)
+  const images = useImageUpload()
   const editorRef = useRef<EditorView | null>(null)
   const rendered = useRef<HTMLElement>(null)
   const [preview, setPreview] = useState(false)
@@ -238,9 +248,22 @@ export function DocEditor({ item, project, nodes }: Props) {
         <span className="text-divider">/</span>
         <h1 className="max-w-full truncate font-semibold">{item.title}</h1>
         <output className="ml-auto flex gap-1 items-center text-xs text-subtle">
-          {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
-          {doc.state}
+          {images.uploading ? (
+            'Uploading image…'
+          ) : (
+            <>
+              {doc.state === 'Saved' && <Check size={14} className="text-emerald-600" />}
+              {doc.state}
+            </>
+          )}
         </output>
+        {!preview && (
+          <ImageButton
+            choose={(files) => {
+              if (editorRef.current) void insertImages(editorRef.current, files, images.upload)
+            }}
+          />
+        )}
         <PinButton kind="doc" targetId={item.id} />
         <Graph />
         <Vault flush={doc.flush} />
@@ -258,6 +281,11 @@ export function DocEditor({ item, project, nodes }: Props) {
           ))}
         </Segments>
       </header>
+      {images.error && (
+        <p role="alert" className="px-4 pt-4 text-destructive md:px-6">
+          {images.error}
+        </p>
+      )}
       {doc.error && (
         <div role="alert" className="flex flex-wrap gap-3 items-center p-4 text-destructive">
           {doc.error}
@@ -297,6 +325,7 @@ export function DocEditor({ item, project, nodes }: Props) {
               body={doc.body}
               change={doc.change}
               flush={doc.flush}
+              upload={images.upload}
             />
           </div>
           {preview && (

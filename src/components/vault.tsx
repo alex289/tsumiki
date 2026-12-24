@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Archive } from 'lucide-react'
 import { transferVault } from '../lib/doc-api'
+import { fileUrl } from '../lib/files'
+import type { VaultFiles } from '../lib/zip'
 import { useProject } from './projects'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -22,22 +24,43 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
       if (flush && !(await flush()))
         return setMessage('Save your document before transferring the vault.')
       const { packVault, unpackVault } = await import('../lib/zip')
-      const entries = file
+      const vault = file
         ? await unpackVault(new Uint8Array(await file.arrayBuffer()), async (scene) =>
             (await import('./drawing')).previewScene(scene),
           )
         : undefined
-      const result = await transferVault({
-        data: { workspaceId: account.active.id, projectId: project.id, entries },
-      })
+      const request = {
+        workspaceId: account.active.id,
+        projectId: project.id,
+        entries: vault?.entries,
+      }
+      const data = new FormData()
+      data.set('request', JSON.stringify(request))
+      for (const [key, image] of vault?.images ?? []) data.set(key, new Blob([image]))
+      const result = await transferVault({ data })
       if (!result.entries) return setMessage(result.error)
-      if (entries) {
+      if (vault) {
         await reload()
-        setMessage('Imported ' + entries.length + ' vault entries.')
+        const { entries, skipped } = vault
+        setMessage(
+          'Imported ' +
+            entries.length +
+            ' vault entries.' +
+            (skipped.length ? ' Skipped unsupported images: ' + skipped.join(', ') : ''),
+        )
       } else {
+        const images: VaultFiles = new Map()
+        for (const entry of result.entries) {
+          if (entry.kind !== 'image') continue
+          const response = await fetch(fileUrl(entry.file))
+          if (!response.ok) return setMessage('Could not load ' + entry.name + '. Try again.')
+          images.set(entry.file, new Uint8Array(await response.arrayBuffer()))
+        }
         const link = document.createElement('a')
         link.href = URL.createObjectURL(
-          new Blob([new Uint8Array(packVault(result.entries))], { type: 'application/zip' }),
+          new Blob([new Uint8Array(packVault(result.entries, images))], {
+            type: 'application/zip',
+          }),
         )
         link.download = project.key + '.zip'
         link.click()
@@ -75,9 +98,8 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
         >
           <div className="grid gap-4 p-5 text-sm">
             <p>
-              Transfer docs, folders and sketches for {project.name} as a ZIP. Imports stop if a
-              file conflicts with an existing title or path. Images and other attachments are
-              skipped.
+              Transfer docs, folders, sketches and images for {project.name} as a ZIP. Imports stop
+              if a file conflicts with an existing title or path. Other attachments are skipped.
             </p>
             <Button variant="outline" disabled={busy} onClick={() => transfer()}>
               Export ZIP

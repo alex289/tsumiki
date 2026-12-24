@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq, and } from 'drizzle-orm'
-import { doc, sketch, activity } from '../db/schema'
+import { activity, doc, file, sketch } from '../db/schema'
+import { imageLimit, imageType } from '../../lib/files'
 import { access, type Context, WorkspaceError } from './workspaces'
 import { checkProject } from './grants'
 import { publishChange } from './events'
@@ -11,6 +12,7 @@ import { checkEntries, vaultEntry, type VaultEntry, type VaultRequest } from '..
 export async function projectVault(
   ctx: Context,
   { workspaceId, projectId, entries }: VaultRequest,
+  uploads: ReadonlyMap<string, Uint8Array> = new Map(),
 ) {
   const { db } = ctx
   const { actor } = await access(ctx, workspaceId)
@@ -24,6 +26,13 @@ export async function projectVault(
     .select()
     .from(sketch)
     .where(and(eq(sketch.workspaceId, workspaceId), eq(sketch.projectId, projectId)))
+    .all()
+  const images = db
+    .select({ id: file.id, name: file.name, parentId: file.parentId })
+    .from(file)
+    .where(
+      and(eq(file.workspaceId, workspaceId), eq(file.projectId, projectId), eq(file.kind, 'image')),
+    )
     .all()
   const folders = new Map(nodes.filter((n) => n.kind === 'folder').map((n) => [n.id, n]))
   function parents(id: string | null) {
@@ -52,6 +61,12 @@ export async function projectVault(
       dirs: parents(parentId),
       scene,
       svg,
+    })),
+    ...images.map(({ id, name, parentId }) => ({
+      kind: 'image' as const,
+      name: name!,
+      dirs: parents(parentId),
+      file: id,
     })),
   ]
   if (!entries && existing.some((item) => !vaultEntry.safeParse(item).success))
@@ -128,6 +143,26 @@ export async function projectVault(
             scene: entry.scene,
             svg: entry.svg,
             parentId,
+          })
+          .run()
+      } else if (entry.kind === 'image') {
+        const data = uploads.get(entry.file)
+        const type = data && imageType(data)
+        if (!data || !type || data.length > imageLimit)
+          throw new WorkspaceError('Cannot store the image ' + entry.name + '.')
+        tx.insert(file)
+          .values({
+            id,
+            workspaceId,
+            projectId,
+            parentId,
+            kind: 'image',
+            name: entry.name,
+            nameKey: titleKey(entry.name),
+            type,
+            data: Buffer.from(data),
+            createdBy: actor,
+            createdAt: now,
           })
           .run()
       }

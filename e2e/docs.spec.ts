@@ -362,3 +362,119 @@ test('sign out waits for the current document and keeps a failed draft open', as
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
+
+// A small image in one color, so tests can tell uploads apart.
+async function picture(page: Page, color: string) {
+  const base64 = await page.evaluate((fill) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 320
+    const context = canvas.getContext('2d')!
+    context.fillStyle = fill
+    context.fillRect(0, 0, 640, 320)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, color)
+  return { name: 'image.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') }
+}
+async function transfer(
+  target: ReturnType<Page['getByRole']>,
+  type: 'paste' | 'drop',
+  file: Awaited<ReturnType<typeof picture>>,
+) {
+  await target.evaluate(
+    (element, { type, base64, name }) => {
+      const data = new DataTransfer()
+      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+      data.items.add(new File([bytes], name, { type: 'image/png' }))
+      const options = { bubbles: true, cancelable: true }
+      const { x, y } = element.getBoundingClientRect()
+      element.dispatchEvent(
+        type === 'paste'
+          ? new ClipboardEvent(type, { ...options, clipboardData: data })
+          : new DragEvent(type, { ...options, dataTransfer: data, clientX: x + 5, clientY: y + 5 }),
+      )
+    },
+    { type, base64: file.buffer.toString('base64'), name: file.name },
+  )
+}
+const loaded = (image: ReturnType<Page['locator']>) =>
+  expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640)
+
+test('images are pasted, dropped and chosen in a doc and move with the vault', async ({ page }) => {
+  test.setTimeout(60_000)
+  await startProject(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Gallery')
+  await editor.click()
+  await page.keyboard.type('Start ')
+  await transfer(editor, 'paste', await picture(page, '#f00'))
+  await expect(editor).toContainText('Start ![[image.png]]')
+  // The cursor continues behind the image.
+  await page.keyboard.type(' end')
+  await expect(editor).toContainText('![[image.png]] end')
+  await transfer(editor, 'drop', await picture(page, '#0f0'))
+  await expect(editor).toContainText('![[image-2.png]]Start')
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('Choose images').setInputFiles(await picture(page, '#00f'))
+  await expect(editor).toContainText('![[image-3.png]]')
+  await page.getByLabel('Choose images').setInputFiles({
+    name: 'fake.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('<svg/>'),
+  })
+  await expect(page.getByRole('alert')).toContainText('Choose a PNG')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(
+    ' ![[image.png|120]] ![[gone.png]] ![x](https://example.org/a.png)',
+  )
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Preview' }).click()
+  const preview = page.getByRole('article', { name: 'Document preview' })
+  const images = preview.locator('img')
+  await expect(images).toHaveCount(4)
+  for (let i = 0; i < 4; i++) await loaded(images.nth(i))
+  expect((await images.nth(3).boundingBox())!.width).toBeCloseTo(120, 0)
+  await expect(preview).toContainText('Missing image · gone.png')
+
+  await page.getByRole('button', { name: 'Vault' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export ZIP' }).click()
+  const path = await (await download).path()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await createProject(page, 'Second', 'SEC')
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await page.getByRole('button', { name: 'Vault' }).click()
+  await page.getByLabel('Import ZIP').setInputFiles(path)
+  await expect(page.getByText('Imported 4 vault entries.')).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('link', { name: 'Gallery' }).click()
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await expect(images).toHaveCount(4)
+  await loaded(images.first())
+})
+
+test('images work in issue descriptions and comments', async ({ page }) => {
+  await startProject(page)
+  await add(page, 'Broken header')
+  await page.getByText('Broken header', { exact: true }).click()
+  await details(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const description = dialog.getByLabel('Description')
+  await description.fill('Before after')
+  await description.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(7, 7))
+  await transfer(description, 'paste', await picture(page, '#f00'))
+  await expect(description).toHaveValue('Before ![[image.png]]after')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog).toHaveCount(0)
+  await loaded(details(page).locator('.markdown img'))
+  await details(page)
+    .getByLabel('Choose images')
+    .setInputFiles(await picture(page, '#00f'))
+  await expect(details(page).getByLabel('Comment')).toHaveValue('![[image-2.png]]')
+  await details(page).getByRole('button', { name: 'Post comment' }).click()
+  await expect(details(page).locator('.markdown img')).toHaveCount(2)
+  await loaded(details(page).locator('.markdown img').nth(1))
+})

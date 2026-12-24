@@ -226,7 +226,11 @@ export const file = sqliteTable(
     workspaceId: workspaceId(),
     // An icon without a project belongs to the workspace.
     projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['icon'] }).notNull(),
+    kind: text('kind', { enum: ['icon', 'image'] }).notNull(),
+    // Only images have a name, and a folder if they come from a vault.
+    name: text('name'),
+    nameKey: text('name_key'),
+    parentId: text('parent_id').references((): AnySQLiteColumn => doc.id),
     type: text('type', { enum: imageTypes }).notNull(),
     data: blob('data', { mode: 'buffer' }).notNull(),
     createdBy: text('created_by')
@@ -241,6 +245,9 @@ export const file = sqliteTable(
     uniqueIndex('project_icon')
       .on(t.projectId)
       .where(sql`${t.kind} = 'icon'`),
+    uniqueIndex('project_image_name')
+      .on(t.projectId, t.nameKey)
+      .where(sql`${t.kind} = 'image'`),
   ],
 )
 export const status = sqliteTable(
