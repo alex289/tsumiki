@@ -32,6 +32,8 @@ test('two providers sign in to separate accounts and show the profile image', as
   await page.getByRole('button', { name: 'Continue with Company login' }).click()
   const menu = page.getByRole('button', { name: 'Account menu, Casey Lin' })
   await expect(menu.locator('img')).toHaveAttribute('src', picture)
+  const workspace = page.getByRole('button', { name: 'Switch workspace, Personal' })
+  await expect(workspace.locator('img')).toHaveAttribute('src', picture)
   await openAccountPage(page, 'Settings')
   await expect(page.getByRole('main').locator('img')).toHaveAttribute('src', picture)
   await openAccountPage(page, 'Sign out')

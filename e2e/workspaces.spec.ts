@@ -132,6 +132,20 @@ test('an owner cancels an invitation and removes a member who has the app open',
   }
 })
 
+test('only shared workspaces show initials without a profile image', async ({ page }) => {
+  await register(page, crypto.randomUUID() + '@example.org')
+  const personal = page.getByRole('button', { name: 'Switch workspace, Personal' })
+  await expect(personal).toHaveText('PersonalOnly you')
+  await personal.click()
+  await page.getByRole('menuitem', { name: 'Create workspace' }).click()
+  await page.getByLabel('Workspace name').fill('Team')
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  const team = page.getByRole('button', { name: 'Switch workspace, Team' })
+  await expect(team).toHaveText('TETeam1 member')
+  await team.click()
+  await expect(page.getByRole('menuitem', { name: /Personal/ })).toHaveText('PersonalOnly you')
+})
+
 test('canceling workspace creation keeps the current page and restores focus on mobile', async ({
   page,
 }) => {
