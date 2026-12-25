@@ -1,18 +1,26 @@
 import { defineConfig } from '@playwright/test'
 
 const baseURL = 'http://localhost:3177'
+// Runs the tests that can only fail in a production build, which has to exist already.
+const build = !!process.env.E2E_BUILD
 
 export default defineConfig({
   testDir: './e2e',
   workers: 1,
+  grep: build ? /@build/ : undefined,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   webServer: {
     command:
-      'node --import ./e2e/provider.mjs ./node_modules/vite/bin/vite.js dev --host localhost --port 3177 --strictPort',
+      'node --import ./e2e/provider.mjs ' +
+      (build
+        ? '.output/server/index.mjs'
+        : './node_modules/vite/bin/vite.js dev --host localhost --port 3177 --strictPort'),
     url: baseURL,
     env: {
       TSUMIKI_E2E: '1',
+      PORT: '3177',
+      HOST: 'localhost',
       TSUMIKI_URL: baseURL,
       TSUMIKI_REGISTRATION: 'open',
       // e2e/provider.mjs answers for these two.

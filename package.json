@@ -19,7 +19,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env src/server/db/migrate.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:build": "E2E_BUILD=1 playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

@@ -42,6 +42,7 @@ pnpm format:check   # oxfmt --check
 pnpm typecheck      # tsc --noEmit
 pnpm test           # vitest run
 pnpm test:e2e       # playwright test
+pnpm test:e2e:build # tests tagged @build, against the output of pnpm build
 pnpm changeset      # record a release note
 pnpm db:generate    # drizzle-kit generate
 pnpm db:migrate     # apply migrations (also runs automatically on server start)
