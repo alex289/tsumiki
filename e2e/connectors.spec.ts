@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { details } from './helpers'
+import { details, property } from './helpers'
 import { register } from './passkey'
 import { choose } from './select'
 
@@ -47,17 +47,21 @@ test('manage a source, edit local work and reconnect without duplicating an issu
     'https://github.com/fixture/web/issues/8',
   )
   await expect(details(page).getByText('Upstream', { exact: true })).toBeVisible()
-  await click('Edit')
-  await expect(modal.getByLabel('Issue title')).not.toBeEditable()
-  await expect(modal.getByLabel('Description')).not.toBeEditable()
-  await expect(modal.getByRole('combobox', { name: 'Status' })).toBeDisabled()
-  await expect(modal.getByRole('combobox', { name: 'Assignee' })).toBeDisabled()
+  // The source owns these fields. Everything else stays editable.
+  await expect(details(page).getByRole('textbox', { name: 'Title' })).toHaveCount(0)
+  await expect(details(page).getByRole('button', { name: /description/ })).toHaveCount(0)
+  for (const name of ['Status', 'Assignee', 'Due date'])
+    await expect(property(page, name)).toBeDisabled()
+  await expect(property(page, 'Due date')).toContainText('Jan 3')
+  await expect(property(page, 'Assignee')).not.toHaveText('Unassigned')
+  await property(page, 'Reminders').click()
   await expect(modal.getByLabel('Due date', { exact: true })).toBeDisabled()
   await expect(modal.getByRole('button', { name: 'Open calendar for due date' })).toBeDisabled()
   await expect(modal.getByLabel('Due date', { exact: true })).toHaveValue('2029-01-03')
-  await expect(modal.getByRole('combobox', { name: 'Assignee' })).not.toHaveText('Unassigned')
+  await click('Cancel')
+  await property(page, 'Effort').click()
   await modal.getByLabel('Story points').fill('5')
-  await click('Save changes')
+  await click('Set')
   await expect(modal).toHaveCount(0)
   const issue = page.url()
   await page.goto('/settings/integrations')
@@ -104,8 +108,6 @@ test('Azure custom states and due dates are reflected in issue details', async (
     .getByText('Write guide')
     .click()
   await expect(page.getByText('ship', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(modal.getByLabel('Due date', { exact: true })).toBeDisabled()
-  await expect(modal.getByRole('button', { name: 'Open calendar for due date' })).toBeDisabled()
-  await expect(modal.getByLabel('Due date', { exact: true })).toHaveValue('2029-01-03')
+  await expect(property(page, 'Due date')).toBeDisabled()
+  await expect(property(page, 'Due date')).toContainText('Jan 3')
 })

@@ -15,7 +15,7 @@ export function WorkHeader({ date, stats }: { date: string; stats: Stat[] }) {
         <h1 className="my-1 text-2xl leading-tight font-semibold tracking-[-0.02em] @lg:text-[28px]">
           My work
         </h1>
-        <p className="max-w-44 text-xs text-subtle @lg:max-w-none @lg:text-sm">
+        <p className="max-w-44 text-xs text-subtle @lg:max-w-52 @lg:text-sm @2xl:max-w-none">
           Issues and todos from all your workspaces
         </p>
       </header>

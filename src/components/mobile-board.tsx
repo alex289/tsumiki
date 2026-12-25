@@ -65,7 +65,7 @@ export function MobileBoard({ issues }: { issues: Issue[] }) {
       <section
         key={status.id}
         aria-label={status.name}
-        className="min-h-[50dvh] touch-pan-y bg-muted border-t px-4 pb-6 pt-4"
+        className="min-h-[calc(100dvh-20rem)] touch-pan-y bg-muted border-t px-4 pb-6 pt-4"
         onTouchStart={(e) => {
           const touch = e.touches[0]
           start.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null

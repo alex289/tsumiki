@@ -1,27 +1,12 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import {
-  Bell,
-  CalendarDays,
-  CircleUserRound,
-  FolderInput,
-  Maximize2,
-  Pencil,
-  Repeat2,
-  SquareCheck,
-  X,
-} from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
-import { dueLabel, local } from '../lib/dates'
-import { Avatar, Priority } from './issue-badges'
-import { IssueSummary, panelChip, PanelTitle } from './issue-detail'
-import { useItemActions, useItems } from './item-actions'
+import { Maximize2, SquareCheck, X } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
+import { IssueSummary, PanelTitle } from './issue-detail'
+import { useItems } from './item-actions'
 import { ProjectScope, ProjectTile, useProject } from './projects'
-import { Badge } from './ui/badge'
+import { TodoProperties } from './properties'
 import { Button, buttonVariants } from './ui/button'
-import { Checkbox } from './ui/checkbox'
-import { useNow } from './use-now'
-
-const loading = <output className="block p-5 text-subtle">Loading…</output>
+import { DetailSkeleton } from './ui/skeleton'
 
 export function SidePanel() {
   const { peek, todo } = useSearch({ from: '__root__' })
@@ -32,7 +17,16 @@ export function SidePanel() {
       aria-label="Details"
       className="flex flex-col border-l bg-background max-md:fixed max-md:inset-0 max-md:z-30 max-md:border-l-0 md:max-[1099px]:fixed md:max-[1099px]:inset-y-0 md:max-[1099px]:right-0 md:max-[1099px]:z-20 md:max-[1099px]:w-[420px] md:max-[1099px]:shadow-xl min-[1100px]:sticky min-[1100px]:top-0 min-[1100px]:h-dvh min-[1100px]:w-[400px] min-[1100px]:shrink-0"
     >
-      <ProjectScope key={id} issueId={peek} work={!peek} fallback={<Shell>{loading}</Shell>}>
+      <ProjectScope
+        key={id}
+        issueId={peek}
+        work={!peek}
+        fallback={
+          <Shell>
+            <DetailSkeleton label="Loading…" />
+          </Shell>
+        }
+      >
         {peek ? <IssuePanel id={peek} /> : <TodoPanel id={id} />}
       </ProjectScope>
     </aside>
@@ -83,7 +77,6 @@ function Shell({
 
 function IssuePanel({ id }: { id: string }) {
   const { view } = useProject()
-  const { edit } = useItemActions()
   const item = view?.issues.find((i) => i.id === id)
   return (
     <Shell
@@ -97,25 +90,19 @@ function IssuePanel({ id }: { id: string }) {
       }
       actions={
         item && (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => edit(item)}>
-              <Pencil />
-              Edit
-            </Button>
-            <Link
-              to="/issues"
-              search={{ project: item.projectId!, issue: item.id }}
-              aria-label="Open full page"
-              title="Open full page"
-              className={buttonVariants({
-                variant: 'ghost',
-                size: 'icon',
-                className: 'max-md:size-11',
-              })}
-            >
-              <Maximize2 />
-            </Link>
-          </>
+          <Link
+            to="/issues"
+            search={{ project: item.projectId!, issue: item.id }}
+            aria-label="Open full page"
+            title="Open full page"
+            className={buttonVariants({
+              variant: 'ghost',
+              size: 'icon',
+              className: 'max-md:size-11',
+            })}
+          >
+            <Maximize2 />
+          </Link>
         )
       }
     >
@@ -125,23 +112,18 @@ function IssuePanel({ id }: { id: string }) {
 }
 
 function TodoPanel({ id }: { id: string }) {
-  const { account, view, shell, send } = useProject()
-  const { complete, edit, openMenu } = useItemActions()
-  const [error, setError] = useState('')
-  const now = useNow()
+  const { account, view, send } = useProject()
   const todo = view?.work?.items.find(
     (i) => i.id === id && !i.projectId && i.workspaceId === account.active.id,
   )
   const own = useMemo(() => (todo ? [todo] : []), [todo])
-  useItems(own, view?.work?.statuses)
+  useItems(own, view?.work?.statuses, view?.labels)
   if (!todo)
     return (
       <Shell>
         <p className="p-5 text-subtle">This todo is no longer available.</p>
       </Shell>
     )
-  const today = local(now, account.timeZone).toPlainDate().toString()
-  const due = dueLabel(todo, account.timeZone, today)
   return (
     <Shell
       label={
@@ -149,98 +131,14 @@ function TodoPanel({ id }: { id: string }) {
           <SquareCheck size={16} aria-hidden /> Todo
         </>
       }
-      actions={
-        <Button variant="ghost" size="sm" onClick={() => edit(todo)}>
-          <Pencil />
-          Edit
-        </Button>
-      }
     >
-      <div className="p-5">
+      <div className="grid gap-5 p-5 *:min-w-0">
         <PanelTitle
           key={todo.title}
           title={todo.title}
-          save={async (title) => {
-            setError('')
-            try {
-              await send({ action: 'editTodo', issueId: todo.id, fields: { title } })
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Could not save the title.')
-            }
-          }}
+          save={(title) => send({ action: 'editTodo', issueId: todo.id, fields: { title } })}
         />
-        {error && (
-          <p role="alert" className="mt-2 text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <label className={panelChip + ' cursor-pointer'}>
-            <Checkbox checked={!!todo.completedAt} onCheckedChange={() => void complete(todo)} />
-            {todo.completedAt ? 'Done' : 'Mark as done'}
-          </label>
-          <button
-            type="button"
-            className={panelChip}
-            aria-label={'Due date: ' + (due || 'None')}
-            onClick={(e) => openMenu('due', todo, e.currentTarget)}
-          >
-            <CalendarDays size={15} />
-            {due || 'Due date'}
-          </button>
-          <button
-            type="button"
-            className={panelChip}
-            aria-label={'Priority: ' + todo.priority}
-            onClick={(e) => openMenu('priority', todo, e.currentTarget)}
-          >
-            <Priority value={todo.priority} />
-            {todo.priority === 'None' ? 'Priority' : todo.priority}
-          </button>
-          <button
-            type="button"
-            className={panelChip}
-            aria-label={'Assignee: ' + (todo.assignee ?? 'Unassigned')}
-            onClick={(e) => openMenu('assignee', todo, e.currentTarget)}
-          >
-            {todo.assigneeId ? <Avatar id={todo.assigneeId} /> : <CircleUserRound size={15} />}
-            {todo.assignee ?? 'Assign'}
-          </button>
-          {!!shell?.projects.length && (
-            <button
-              type="button"
-              className={panelChip}
-              onClick={(e) => openMenu('project', todo, e.currentTarget)}
-            >
-              <FolderInput size={15} />
-              Move to project
-            </button>
-          )}
-          {todo.labels.map((l) => (
-            <Badge key={l.id} variant="outline" className="h-8 gap-1.5 px-2.5 font-normal">
-              <span className="size-1.5 rounded-full" style={{ background: l.color }} />
-              {l.name}
-            </Badge>
-          ))}
-        </div>
-        {(todo.recurrence || !!todo.reminders.length) && (
-          <div className="mt-5 grid gap-2 text-[13px] text-subtle">
-            {todo.recurrence && (
-              <p className="flex items-center gap-2">
-                <Repeat2 size={15} aria-hidden /> Repeats {todo.recurrence}
-              </p>
-            )}
-            {!!todo.reminders.length && (
-              <p className="flex items-center gap-2">
-                <Bell size={15} aria-hidden />
-                {todo.reminders.length === 1
-                  ? '1 reminder'
-                  : todo.reminders.length + ' reminders'}{' '}
-                · Only you
-              </p>
-            )}
-          </div>
-        )}
+        <TodoProperties todo={todo} />
       </div>
     </Shell>
   )

@@ -1,5 +1,7 @@
 import { useRouterState } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
+import { local } from '../lib/dates'
+import { useNow } from './use-now'
 import { useProject } from './projects'
 import { MarkdownText } from './markdown'
 import { Badge } from './ui/badge'
@@ -14,6 +16,7 @@ export function Activity() {
   const { view, send, account } = useProject()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const now = useNow()
   const hash = useRouterState({ select: (s) => s.location.hash })
   const detailId = view?.detail?.issueId
   useEffect(() => {
@@ -25,11 +28,24 @@ export function Activity() {
   const projectId = view.current.id
   const names = (id: string) =>
     account.members.find((m) => m.userId === id)?.name ?? 'Former member'
-  const date = new Intl.DateTimeFormat('en', {
-    timeZone: account.timeZone,
+  const zone = account.timeZone
+  const full = new Intl.DateTimeFormat('en', {
+    timeZone: zone,
     dateStyle: 'medium',
     timeStyle: 'short',
   })
+  const thisYear = local(now, zone).year
+  // The year only matters for older entries. The tooltip always has the full date.
+  const date = (at: Date) =>
+    local(at, zone).year === thisYear
+      ? local(at, zone).toLocaleString('en', {
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        })
+      : full.format(at)
   function describe(entry: Entry) {
     const { action, before, after } = entry
     if (action === 'rename_wikilink')
@@ -62,8 +78,8 @@ export function Activity() {
     return 'reordered the issue'
   }
   return (
-    <section className="mt-7 border-t pt-6">
-      <h2 className="mb-4 font-medium">Activity</h2>
+    <section>
+      <h2 className="mb-3 text-[13px] font-medium text-subtle">Activity</h2>
       <div className="mb-5 grid gap-4">
         {history
           .slice()
@@ -80,7 +96,12 @@ export function Activity() {
                 className="flex items-start gap-2 text-[13px] aria-[current=location]:rounded-lg aria-[current=location]:ring-2 aria-[current=location]:ring-brand/50"
               >
                 <Avatar id={entry.actorId} />
-                <div className={'min-w-0 flex-1 ' + (comment ? 'rounded-lg border p-3' : '')}>
+                <div
+                  className={
+                    'min-w-0 flex-1 ' +
+                    (comment ? 'rounded-xl border bg-card p-3 shadow-xs' : 'pt-px')
+                  }
+                >
                   <div className="flex flex-wrap items-baseline gap-1 text-subtle wrap-anywhere">
                     <strong className="font-medium text-foreground">
                       {names(entry.actorId)}
@@ -94,9 +115,10 @@ export function Activity() {
                     {!comment && <span>{describe(entry)}</span>}
                     <time
                       dateTime={entry.createdAt.toISOString()}
+                      title={full.format(entry.createdAt)}
                       className="ml-auto text-xs text-muted-foreground"
                     >
-                      {date.format(entry.createdAt)}
+                      {date(entry.createdAt)}
                     </time>
                   </div>
                   {comment && (
@@ -110,7 +132,7 @@ export function Activity() {
           })}
       </div>
       <form
-        className="grid gap-2 rounded-lg border p-3"
+        className="grid gap-2 rounded-xl border bg-card p-3 shadow-xs"
         onSubmit={async (e) => {
           e.preventDefault()
           const form = e.currentTarget
@@ -139,15 +161,17 @@ export function Activity() {
           className="resize-y"
           required
           disabled={pending}
+          actions={
+            <Button type="submit" size="sm" disabled={pending}>
+              Post comment
+            </Button>
+          }
         />
         {error && (
           <p role="alert" className="text-destructive">
             {error}
           </p>
         )}
-        <Button type="submit" className="justify-self-end" disabled={pending}>
-          Post comment
-        </Button>
       </form>
     </section>
   )

@@ -16,6 +16,7 @@
   --z700: #3f3f46;
   --z900: #18181b;
   --agent: #3730a3;
+  --destructive: #dc2626;
   --canvas: #fcfcfd;
   --card: #ffffff;
   --tint: #ececfb;
@@ -34,6 +35,7 @@
   --z700: #d4d4d8;
   --z900: #fafafa;
   --agent: #c7c7ff;
+  --destructive: #f87171;
   --canvas: #09090b;
   --card: #151518;
   --tint: #17172e;
@@ -72,7 +74,7 @@
   --color-in-progress: #d97706;
   --color-review: var(--color-brand);
   --color-done: #16a34a;
-  --color-destructive: #dc2626;
+  --color-destructive: var(--destructive);
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
@@ -105,7 +107,25 @@
 }
 .markdown :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 600;
-  font-size: 1.08em;
+  font-size: 1em;
+  line-height: 1.35;
+}
+.markdown h1 {
+  font-size: 1.3em;
+  letter-spacing: -0.01em;
+}
+.markdown h2 {
+  font-size: 1.15em;
+  letter-spacing: -0.01em;
+}
+.markdown h3 {
+  font-size: 1.05em;
+}
+.markdown > * + :is(h1, h2, h3) {
+  margin-top: 1.3em;
+}
+.markdown li + li {
+  margin-top: 0.2em;
 }
 .markdown a {
   color: var(--agent);
@@ -123,13 +143,22 @@
   list-style: none;
   padding-left: 0;
 }
-.markdown input {
-  accent-color: #5b5bd6;
-  margin-right: 6px;
+.markdown input[type='checkbox'] {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.17rem;
+  border: 1px solid color-mix(in srgb, var(--z500) 70%, transparent);
+  border-radius: 4px;
+}
+.markdown input[type='checkbox']:checked {
+  border-color: var(--color-brand);
+  background: var(--color-brand)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 8.5 2.5 2.5L12 5.5'/%3E%3C/svg%3E");
 }
 .markdown li:has(> input:checked) {
   color: var(--z500);
-  text-decoration: line-through;
 }
 .markdown :is(code, pre) {
   background: var(--z100);
@@ -138,8 +167,15 @@
   padding: 2px 4px;
 }
 .markdown pre {
+  border: 1px solid var(--z200);
+  border-radius: 8px;
   padding: 0.8rem;
   overflow-x: auto;
+}
+.markdown pre code {
+  background: none;
+  font-size: 1em;
+  padding: 0;
 }
 .markdown blockquote {
   border-left: 3px solid var(--z300);
@@ -148,7 +184,12 @@
 }
 .markdown :is(td, th) {
   border: 1px solid var(--z200);
-  padding: 4px 8px;
+  padding: 5px 10px;
+}
+.markdown th {
+  background: var(--z50);
+  font-weight: 600;
+  text-align: left;
 }
 .markdown table {
   display: block;

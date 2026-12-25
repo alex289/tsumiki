@@ -78,7 +78,11 @@ export function ItemRow({
           />
         </span>
       )}
-      {item.priority !== 'None' && <Priority value={item.priority} />}
+      {item.priority !== 'None' && (
+        <span className="grid w-3.5 shrink-0 place-items-center">
+          <Priority value={item.priority} />
+        </span>
+      )}
       {open ? (
         <button type="button" onClick={open} data-away="" {...link}>
           {title}

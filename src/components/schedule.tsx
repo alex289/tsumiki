@@ -18,7 +18,7 @@ const ruleTypes = [
   { value: 'calendar', label: 'Days before' },
 ]
 
-const repeatItems = [
+export const repeatItems: { value: Frequency | ''; label: string }[] = [
   { value: '', label: 'Does not repeat' },
   ...frequencies.map((f) => ({ value: f, label: f[0].toUpperCase() + f.slice(1) })),
 ]
@@ -88,7 +88,7 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
     return draft({ kind: 'absolute', at: new Date(Date.now() + 3600000).toISOString() }, zone)
   }
   return (
-    <fieldset className="grid min-w-0 gap-2">
+    <fieldset className="@container grid min-w-0 gap-2">
       <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3 max-[380px]:grid-cols-1">
         <div className="grid gap-1.5">
           <Label htmlFor="schedule-date">Due date</Label>
@@ -117,8 +117,10 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
           />
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-subtle">Only you · {zone}</span>
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm font-medium">
+          Reminders <span className="text-xs font-normal text-subtle">Only you · {zone}</span>
+        </span>
         <Button
           type="button"
           size="sm"
@@ -152,7 +154,7 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
         return (
           <div
             key={i}
-            className="flex flex-wrap items-end gap-1.5 max-sm:rounded-md max-sm:bg-muted max-sm:p-2"
+            className="flex flex-wrap items-end gap-1.5 @max-md:rounded-md @max-md:bg-muted @max-md:p-2"
           >
             {/* Forms omit a selected option that is disabled, which would shift all later rules. */}
             <input type="hidden" name="rule" value={r.kind} />
@@ -165,7 +167,7 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
             >
               <SelectTrigger
                 aria-label="Reminder type"
-                className="w-36 max-sm:order-first max-sm:w-[calc(100%-2.5rem)]"
+                className="w-36 @max-md:order-first @max-md:w-[calc(100%-2.5rem)]"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -210,7 +212,7 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
             {r.kind !== 'before' && (
               <TimePicker
                 label="Reminder time"
-                className="w-32 max-sm:flex-1"
+                className="w-32 @max-md:flex-1"
                 name={'clock' + i}
                 value={r.time}
                 required
@@ -219,7 +221,7 @@ export function Schedule({ item, locked }: { item?: Item; locked?: boolean }) {
             )}
             <Button
               aria-label="Remove reminder"
-              className="max-sm:order-first"
+              className="@max-md:order-first"
               type="button"
               size="icon"
               variant="ghost"

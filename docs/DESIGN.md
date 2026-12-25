@@ -9,9 +9,13 @@ Token values (colors, radii, shadows) are defined in `src/styles.css`. This file
 - The sidebar is the same on every page: workspace menu, "New" and search, then "Inbox" and "My work", then "Pinned" and "Projects". Each project is one row with a colored tile and its number of open issues. Hovering reveals shortcuts to its docs and a new issue. "Pinned" is hidden without pins.
 - All project pages share one header: tile and project name, "Issues" and "Docs" as sections, plus "Board" and "List" for issues. Below it, "All issues", "Assigned to me", "Unassigned" and the saved views are tabs.
 - Issue and todo details open to the right of the list (400 px). Below 1100 px the panel overlays the page, on mobile it fills the screen. Esc closes it.
+- Details list their fields as rows: icon and name on the left, the value on the right. The value is a button that opens a menu for a single choice, or a popover for labels, effort, dates and reminders. Labels are saved when the popover closes, the others with "Set" or "Save". Fields owned by a source are disabled and show a lock. `src/components/properties.tsx` does this for the panel and the full page.
+- Titles are edited by clicking them, descriptions with "Edit" next to the text. Do not add edit dialogs for issues or todos. The dialog with all fields is only for creating an issue.
 - Lists use one card per group: the group title with its count on top, then rows separated by 1 px lines. `ItemGroup` in `src/components/item-row.tsx` does this.
 - "My work" has no page header. It opens with an illustrated banner and four counts.
 - List rows are at least 44 px high, 48 px on mobile. Status or checkbox on the left, labels, project, key and due date on the right.
+- Board cards show key and priority on top, then the title, then labels, due date, effort and assignee. Empty values are left out.
+- While data loads, skeletons from `src/components/ui/skeleton.tsx` hold its place and announce what is loading.
 - Toasts appear at the bottom center for eight seconds, one at a time. They offer "Undo" or "Open".
 - On mobile the bottom bar holds "Inbox", "My work", the create button, "Projects" and "Search". "Projects" opens projects and pins.
 - On desktop, the button next to the workspace menu or Ctrl/⌘ B switches between the full sidebar and an icon bar with tooltips. The right edge can be dragged or moved with the arrow keys. Home and End pick the smallest and largest width, double-click or Enter restores the default. The browser remembers width and state.
@@ -59,7 +63,7 @@ Use the semantic Tailwind names mapped to these in `src/styles.css` (`bg-backgro
 
 **Labels:** a dot in the label color inside a neutral chip.
 
-**Overdue:** `destructive`.
+**Overdue:** `destructive`, lighter in dark mode so that small text stays readable.
 
 ## Typography
 

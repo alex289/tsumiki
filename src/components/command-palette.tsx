@@ -2,6 +2,7 @@ import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   Bell,
+  CalendarClock,
   CalendarDays,
   CircleCheck,
   CircleDot,
@@ -12,7 +13,6 @@ import {
   ListFilter,
   MessageSquare,
   PanelLeft,
-  Pencil,
   Plus,
   Search,
   Settings,
@@ -25,7 +25,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { searchContent } from '../lib/search-api'
 import type { SearchHit } from '../server/domain/search'
-import { fieldKeys, isClosed, useItemActions, type Field, type Item } from './item-actions'
+import { fieldKeys, isClosed, useItemActions, type Item } from './item-actions'
 import { ProjectTile, useProject } from './projects'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
@@ -50,7 +50,7 @@ type Option = {
 type Group = { label: string; items: Option[] }
 
 const icon = (Icon: LucideIcon) => <Icon size={16} className="shrink-0 text-subtle" />
-const fields: { field: Field; label: string; icon: LucideIcon }[] = [
+const fields: { field: keyof typeof fieldKeys; label: string; icon: LucideIcon }[] = [
   { field: 'status', label: 'Change status…', icon: CircleDot },
   { field: 'assignee', label: 'Assign to…', icon: CircleUserRound },
   { field: 'due', label: 'Set due date…', icon: CalendarDays },
@@ -76,7 +76,7 @@ export function CommandPalette({
 }) {
   const { account, shell } = useProject()
   const { issue: page } = useSearch({ from: '__root__' })
-  const { complete, edit, locked, openMenu, statusesOf } = useItemActions()
+  const { complete, locked, openMenu, statusesOf } = useItemActions()
   const navigate = useNavigate()
   const workspaceId = account.active.id
   const input = useRef<HTMLInputElement>(null)
@@ -164,10 +164,10 @@ export function CommandPalette({
           run: () => openMenu(field, item),
         })
     actions.push({
-      id: 'edit',
-      label: item.projectId ? 'Edit issue…' : 'Edit todo…',
-      icon: icon(Pencil),
-      run: () => edit(item),
+      id: 'schedule',
+      label: 'Set reminders…',
+      icon: icon(CalendarClock),
+      run: () => openMenu('schedule', item),
     })
   }
   const groups: Group[] = [

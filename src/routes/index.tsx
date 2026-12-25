@@ -2,11 +2,12 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { CircleCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { WorkHeader } from '../components/work-header'
+import { LabelChip } from '../components/issue-badges'
 import { ItemGroup, ItemRow } from '../components/item-row'
+import { ListSkeleton } from '../components/ui/skeleton'
 import { useItems } from '../components/item-actions'
 import { EmptyState } from '../components/page'
 import { useProject } from '../components/projects'
-import { Badge } from '../components/ui/badge'
 import { useNow } from '../components/use-now'
 import { updateAccount } from '../lib/account'
 import { local, todoGroup } from '../lib/dates'
@@ -72,7 +73,7 @@ function MyWork() {
         </p>
       )}
       {!work ? (
-        <output className="block px-1 text-subtle">Loading your work…</output>
+        <ListSkeleton label="Loading your work…" />
       ) : (
         <>
           {!open && (
@@ -119,19 +120,7 @@ function MyWork() {
                       }
                       labels={
                         item.labels.length
-                          ? item.labels.map((l) => (
-                              <Badge
-                                key={l.id}
-                                variant="outline"
-                                className="min-w-0 gap-1.5 text-[11px] font-normal text-secondary-foreground"
-                              >
-                                <span
-                                  className="size-1.5 shrink-0 rounded-full"
-                                  style={{ background: l.color }}
-                                />
-                                <span className="truncate">{l.name}</span>
-                              </Badge>
-                            ))
+                          ? item.labels.map((l) => <LabelChip key={l.id} label={l} />)
                           : undefined
                       }
                     />

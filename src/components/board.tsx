@@ -1,4 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { CalendarDays } from 'lucide-react'
 import { useState } from 'react'
 import {
   DndContext,
@@ -17,22 +18,46 @@ import {
 import { useProject } from './projects'
 import type { Issue } from './issue-form'
 import { Avatar, Labels, Priority, StatusIcon, type Status } from './issue-badges'
+import { isClosed } from './item-actions'
+import { useNow } from './use-now'
+import { dueLabel, local, todoGroup } from '../lib/dates'
 import { cn } from '../lib/utils'
 
 export function Card({ issue }: { issue: Issue }) {
+  const { account, view } = useProject()
+  const now = useNow()
+  const zone = account.timeZone
+  const due = dueLabel(issue, zone, local(now, zone).toPlainDate().toString())
+  const overdue =
+    !isClosed(issue, view?.statuses ?? []) && todoGroup(issue, now, zone) === 'Overdue'
   return (
     <span className="block">
       <span className="flex items-center justify-between">
         <span className="text-xs font-mono text-muted-foreground">{issue.key}</span>
-        <Priority value={issue.priority} />
+        {issue.priority !== 'None' && <Priority value={issue.priority} />}
       </span>
       <span className="block mt-2 not-last:mb-2.5 font-medium text-base leading-snug md:text-sm md:leading-5 wrap-anywhere">
         {issue.title}
       </span>
       <span className="flex flex-wrap gap-1.5 items-center not-has-[>:not(:empty)]:hidden">
         <Labels issue={issue} />
-        <span className="ml-auto text-xs text-subtle">{issue.effort}</span>
-        <Avatar id={issue.assigneeId} />
+        {due && (
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 text-xs text-subtle',
+              overdue && 'font-medium text-destructive',
+            )}
+          >
+            <CalendarDays size={13} aria-hidden />
+            {due}
+          </span>
+        )}
+        {(issue.effort || issue.assigneeId) && (
+          <span className="ml-auto flex items-center gap-1.5 text-xs text-subtle">
+            {issue.effort && <span title="Effort">{issue.effort}</span>}
+            <Avatar id={issue.assigneeId} />
+          </span>
+        )}
       </span>
     </span>
   )

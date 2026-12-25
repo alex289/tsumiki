@@ -8,7 +8,7 @@ const card =
   'rounded-lg border p-2.5 hover:bg-muted text-[13px] leading-snug wrap-anywhere shadow-xs'
 function Group({ title, links }: { title: string; links: Reference[] }) {
   return (
-    <section className="mb-6 grid gap-2">
+    <section className="grid gap-2">
       <h2 className="text-xs font-semibold text-subtle">
         {title} · {links.length}
       </h2>
@@ -48,10 +48,12 @@ export function Backlinks({ issue = false }: { issue?: boolean }) {
   const { view } = useProject()
   const links = view?.backlinks ?? []
   if (!issue) return <Group title="Backlinks" links={links} />
+  if (!links.length) return null
+  const docs = links.filter((link) => link.kind === 'doc')
   const other = links.filter((link) => link.kind !== 'doc')
   return (
-    <div className="mt-6 border-t pt-5">
-      <Group title="Linked docs" links={links.filter((link) => link.kind === 'doc')} />
+    <div className="grid gap-6">
+      {!!docs.length && <Group title="Linked docs" links={docs} />}
       {!!other.length && <Group title="Backlinks" links={other} />}
     </div>
   )
