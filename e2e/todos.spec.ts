@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { add, details, openAccountPage, openSchedule } from './helpers'
+import { add, details, openAccountPage, openSchedule, property } from './helpers'
 import { register } from './passkey'
 import { choose } from './select'
 test('add, edit, complete and reopen a todo', async ({ page }) => {
@@ -47,6 +47,7 @@ test('personal reminders survive edits to a timed todo', async ({ page }) => {
   await page.getByLabel('Reminder value').fill('45')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(property(page, 'Reminders')).toContainText('45 minutes before')
   await open()
   await expect(page.getByLabel('Reminder value')).toHaveValue('45')
 })
@@ -74,6 +75,7 @@ test('a default reminder can be skipped when adding a deadline', async ({ page }
   await page.getByRole('button', { name: 'Skip', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(property(page, 'Due date')).toContainText('Jan 2')
   await open()
   await expect(page.getByLabel('Due date', { exact: true })).toHaveValue('2099-01-02')
   await expect(page.getByLabel('Reminder value')).toHaveCount(0)
@@ -118,7 +120,7 @@ test('clearing the time keeps every other reminder intact', async ({ page }) => 
   await page.getByLabel('Reminder value').nth(1).fill('3')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(details(page).getByRole('button', { name: 'Reminders: 2 reminders' })).toBeVisible()
+  await expect(property(page, 'Reminders')).toContainText('2 reminders')
   await open()
   await expect(page.getByLabel('Reminder type')).toHaveCount(2)
   expect(
@@ -160,6 +162,7 @@ test('pick dates for deadlines and private reminders, then clear the deadline in
   const save = page.getByRole('button', { name: 'Save', exact: true })
   await save.click()
   await expect(save).toHaveCount(0)
+  await expect(property(page, 'Due date')).toContainText('10:43')
   await edit()
   await expect(reminder).toHaveValue('2099-03-17')
   await expect(time).toHaveValue('10:43')
@@ -171,6 +174,7 @@ test('pick dates for deadlines and private reminders, then clear the deadline in
   await expect(page.getByLabel('Time (optional)', { exact: true })).toBeDisabled()
   await save.click()
   await expect(save).toHaveCount(0)
+  await expect(property(page, 'Due date')).toHaveText('None')
   await edit()
   await expect(due).toHaveValue('')
   await expect(reminder).toHaveValue('2099-03-17')
