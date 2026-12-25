@@ -1,6 +1,6 @@
 import { personalId } from '../domain/personal'
 import { apiKey } from '@better-auth/api-key'
-import { oauthPlugins } from './oauth'
+import { mcpScopes, oauthPlugins } from './oauth'
 import { randomUUID } from 'node:crypto'
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
@@ -145,8 +145,42 @@ export function getAuth() {
   return (auth ??= createAuth(getDatabase(), readEnv()))
 }
 
+const protectedResourceMetadataPaths = new Set([
+  '/.well-known/oauth-protected-resource',
+  '/.well-known/oauth-protected-resource/mcp',
+])
+
+// @better-auth/mcp strips offline_access from Protected Resource Metadata, so clients that read
+// scopes only from PRM never request refresh tokens.
+async function advertiseOfflineAccess(response: Response): Promise<Response> {
+  if (response.status !== 200) return response
+  const body = await response.text()
+  let metadata: unknown
+  try {
+    metadata = JSON.parse(body)
+  } catch {
+    return new Response(body, { status: response.status, headers: response.headers })
+  }
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return new Response(body, { status: response.status, headers: response.headers })
+  }
+  const record = metadata as Record<string, unknown>
+  const scopes = Array.isArray(record.scopes_supported)
+    ? record.scopes_supported.filter((scope): scope is string => typeof scope === 'string')
+    : []
+  const headers = new Headers(response.headers)
+  headers.delete('content-length')
+  return new Response(
+    JSON.stringify({
+      ...record,
+      scopes_supported: [...new Set([...scopes, ...mcpScopes])],
+    }),
+    { status: response.status, headers },
+  )
+}
+
 // Organization and profile changes go through the workspace domain, never the raw plugin routes.
-export function handleAuth(request: Request, service: Auth = getAuth()) {
+export async function handleAuth(request: Request, service: Auth = getAuth()) {
   const path = new URL(request.url).pathname
   // Accept JSON POSTs so registration details stay out of URLs and access logs.
   if (request.method === 'POST' && path === '/api/auth/passkey/generate-register-options') {
@@ -182,7 +216,11 @@ export function handleAuth(request: Request, service: Auth = getAuth()) {
       ].includes(path)) ||
     /^\/api\/auth\/callback\/\d+$/.test(path)
   ) {
-    return service.handler(request)
+    const response = await service.handler(request)
+    if (request.method === 'GET' && protectedResourceMetadataPaths.has(path)) {
+      return advertiseOfflineAccess(response)
+    }
+    return response
   }
   return new Response(null, { status: 404 })
 }

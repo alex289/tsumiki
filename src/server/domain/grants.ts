@@ -32,7 +32,7 @@ export async function consent(
   const body = { oauth_query: input.query, client_id: clientId }
   const client = await ctx.auth.api.getOAuthClientPublicPrelogin({ body, headers: ctx.headers })
   const name = client.client_name || clientId
-  const scopes = (params.get('scope') ?? '').split(' ')
+  const scopes = [...new Set((params.get('scope') ?? '').split(' ').filter(Boolean))]
   const redirect = params.get('redirect_uri')
   if (!redirect || !scopes.some((s) => s === 'read' || s === 'write'))
     throw new WorkspaceError('Invalid authorization request.')

@@ -54,11 +54,21 @@ test.each(['metadata URL', 'registration'])(
       handleAuth(new Request(new URL(url, base), init), ctx.auth)
     const challenge = await handleMcp(new Request(resource, { method: 'POST' }), ctx)
     expect(challenge.status).toBe(401)
-    expect(challenge.headers.get('www-authenticate')).toContain('oauth-protected-resource')
-    expect(await (await get('/.well-known/oauth-protected-resource/mcp')).json()).toMatchObject({
-      resource,
-      authorization_servers: [base + '/api/auth'],
-    })
+    const wwwAuthenticate = challenge.headers.get('www-authenticate') ?? ''
+    expect(wwwAuthenticate).toContain('oauth-protected-resource')
+    expect(wwwAuthenticate).toContain('scope="read write offline_access"')
+    for (const path of [
+      '/.well-known/oauth-protected-resource',
+      '/.well-known/oauth-protected-resource/mcp',
+    ]) {
+      const prm = await get(path)
+      expect(prm.status).toBe(200)
+      expect(await prm.json()).toMatchObject({
+        resource,
+        authorization_servers: [base + '/api/auth'],
+        scopes_supported: ['read', 'write', 'offline_access'],
+      })
+    }
     const metadata = await (await get('/.well-known/oauth-authorization-server/api/auth')).json()
     expect(metadata).toMatchObject({
       client_id_metadata_document_supported: true,
@@ -74,13 +84,14 @@ test.each(['metadata URL', 'registration'])(
       if (!registration.ok) throw Error(await registration.text())
       client_id = (await registration.json()).client_id
     }
+    const discoveredScope = wwwAuthenticate.match(/scope="([^"]+)"/)![1]
     const code_verifier = randomBytes(48).toString('base64url')
     const params = new URLSearchParams({
       response_type: 'code',
       client_id,
       redirect_uri,
       resource,
-      scope: 'read write offline_access',
+      scope: discoveredScope,
       state: 'test-state',
       code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
       code_challenge_method: 'S256',
@@ -218,3 +229,110 @@ test.each(['metadata URL', 'registration'])(
     }
   },
 )
+
+test('PRM-discovered scopes issue rotating refresh tokens that replay retries and survive sign-out', async () => {
+  const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
+  const signup = await instance.signup('alex@example.org')
+  const ctx = { ...instance, headers: cookies(signup) }
+  const workspaceId = (await accountView(ctx)).account!.active.id
+  const get = (url: string, init?: RequestInit) =>
+    handleAuth(new Request(new URL(url, base), init), ctx.auth)
+
+  const prm = await (await get('/.well-known/oauth-protected-resource/mcp')).json()
+  expect(prm.scopes_supported).toEqual(['read', 'write', 'offline_access'])
+  const metadata = await (await get('/.well-known/oauth-authorization-server/api/auth')).json()
+  const registration = await get(metadata.registration_endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...clientMetadata, scope: 'read write' }),
+  })
+  expect(registration.ok).toBe(true)
+  const { client_id } = await registration.json()
+
+  const code_verifier = randomBytes(48).toString('base64url')
+  const authorize = async (scope: string) => {
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id,
+      redirect_uri,
+      resource,
+      scope,
+      state: 'prm-state',
+      code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+    })
+    const response = await get(metadata.authorization_endpoint + '?' + params, {
+      headers: ctx.headers,
+    })
+    const location = response.headers.get('location')
+    if (!location) throw Error(await response.text())
+    return new URL(location, base).search.slice(1)
+  }
+
+  // Clients that append offline_access on top of PRM scopes still get deduplicated consent scopes.
+  const duplicateQuery = await authorize([...prm.scopes_supported, 'offline_access'].join(' '))
+  expect(await consent(ctx, { workspaceId, query: duplicateQuery })).toMatchObject({
+    scopes: ['read', 'write', 'offline_access'],
+  })
+
+  const query = await authorize(prm.scopes_supported.join(' '))
+  const approved = await consent(ctx, { workspaceId, query, accept: true })
+  const code = new URL(approved.url!, base).searchParams.get('code')!
+  const tokenResponse = await get(metadata.token_endpoint, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      code_verifier,
+      client_id,
+      redirect_uri,
+      resource,
+    }),
+  })
+  expect(tokenResponse.ok).toBe(true)
+  const granted = await tokenResponse.json()
+  expect(granted.refresh_token).toBeTruthy()
+
+  // Browser sign-out must not revoke an offline_access refresh token.
+  expect((await instance.send('sign-out', {}, ctx.headers)).ok).toBe(true)
+
+  const refresh = (refresh_token: string) =>
+    get(metadata.token_endpoint, {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id,
+        refresh_token,
+        resource,
+      }),
+    })
+
+  const first = await refresh(granted.refresh_token)
+  expect(first.ok).toBe(true)
+  const rotated = await first.json()
+  expect(rotated.access_token).toBeTruthy()
+  expect(rotated.refresh_token).toBeTruthy()
+  expect(rotated.refresh_token).not.toBe(granted.refresh_token)
+
+  // A retried refresh within the 30s overlap window recovers the rotated tokens instead of revoking.
+  const retry = await refresh(granted.refresh_token)
+  expect(retry.ok).toBe(true)
+  expect(await retry.json()).toMatchObject({
+    access_token: rotated.access_token,
+    refresh_token: rotated.refresh_token,
+  })
+
+  const mcpResponse = await handleMcp(
+    new Request(resource, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + rotated.access_token,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    }),
+    ctx,
+  )
+  expect(mcpResponse.status).toBe(200)
+})

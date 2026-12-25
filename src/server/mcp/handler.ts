@@ -1,6 +1,7 @@
 import { requireMcpAuth } from '@better-auth/mcp'
 import { z } from 'zod'
 import { getAuth } from '../auth'
+import { mcpScopes } from '../auth/oauth'
 import { getDatabase } from '../db/client'
 import { resolveGrant } from '../domain/grants'
 import type { Context } from '../domain/workspaces'
@@ -61,6 +62,6 @@ export async function handleMcp(
         headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' },
       })
     },
-    { resource: resource.href },
+    { resource: resource.href, challengeScopes: mcpScopes },
   )(request)
 }
