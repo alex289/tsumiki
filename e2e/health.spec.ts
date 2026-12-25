@@ -15,6 +15,10 @@ test('pages refuse framing and anonymous requests cannot send large bodies', asy
   expect(page.headers()['x-content-type-options']).toBe('nosniff')
   const data = Buffer.alloc(300 * 1024, 'a')
   const headers = { 'content-type': 'application/json' }
-  const response = await request.post('/api/auth/sign-out', { data, headers })
-  expect(response.status()).toBe(413)
+  // The refusal arrives before the whole body is sent. The proxy of the development server
+  // sometimes reports that as an error of its own.
+  await expect(async () => {
+    const response = await request.post('/api/auth/sign-out', { data, headers })
+    expect(response.status()).toBe(413)
+  }).toPass({ timeout: 10000 })
 })

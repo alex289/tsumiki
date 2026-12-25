@@ -83,7 +83,7 @@ export function Graph() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" aria-label="Graph" />}>
         <Network />
-        Graph
+        <span className="@max-4xl/header:sr-only">Graph</span>
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}

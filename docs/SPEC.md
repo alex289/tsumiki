@@ -48,10 +48,10 @@ A workspace contains projects, and each project contains issues and docs. The fu
 
 ## Docs and Markdown
 
-- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets.
+- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets. In the editor, Ctrl or ⌘ and a click opens the target, an issue next to the text.
 - **Link targets:** Doc titles are unique per project. Doc links refer to the current project, issue keys to the active workspace. Renaming a doc updates matching wikilinks in docs, issue descriptions and comments.
 - **Backlinks:** Every doc and issue shows where it is mentioned. Links are parsed on save and stored in the link table.
-- **Preview:** Issue links render as a chip with status and title.
+- **Preview:** Issue links render as a chip with status and title. Wide pages show the editor and the preview side by side, and the preview follows the editor while scrolling. "Edit" and "Preview" show one of them. The browser remembers whether someone prefers the editor alone.
 - **Search:** Full-text search covers docs, issues and comments and is available from the command palette.
 - **Folders:** All workspace members may create, edit, rename and move docs and folders.
 - **Images:** All members can paste, drop or choose images in docs, issue descriptions and comments. They are embedded as `![[name.png]]`, optionally with a width as in `![[name.png|300]]`. Names are unique per project, so an upload with a taken name gets a number. Images from other websites are not shown, because loading them reveals who is reading.
@@ -106,9 +106,12 @@ My work is the start page. It lists open issues assigned to the user and all tod
 - **Header:** shows today's date in the user's time zone and the number of entries that are open, overdue, due today and due this week. "Open" counts every group except "Assigned to others" and "Completed".
 - **Counter:** The sidebar shows how many of the user's own entries are due today or overdue.
 - **Quick entry:** One line creates issues and todos, for example `Fix login #web @sam !high tomorrow 9am`. With a project it becomes an issue, without one a todo. On a project page that project is preselected. Anything not recognised stays in the title. An issue starts in the first status of the Todo category. Dates work in English and German.
-- **Side panel:** Issues and todos open next to the list, where every field can be changed in place. There is no separate edit dialog. Issues also have a full page that works the same way. An unsaved description is kept while the app stays open, so opening another issue does not lose it.
-- **Undo:** After changing any field except the title and description, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence.
-- **Command palette:** searches content, opens pages and runs actions on the selected entry.
+- **Side panel:** Issues and todos open next to the list, where every field can be changed in place. There is no separate edit dialog. Issues also have a full page that works the same way. An unsaved description or comment is kept while the app stays open, so opening another issue or the full page does not lose it.
+- **Keeping the place:** The next and previous item (J and K, or the buttons in the panel) are those from before a change, even if the change moved the item to another group or out of the list. Closing the panel keeps the scroll position.
+- **Undo:** After changing any field except the title and description, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence. An undo also restores the position in the status. It changes nothing if someone else has changed the same field since.
+- **Several items at once:** In My work and in the list of a project, several issues and todos can be selected and changed together: status, assignee, priority, due date, labels, done, and for todos the move to a project. A selection ends when the page is left. The change is saved for all of them or for none, is one step to undo, and is recorded in the activity of each item. Fields managed by a source are left out. Status and labels need items of one project. Labels that only some of the items have stay as they are until they are clicked, and labels that someone else sets in the meantime are kept. Rows hidden by a filter are never changed. Moving todos to a project cannot be undone.
+- **Command palette:** searches content, opens pages and runs actions on the selected entries. Pressing Enter before the results arrive opens the first result and never creates an entry.
+- **Switching projects:** Another project opens the way the last one was left: its docs, or its issues as board or list. The browser remembers board or list, and the full page of an issue does not change it. "Assigned to me" and "Unassigned" stay selected, saved views do not, because they belong to one project.
 
 ## Due dates and reminders
 

@@ -20,13 +20,15 @@ import {
   SquareCheck,
   SunMoon,
   Keyboard,
+  ListChecks,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { searchContent } from '../lib/search-api'
 import type { SearchHit } from '../server/domain/search'
 import { fieldKeys, isClosed, useItemActions, type Item } from './item-actions'
-import { ProjectTile, useProject } from './projects'
+import { rowOf, useSelection } from './selection'
+import { ProjectTile, useProject, useProjectTarget } from './projects'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
 import { Kbd } from './ui/kbd'
@@ -75,21 +77,35 @@ export function CommandPalette({
   close: () => void
 }) {
   const { account, shell } = useProject()
-  const { issue: page } = useSearch({ from: '__root__' })
-  const { complete, locked, openMenu, statusesOf } = useItemActions()
+  const projectTarget = useProjectTarget()
+  const { issue: page, peek, todo } = useSearch({ from: '__root__' })
+  const { complete, completion, locked, openMenu, statusesOf } = useItemActions()
+  const { active, possible, chosen, start } = useSelection()
   const navigate = useNavigate()
   const workspaceId = account.active.id
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState('')
+  // Enter was pressed before the results arrived. It opens the first one instead of creating.
+  const queued = useRef(false)
   const [result, setResult] = useState<{ query: string; hits: SearchHit[]; failed?: boolean }>()
   const query = value.trim()
+  const openFirst = useEffectEvent((hits: SearchHit[]) => {
+    queued.current = false
+    if (!hits.length) return
+    const option = hitOption(hits[0])
+    close()
+    if ('run' in option) window.setTimeout(option.run)
+    else void navigate({ to: option.to, search: option.search ?? {}, hash: option.hash })
+  })
   useEffect(() => {
     if (!query) return
     let valid = true
     const timer = window.setTimeout(async () => {
       try {
         const hits = await searchContent({ data: { workspaceId, query } })
-        if (valid) setResult({ query, hits })
+        if (!valid) return
+        setResult({ query, hits })
+        if (queued.current) openFirst(hits)
       } catch {
         if (valid) setResult({ query, hits: [], failed: true })
       }
@@ -129,7 +145,11 @@ export function CommandPalette({
       }
     return {
       ...shared,
-      run: () =>
+      run: () => {
+        // Shortcuts belong to what just opened, not to the row that was focused before.
+        const row = rowOf(hit.id)
+        if (row) row.focus()
+        else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
         void navigate({
           to: '.',
           search: (old) => ({
@@ -138,14 +158,38 @@ export function CommandPalette({
             peek: project ? hit.id : undefined,
             todo: project ? undefined : hit.id,
           }),
+          replace: !!(peek ?? todo),
           resetScroll: false,
-        }),
+        })
+      },
     }
   }
 
   const project = shell?.current
   const actions: Option[] = []
-  if (item && !locked(item)) {
+  // The actions apply to the selected rows, or else to the item that is open or focused.
+  if (chosen.length) {
+    const { closed, changed } = completion(chosen)
+    if (changed.length)
+      actions.push({
+        id: 'complete',
+        label: closed ? 'Reopen' : 'Mark as done',
+        icon: icon(CircleCheck),
+        keys: 'X',
+        run: () => void complete(chosen),
+      })
+    actions.push(
+      ...fields
+        .filter(({ field }) => field !== 'project' || chosen.some((i) => !i.projectId))
+        .map(({ field, label, icon: Icon }) => ({
+          id: field,
+          label,
+          icon: icon(Icon),
+          keys: fieldKeys[field],
+          run: () => openMenu(field, chosen),
+        })),
+    )
+  } else if (!active && item && !locked(item)) {
     if (!locked(item, item.projectId ? 'status' : undefined))
       actions.push({
         id: 'complete',
@@ -172,7 +216,11 @@ export function CommandPalette({
   }
   const groups: Group[] = [
     {
-      label: item ? (item.key ? item.key + ' · ' : '') + item.title : '',
+      label: chosen.length
+        ? chosen.length + ' selected'
+        : item
+          ? (item.key ? item.key + ' · ' : '') + item.title
+          : '',
       items: actions,
     },
     {
@@ -206,8 +254,7 @@ export function CommandPalette({
             icon: <ProjectTile id={p.id} />,
             context: 'Project · ' + p.key,
             keys: index < 9 ? 'G ' + (index + 1) : undefined,
-            to: '/board' as const,
-            search: { project: p.id },
+            ...projectTarget(p.id),
           },
           // The docs of every project are one search away. The current project shows them at once.
           ...(query || p.id === project?.id
@@ -235,6 +282,17 @@ export function CommandPalette({
     {
       label: 'Preferences',
       items: [
+        ...(possible
+          ? [
+              {
+                id: 'select',
+                label: 'Select several items',
+                icon: icon(ListChecks),
+                keys: 'V',
+                run: start,
+              },
+            ]
+          : []),
         {
           id: 'theme',
           label: 'Toggle dark mode',
@@ -270,6 +328,8 @@ export function CommandPalette({
     )
   }
 
+  const waiting =
+    pending && visible.every((group) => group.label === 'Create' || !group.items.length)
   return (
     <Dialog
       open
@@ -287,13 +347,24 @@ export function CommandPalette({
           items={visible.filter((group) => group.items.length)}
           filter={null}
           value={value}
-          onValueChange={setValue}
+          onValueChange={(next) => {
+            setValue(next)
+            queued.current = false
+          }}
           inline
           open
           autoHighlight="always"
           itemToStringValue={(option: Option) => option.label}
         >
-          <div className="flex items-center gap-2 border-b px-4">
+          <div
+            className="flex items-center gap-2 border-b px-4"
+            onKeyDownCapture={(event) => {
+              if (event.key !== 'Enter' || !waiting || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              event.stopPropagation()
+              queued.current = true
+            }}
+          >
             <Search className="size-4 text-muted-foreground" />
             <Autocomplete.Input
               ref={input}

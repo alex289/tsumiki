@@ -1,10 +1,11 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { CalendarDays } from 'lucide-react'
-import { useState } from 'react'
+import { CalendarDays, Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   KeyboardSensor,
   closestCenter,
   pointerWithin,
@@ -16,7 +17,8 @@ import {
   type CollisionDetection,
 } from '@dnd-kit/core'
 import { useProject } from './projects'
-import type { Issue } from './issue-form'
+import { IssueForm, type Issue } from './issue-form'
+import { Button } from './ui/button'
 import { Avatar, Labels, Priority, StatusIcon, type Status } from './issue-badges'
 import { isClosed } from './item-actions'
 import { useNow } from './use-now'
@@ -32,11 +34,13 @@ export function Card({ issue }: { issue: Issue }) {
     !isClosed(issue, view?.statuses ?? []) && todoGroup(issue, now, zone) === 'Overdue'
   return (
     <span className="block">
-      <span className="flex items-center justify-between">
-        <span className="text-xs font-mono text-muted-foreground">{issue.key}</span>
+      <span className="flex min-h-[22px] items-center gap-2 text-xs text-subtle">
+        <span className="mr-auto font-mono text-muted-foreground">{issue.key}</span>
+        {issue.effort && <span title="Effort">{issue.effort}</span>}
         {issue.priority !== 'None' && <Priority value={issue.priority} />}
+        <Avatar id={issue.assigneeId} />
       </span>
-      <span className="block mt-2 not-last:mb-2.5 font-medium text-base leading-snug md:text-sm md:leading-5 wrap-anywhere">
+      <span className="block mt-1 not-last:mb-2 font-medium text-base leading-snug md:text-sm md:leading-5 wrap-anywhere">
         {issue.title}
       </span>
       <span className="flex flex-wrap gap-1.5 items-center not-has-[>:not(:empty)]:hidden">
@@ -52,33 +56,35 @@ export function Card({ issue }: { issue: Issue }) {
             {due}
           </span>
         )}
-        {(issue.effort || issue.assigneeId) && (
-          <span className="ml-auto flex items-center gap-1.5 text-xs text-subtle">
-            {issue.effort && <span title="Effort">{issue.effort}</span>}
-            <Avatar id={issue.assigneeId} />
-          </span>
-        )}
       </span>
     </span>
   )
 }
 const cardClass =
-  'block w-full text-left rounded-lg border p-3 bg-card shadow-xs transition-[border-color,box-shadow]'
+  'block w-full text-left rounded-lg border px-3 py-2 bg-card shadow-xs transition-[border-color,box-shadow]'
 function DraggableCard({ issue, open }: { issue: Issue; open: () => void }) {
   const { peek } = useSearch({ from: '__root__' })
   const drag = useDraggable({ id: issue.id, disabled: !!issue.external })
   const drop = useDroppable({ id: issue.id, data: { card: true } })
+  const { node } = drop
+  // The panel takes space from the board and could cover the card that opened it.
+  useEffect(() => {
+    if (peek === issue.id) node.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [peek, issue.id, node])
   return (
     <div
       ref={drop.setNodeRef}
-      className={cn('rounded-lg', drop.isOver && !drag.isDragging && 'ring-2 ring-brand')}
+      className={cn(
+        'scroll-mx-6 scroll-my-2 rounded-lg',
+        drop.isOver && !drag.isDragging && 'ring-2 ring-brand',
+      )}
     >
       <button
         ref={drag.setNodeRef}
         type="button"
         className={cn(
           cardClass,
-          !issue.external && 'touch-none cursor-grab!',
+          !issue.external && 'touch-manipulation cursor-grab! select-none',
           'hover:border-brand/50 hover:shadow-md focus-visible:border-brand',
           peek === issue.id && 'border-brand',
           drag.isDragging && 'opacity-35',
@@ -99,10 +105,12 @@ function Column({
   status,
   items,
   open,
+  create,
 }: {
   status: Status
   items: Issue[]
   open: (i: Issue) => void
+  create: () => void
 }) {
   const [collapsed, setCollapsed] = useState(
     status.category === 'Done' || status.category === 'Cancelled',
@@ -113,28 +121,42 @@ function Column({
       ref={drop.setNodeRef}
       aria-label={status.name}
       className={cn(
-        'rounded-xl',
-        collapsed ? 'w-11 shrink-0' : 'flex-1 min-w-56 bg-well p-2',
+        'flex min-h-0 flex-col rounded-xl',
+        collapsed ? 'w-11 shrink-0' : 'flex-1 min-w-56 max-w-lg bg-well',
         drop.isOver && 'bg-brand/5 ring-2 ring-brand/40',
       )}
     >
-      <button
-        type="button"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed(!collapsed)}
-        className={cn(
-          'flex items-center gap-2 font-semibold text-[13px]',
-          collapsed
-            ? 'flex-col w-full h-full rounded-xl bg-well py-3 transition-colors hover:bg-accent'
-            : 'w-full px-1.5 py-1 mb-2 text-left rounded-md transition-colors hover:bg-foreground/5',
+      <div className={cn('flex shrink-0 items-center', collapsed ? 'h-full' : 'p-1.5')}>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+          className={cn(
+            'flex items-center gap-2 font-semibold text-[13px]',
+            collapsed
+              ? 'flex-col w-full h-full rounded-xl bg-well py-3 transition-colors hover:bg-accent'
+              : 'min-w-0 flex-1 px-2 py-1 text-left rounded-md transition-colors hover:bg-foreground/5',
+          )}
+        >
+          <StatusIcon status={status} />
+          <span className={collapsed ? '[writing-mode:vertical-rl]' : ''}>{status.name}</span>
+          <span className="font-normal text-muted-foreground">{items.length}</span>
+        </button>
+        {!collapsed && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={'New issue in ' + status.name}
+            title={'New issue in ' + status.name}
+            className="text-subtle hover:bg-foreground/5"
+            onClick={create}
+          >
+            <Plus />
+          </Button>
         )}
-      >
-        <StatusIcon status={status} />
-        <span className={collapsed ? '[writing-mode:vertical-rl]' : ''}>{status.name}</span>
-        <span className="font-normal text-muted-foreground">{items.length}</span>
-      </button>
+      </div>
       {!collapsed && (
-        <div className="grid gap-2">
+        <div className="grid min-h-0 flex-1 auto-rows-max content-start gap-2 overflow-y-auto px-2 pt-0.5 pb-2 [scrollbar-width:thin]">
           {items.map((i) => (
             <DraggableCard key={i.id} issue={i} open={() => open(i)} />
           ))}
@@ -146,21 +168,32 @@ function Column({
 
 const collisions: CollisionDetection = (args) => {
   if (!args.pointerCoordinates) return closestCenter(args)
-  const hits = pointerWithin(args)
-  const card = hits.find((hit) => hit.data?.droppableContainer.data.current?.card)
+  const { y } = args.pointerCoordinates
+  // Cards that are scrolled out of their column still have a place behind its title.
+  const hits = pointerWithin(args).filter((hit) => {
+    const { data, node } = hit.data!.droppableContainer
+    if (!data.current?.card) return true
+    const box = node.current?.parentElement?.getBoundingClientRect()
+    return !!box && y >= box.top && y <= box.bottom
+  })
+  const card = hits.find((hit) => hit.data!.droppableContainer.data.current?.card)
   return card ? [card] : hits
 }
 
 export function BoardColumns({ issues }: { issues: Issue[] }) {
   const { view, send } = useProject()
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // A swipe scrolls the column, so a finger has to rest on a card to pick it up.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, {
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
     }),
   )
   const [active, setActive] = useState<Issue>()
+  const { peek, todo } = useSearch({ from: '__root__' })
   const navigate = useNavigate()
+  const [creating, setCreating] = useState<string>()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   async function move({ active, over }: DragEndEvent) {
@@ -223,17 +256,19 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
       >
         <div
           aria-busy={saving}
-          className="relative flex items-stretch gap-3 min-h-[calc(100dvh-108px)] overflow-x-auto px-4 py-5 md:px-6"
+          className="relative flex min-h-0 flex-1 items-stretch gap-2.5 overflow-x-auto p-3 md:p-4"
         >
           {view?.statuses.map((status) => (
             <Column
               key={status.id}
               status={status}
+              create={() => setCreating(status.id)}
               items={issues.filter((i) => i.statusId === status.id)}
               open={(i) =>
                 navigate({
                   to: '.',
                   search: (old) => ({ ...old, todo: undefined, peek: i.id }),
+                  replace: !!(peek ?? todo),
                   resetScroll: false,
                 })
               }
@@ -248,6 +283,7 @@ export function BoardColumns({ issues }: { issues: Issue[] }) {
           ) : null}
         </DragOverlay>
       </DndContext>
+      {creating && <IssueForm initialStatus={creating} close={() => setCreating(undefined)} />}
     </>
   )
 }

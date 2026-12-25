@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, memo, useContext, useMemo, useState } from 'react'
 import type { Components } from 'react-markdown'
 import { Sketch, SketchOpen } from './sketches'
 import { Diagram } from './diagram'
@@ -113,12 +113,16 @@ function expand(body: string, targets: WikiTarget[]) {
 type Source = ReturnType<typeof expand>
 
 const none: WikiTarget[] = []
-export function MarkdownText({
+// Long texts take a while to parse, so typing next to a preview must not repeat it.
+export const MarkdownText = memo(function MarkdownText({
   children,
   targets = none,
+  onSketch,
 }: {
   children: string
   targets?: WikiTarget[]
+  // Tells whether the dialog of an embedded sketch is open. It closes along with this text.
+  onSketch?: (open: boolean) => void
 }) {
   const source = useMemo(() => expand(children, targets), [children, targets])
   const safe = useSafeMarkdown(source.text)
@@ -131,7 +135,12 @@ export function MarkdownText({
   if (!visible) return <pre className="whitespace-pre-wrap">{children}</pre>
   const { text, chips, embeds } = visible
   return (
-    <SketchOpen value={(open) => setFrozen(open ? visible : null)}>
+    <SketchOpen
+      value={(open) => {
+        setFrozen(open ? visible : null)
+        onSketch?.(open)
+      }}
+    >
       <Links value={{ embeds, chips }}>
         <div className="markdown">
           <Markdown
@@ -146,4 +155,4 @@ export function MarkdownText({
       </Links>
     </SketchOpen>
   )
-}
+})

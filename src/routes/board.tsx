@@ -11,8 +11,8 @@ import { ProjectSettings } from '../components/project-settings'
 export const Route = createFileRoute('/board')({ component: Board })
 function Board() {
   const { view } = useProject()
-  const { tabs, panel, issues } = useFilters('board')
-  useItems(view?.issues, view?.statuses)
+  const { views, toggle, panel, issues } = useFilters('board')
+  useItems(view?.issues, view?.statuses, view?.labels, view?.current?.effortMode)
   const [mobile, setMobile] = useState(false)
   useEffect(() => {
     const breakpoint = matchMedia('(width < 48rem)')
@@ -22,16 +22,27 @@ function Board() {
     return () => breakpoint.removeEventListener('change', sync)
   }, [])
   return (
-    <ProjectPage section="issues" actions={<ProjectSettings />}>
-      {view?.current ? (
-        <>
-          {tabs}
-          {panel}
-          {mobile ? <MobileBoard issues={issues} /> : <BoardColumns issues={issues} />}
-        </>
-      ) : (
-        <ProjectStart />
-      )}
-    </ProjectPage>
+    // The columns scroll on their own, so their titles and the header stay in view.
+    <div className="md:flex md:h-dvh md:flex-col">
+      <ProjectPage
+        section="issues"
+        views={view?.current && views}
+        actions={
+          <>
+            {view?.current && toggle}
+            <ProjectSettings />
+          </>
+        }
+      >
+        {view?.current ? (
+          <>
+            {panel}
+            {mobile ? <MobileBoard issues={issues} /> : <BoardColumns issues={issues} />}
+          </>
+        ) : (
+          <ProjectStart />
+        )}
+      </ProjectPage>
+    </div>
   )
 }

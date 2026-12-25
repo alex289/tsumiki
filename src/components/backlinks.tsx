@@ -1,53 +1,63 @@
 import { Link } from '@tanstack/react-router'
+import { FileText } from 'lucide-react'
 import { IssueLink } from './issue-link'
 import { useProject } from './projects'
 import type { ProjectView } from '../server/domain/projects'
 
 type Reference = ProjectView['backlinks'][number]
-const card =
-  'rounded-lg border p-2.5 hover:bg-muted text-[13px] leading-snug wrap-anywhere shadow-xs'
+const row =
+  'flex min-h-8 items-center gap-2 rounded-md px-2 text-[13px] transition-colors hover:bg-accent max-md:min-h-10'
 function Group({ title, links }: { title: string; links: Reference[] }) {
   return (
-    <section className="grid gap-2">
-      <h2 className="text-xs font-semibold text-subtle">
+    <section className="@container">
+      <h2 className="mb-1 text-xs font-semibold text-subtle">
         {title} · {links.length}
       </h2>
-      {links.map((entry) =>
-        entry.kind === 'doc' ? (
-          <Link
-            key={entry.sourceId}
-            to="/docs"
-            search={{ project: entry.projectId, doc: entry.sourceId }}
-            className={card}
-          >
-            <span className="mb-1 block text-[11px] text-subtle">Doc</span>
-            {entry.title}
-          </Link>
-        ) : (
-          entry.issueId && (
-            <IssueLink
+      {/* A popular page must not push everything below it out of sight. */}
+      <div className="grid max-h-68 grid-cols-1 overflow-y-auto [scrollbar-width:thin]">
+        {links.map((entry) =>
+          entry.kind === 'doc' ? (
+            <Link
               key={entry.sourceId}
-              projectId={entry.projectId}
-              issueId={entry.issueId}
-              hash={entry.kind === 'comment' ? 'comment-' + entry.sourceId : undefined}
-              className={card}
+              to="/docs"
+              search={{ project: entry.projectId, doc: entry.sourceId }}
+              className={row}
             >
-              <span className="mb-1 block text-[11px] text-subtle">
-                {entry.key} · {entry.status}
-                {entry.kind === 'comment' && ' · Comment'}
-              </span>
-              {entry.title}
-            </IssueLink>
-          )
-        ),
-      )}
+              <FileText size={14} aria-label="Doc" className="shrink-0 text-subtle" />
+              <span className="truncate">{entry.title}</span>
+            </Link>
+          ) : (
+            entry.issueId && (
+              <IssueLink
+                key={entry.sourceId}
+                projectId={entry.projectId}
+                issueId={entry.issueId}
+                hash={entry.kind === 'comment' ? 'comment-' + entry.sourceId : undefined}
+                className={row}
+              >
+                <span className="shrink-0 font-mono text-xs text-subtle">{entry.key}</span>
+                <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                <span className="hidden shrink-0 text-xs text-subtle @2xs:inline">
+                  {entry.status}
+                  {entry.kind === 'comment' && ' · Comment'}
+                </span>
+              </IssueLink>
+            )
+          ),
+        )}
+      </div>
     </section>
   )
 }
 export function Backlinks({ issue = false }: { issue?: boolean }) {
   const { view } = useProject()
   const links = view?.backlinks ?? []
-  if (!issue) return <Group title="Backlinks" links={links} />
+  if (!issue)
+    return (
+      <div className="mb-6">
+        <Group title="Backlinks" links={links} />
+      </div>
+    )
   if (!links.length) return null
   const docs = links.filter((link) => link.kind === 'doc')
   const other = links.filter((link) => link.kind !== 'doc')

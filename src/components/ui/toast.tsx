@@ -25,7 +25,7 @@ export function Toaster() {
   return (
     <Toast.Provider toastManager={toasts} timeout={8000} limit={1}>
       <Toast.Portal>
-        <Toast.Viewport className="fixed inset-x-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-60 mx-auto max-w-md md:bottom-6">
+        <Toast.Viewport className="fixed inset-x-4 bottom-[calc(84px+env(safe-area-inset-bottom))] z-60 mx-auto max-w-md md:bottom-6 [body:has(#selection-bar)_&]:bottom-[calc(136px+env(safe-area-inset-bottom))] md:[body:has(#selection-bar)_&]:bottom-20">
           <ToastList />
         </Toast.Viewport>
       </Toast.Portal>

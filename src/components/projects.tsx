@@ -6,13 +6,14 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { loadAccount } from '../lib/account'
-import { changeInbox, changeProject, getProject } from '../lib/project-api'
-import { projectCommand, type InboxCommand, type Command } from '../lib/project'
+import { changeInbox, changeItems, changeProject, getProject } from '../lib/project-api'
+import { projectCommand, type InboxCommand, type Command, type ItemCommand } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Account } from '../server/domain/workspaces'
 import { IconImage } from './icon-image'
@@ -37,6 +38,8 @@ type ProjectContextValue = {
   reload: () => Promise<void>
   notify: (command: InboxCommand) => Promise<void>
   send: (command: Command) => Promise<string>
+  // Saves changes to several items together, or none of them.
+  sendAll: (commands: ItemCommand[]) => Promise<void>
   saveDocumentRef: React.RefObject<(() => Promise<boolean>) | null>
   createProject: () => void
 }
@@ -130,6 +133,11 @@ export function ProjectProvider({ account, children }: { account: Account; child
     await reload()
     return result.id
   }
+  async function sendAll(commands: ItemCommand[]) {
+    const result = await changeItems({ data: { workspaceId, commands } })
+    if (result.error) throw new Error(result.error)
+    await reload()
+  }
   return (
     <ProjectContext
       value={{
@@ -137,6 +145,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
         view,
         shell,
         send,
+        sendAll,
         notify,
         reload,
         saveDocumentRef,
@@ -342,12 +351,50 @@ function NewProject({ close }: { close: () => void }) {
 }
 export function useSwitchProject() {
   const navigate = useNavigate()
+  const target = useProjectTarget()
+  return (project: string) => navigate(target(project))
+}
+const layoutKey = 'tsumiki-issue-layout'
+const noUpdates = () => () => {}
+type Layout = '/board' | '/issues'
+let lastLayout: Layout | undefined
+// The browser can refuse access to its storage. The layout then lasts until the next reload.
+function storedLayout(): Layout {
+  try {
+    lastLayout ??= localStorage.getItem(layoutKey) === '/issues' ? '/issues' : '/board'
+  } catch {}
+  return lastLayout ?? '/board'
+}
+export function useIssueLayout() {
+  const stored = useSyncExternalStore<Layout>(noUpdates, storedLayout, () => '/board')
+  // The full page of an issue has the address of the list, but says nothing about the layout.
+  // Both come from the same location, because the search of the matches changes a moment later.
+  const layout = useRouterState({
+    select: ({ location: { pathname, search } }) =>
+      !search.issue && (pathname === '/board' || pathname === '/issues') ? pathname : undefined,
+  })
+  useEffect(() => {
+    if (!layout) return
+    lastLayout = layout
+    try {
+      localStorage.setItem(layoutKey, layout)
+    } catch {}
+  }, [layout])
+  return layout ?? stored
+}
+// Another project opens the way you left the last one: its docs, or its issues as board or list.
+export function useProjectTarget() {
   const path = useRouterState({ select: (s) => s.location.pathname })
-  return (project: string) =>
-    navigate({
-      to: path === '/docs' || path === '/issues' ? path : '/board',
-      search: { project },
-    })
+  const { project: current, saved } = useSearch({ from: '__root__' })
+  const layout = useIssueLayout()
+  return (project: string) => ({
+    to: path === '/docs' && project !== current ? ('/docs' as const) : layout,
+    // Only the built-in views exist in every project.
+    search: {
+      project,
+      saved: path !== '/docs' && (saved === 'mine' || saved === 'unassigned') ? saved : undefined,
+    },
+  })
 }
 
 export function ProjectStart() {

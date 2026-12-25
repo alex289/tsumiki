@@ -72,7 +72,7 @@ export function IssueDetail({ issueId }: { issueId: string }) {
   })
   return (
     <>
-      <header className="flex min-h-[63px] items-center gap-3 border-b px-4 py-2.5 text-[13px] md:px-6">
+      <header className="flex min-h-[52px] items-center gap-3 border-b px-4 py-2 text-[13px] md:px-5">
         <Link
           to="/board"
           search={{ project: project.id }}
@@ -104,24 +104,27 @@ export function IssueDetail({ issueId }: { issueId: string }) {
         </Button>
       </header>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_340px]">
-        <article className="min-w-0 px-5 py-6 md:p-10">
-          <div className="mx-auto max-w-[820px]">
-            <h1 className="sr-only">{item.title}</h1>
-            <IssueTitle issue={item} large />
-            <div className="mt-6 text-[15px]">
-              <Description issue={item} />
-            </div>
-            {view.detail?.issueId === issueId && (
-              <div className="mt-8 grid gap-8 *:min-w-0">
-                <Relations />
-                <Activity />
+        <article className="@container min-w-0 px-5 py-5 md:py-6">
+          {/* With enough room, the activity stands next to the text instead of below it. */}
+          <div className="grid max-w-[860px] gap-x-8 gap-y-6 *:min-w-0 @min-[76rem]:max-w-none @min-[76rem]:grid-cols-[minmax(0,860px)_minmax(22rem,860px)]">
+            <div>
+              <h1 className="sr-only">{item.title}</h1>
+              <IssueTitle issue={item} large />
+              <div className="mt-4 text-[15px]">
+                <Description issue={item} />
               </div>
-            )}
+              {view.detail?.issueId === issueId && (
+                <div className="mt-6">
+                  <Relations />
+                </div>
+              )}
+            </div>
+            {view.detail?.issueId === issueId && <Activity />}
           </div>
         </article>
         <aside
           aria-label="Issue properties"
-          className="grid content-start gap-6 border-t px-5 py-6 lg:min-h-[calc(100dvh-63px)] lg:border-t-0 lg:border-l"
+          className="grid content-start gap-5 border-t px-5 py-5 lg:min-h-[calc(100dvh-52px)] lg:border-t-0 lg:border-l"
         >
           <Source issue={item} />
           <IssueProperties issue={item} />
@@ -167,7 +170,7 @@ export function IssueSummary({ issueId }: { issueId: string }) {
   if (!item || !project)
     return <p className="p-5 text-subtle">This issue is no longer available.</p>
   return (
-    <div className="grid gap-5 p-5 *:min-w-0">
+    <div className="@container grid gap-4 px-5 py-4 *:min-w-0">
       <IssueTitle issue={item} />
       <Source issue={item} />
       <IssueProperties issue={item} />

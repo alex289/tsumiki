@@ -1,13 +1,17 @@
 import { Graph } from './graph'
 import { Vault } from './vault'
 import { Backlinks } from './backlinks'
-import { wikiCompletion } from './wiki-completion'
+import { wikiCompletion, wikiNavigation } from './wiki-completion'
 import { Transaction } from '@codemirror/state'
 import { imageInput, insertImages } from './image-insert'
 import { ImageButton, useImageUpload } from './image-upload'
 import { MarkdownText } from './markdown'
 import { useSafeMarkdown } from './safe-markdown'
 import { outline } from '../lib/markdown'
+import { cn } from '../lib/utils'
+import { modes, useDocMode, useFollow, type Mode } from './doc-mode'
+import { titleKey } from '../lib/docs'
+import { lookup } from '../lib/wiki'
 import { changedPart } from '../lib/changed-part'
 import {
   useCallback,
@@ -18,7 +22,7 @@ import {
   useMemo,
   type RefObject,
 } from 'react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate, useSearch } from '@tanstack/react-router'
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view'
 import { history, defaultKeymap, historyKeymap } from '@codemirror/commands'
 import { classHighlighter } from '@lezer/highlight'
@@ -163,6 +167,25 @@ function MarkdownEditor({
   useEffect(() => {
     latestInsert.current = insert
   }, [insert])
+  const navigate = useNavigate()
+  const { peek, todo } = useSearch({ from: '__root__' })
+  const follow = (name: string) => {
+    const target = lookup(targets.current).get(titleKey(name))
+    if (target)
+      void navigate({
+        to: '/docs',
+        search: (old) =>
+          target.kind === 'issue'
+            ? { ...old, todo: undefined, peek: target.id }
+            : { project: target.projectId, doc: target.id },
+        replace: target.kind === 'issue' && !!(peek ?? todo),
+        resetScroll: target.kind === 'doc',
+      })
+  }
+  const latestFollow = useRef(follow)
+  useEffect(() => {
+    latestFollow.current = follow
+  })
   const mount = useRef<HTMLDivElement>(null)
 
   const [initial] = useState(body)
@@ -177,6 +200,7 @@ function MarkdownEditor({
         history(),
         markdown(),
         wikiCompletion(() => targets.current),
+        wikiNavigation((name) => latestFollow.current(name)),
         imageInput((...args) => latestInsert.current(...args)),
         syntaxHighlighting(classHighlighter),
         EditorView.lineWrapping,
@@ -226,12 +250,16 @@ export function DocEditor({ item, project, nodes }: Props) {
     doc.track(insertImages(view, files, images.upload, position))
   const editorRef = useRef<EditorView | null>(null)
   const rendered = useRef<HTMLElement>(null)
-  const [preview, setPreview] = useState(false)
+  const { frame, wide, mode, choose } = useDocMode()
+  const preview = mode === 'Preview'
+  const split = mode === 'Split'
   const deferred = useDeferredValue(doc.body)
   const safe = useSafeMarkdown(deferred)
   const [outlined, setOutlined] = useState('')
+  const [sketching, setSketching] = useState(false)
   if (safe && outlined !== deferred) setOutlined(deferred)
   const headings = useMemo(() => outline(outlined), [outlined])
+  useFollow(split, editorRef, rendered, headings)
   function jump(index: number, offset: number) {
     if (preview) rendered.current?.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView()
     else if (editorRef.current) {
@@ -245,7 +273,7 @@ export function DocEditor({ item, project, nodes }: Props) {
   const path = folderPath(nodes, item.parentId)
   return (
     <>
-      <header className="flex min-h-[63px] flex-wrap gap-2 border-b px-4 py-3.5 md:px-6 items-center text-[13px]">
+      <header className="@container/header flex min-h-[52px] flex-wrap gap-2 border-b px-4 py-2 md:px-5 items-center text-[13px]">
         <Link
           to="/board"
           search={{ project: project.id }}
@@ -288,16 +316,18 @@ export function DocEditor({ item, project, nodes }: Props) {
         <Vault flush={doc.finish} />
         <Segments
           aria-label="Document mode"
-          value={[preview ? 'Preview' : 'Edit']}
+          value={[mode]}
           onValueChange={(values) => {
-            if (values[0]) setPreview(values[0] === 'Preview')
+            if (values[0]) choose(values[0] as Mode)
           }}
         >
-          {['Edit', 'Preview'].map((name) => (
-            <Segment key={name} value={name}>
-              {name}
-            </Segment>
-          ))}
+          {modes
+            .filter((name) => wide || name !== 'Split')
+            .map((name) => (
+              <Segment key={name} value={name}>
+                {name}
+              </Segment>
+            ))}
         </Segments>
       </header>
       {images.error && (
@@ -336,57 +366,70 @@ export function DocEditor({ item, project, nodes }: Props) {
           )}
         </div>
       )}
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_246px]">
-        <div className="min-w-0">
-          <div hidden={preview}>
-            <MarkdownEditor
-              editorRef={editorRef}
-              body={doc.body}
-              change={doc.change}
-              flush={doc.flush}
-              insert={insert}
-            />
+      <div ref={frame} className="@container/doc">
+        {/* Next to an open issue, the text gets the space and the details move below it. */}
+        <div className="grid grid-cols-1 @min-[60rem]/doc:grid-cols-[minmax(0,1fr)_246px]">
+          <div className={cn('min-w-0', split && 'grid grid-cols-2 items-start')}>
+            <div hidden={preview} className="min-w-0">
+              <MarkdownEditor
+                editorRef={editorRef}
+                body={doc.body}
+                change={doc.change}
+                flush={doc.flush}
+                insert={insert}
+              />
+            </div>
+            {(preview || split || sketching) && (
+              <article
+                // An open sketch would lose its changes if a smaller window removed the preview.
+                hidden={!preview && !split}
+                ref={rendered}
+                aria-label="Document preview"
+                className={cn(
+                  'doc-preview p-5 text-[15px] md:py-6',
+                  split
+                    ? 'sticky top-0 h-[calc(100dvh-53px)] min-w-0 overflow-y-auto border-l md:px-8'
+                    : 'min-h-[50dvh] @min-[60rem]/doc:min-h-[calc(100dvh-53px)] md:px-10',
+                )}
+              >
+                {/* The editor stays fast while the other side catches up. */}
+                <MarkdownText targets={view?.targets} onSketch={setSketching}>
+                  {split ? deferred : doc.body}
+                </MarkdownText>
+              </article>
+            )}
           </div>
-          {preview && (
-            <article
-              ref={rendered}
-              aria-label="Document preview"
-              className="doc-preview min-h-[calc(100dvh-64px)] p-5 md:px-10 md:py-8 text-[15px]"
-            >
-              <MarkdownText targets={view?.targets}>{doc.body}</MarkdownText>
-            </article>
-          )}
+          <aside
+            aria-label="Document details"
+            className="border-t p-4 text-[13px] @min-[60rem]/doc:border-t-0 @min-[60rem]/doc:border-l"
+          >
+            <DocTree compact />
+            <Backlinks />
+            {!!headings.length && (
+              <nav aria-label="Outline" className="mb-6 grid gap-1">
+                <h2 className="font-semibold mb-1 text-xs text-subtle">Outline</h2>
+                {headings.map((heading, i) => (
+                  <button
+                    key={heading.offset}
+                    className="truncate text-left hover:underline"
+                    style={{ paddingLeft: (heading.depth - 1) * 12 }}
+                    onClick={() => jump(i, heading.offset)}
+                  >
+                    {heading.title}
+                  </button>
+                ))}
+              </nav>
+            )}
+            <p className="text-xs text-subtle">
+              Last edited by {item.editor} ·{' '}
+              {new Intl.DateTimeFormat('en', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+                timeZone: account.timeZone,
+              }).format(item.updatedAt)}
+            </p>
+          </aside>
         </div>
-        <aside
-          aria-label="Document details"
-          className="p-5 border-t lg:border-l lg:border-t-0 text-[13px]"
-        >
-          <DocTree compact />
-          <Backlinks />
-          {!!headings.length && (
-            <nav aria-label="Outline" className="mb-6 grid gap-1">
-              <h2 className="font-semibold mb-1 text-xs text-subtle">Outline</h2>
-              {headings.map((heading, i) => (
-                <button
-                  key={heading.offset}
-                  className="truncate text-left hover:underline"
-                  style={{ paddingLeft: (heading.depth - 1) * 12 }}
-                  onClick={() => jump(i, heading.offset)}
-                >
-                  {heading.title}
-                </button>
-              ))}
-            </nav>
-          )}
-          <p className="text-xs text-subtle">
-            Last edited by {item.editor} ·{' '}
-            {new Intl.DateTimeFormat('en', {
-              dateStyle: 'medium',
-              timeStyle: 'short',
-              timeZone: account.timeZone,
-            }).format(item.updatedAt)}
-          </p>
-        </aside>
       </div>
     </>
   )

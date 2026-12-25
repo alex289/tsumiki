@@ -1,10 +1,10 @@
 import { Link, useSearch } from '@tanstack/react-router'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { ProjectTile, useProject } from './projects'
+import { ProjectTile, useIssueLayout, useProject } from './projects'
 import { segment, segmentGroup } from './ui/segments'
 
-const header = 'flex min-h-[63px] flex-wrap items-center gap-2 border-b px-4 py-2.5 md:px-6'
+const header = 'flex min-h-[52px] flex-wrap items-center gap-2 border-b px-4 py-2 md:px-5'
 
 export function Page({
   title,
@@ -35,25 +35,29 @@ export function Page({
 }
 
 const tab =
-  'inline-flex h-9 items-center rounded-md px-3 text-[13px] font-medium text-subtle transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground'
+  'inline-flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium text-subtle transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground'
 
 // Issues and docs of one project share this header.
 export function ProjectPage({
   section,
+  views,
   actions,
   children,
 }: {
   section: 'issues' | 'docs'
+  // Sits next to the sections if there is room, otherwise on a line of its own.
+  views?: ReactNode
   actions?: ReactNode
   children: ReactNode
 }) {
   const { view, shell } = useProject()
   const search = useSearch({ from: '__root__' })
+  const layout = useIssueLayout()
   const project = shell?.projects.find((p) => p.id === search.project) ?? view?.current
   if (!project) return children
   return (
     <>
-      <header className={header}>
+      <header className={header + ' @container/header shrink-0'}>
         <span className="max-md:hidden">
           <ProjectTile id={project.id} large />
         </span>
@@ -63,7 +67,7 @@ export function ProjectPage({
         </h1>
         <nav aria-label="Project" className="flex gap-1 md:ml-3">
           <Link
-            to="/board"
+            to={layout}
             search={{ project: project.id }}
             className={tab}
             aria-current={section === 'issues' ? 'page' : undefined}
@@ -79,6 +83,11 @@ export function ProjectPage({
             Docs
           </Link>
         </nav>
+        {views && (
+          <div className="order-last w-full min-w-0 @3xl/header:order-none @3xl/header:w-auto @3xl/header:flex-1 @3xl/header:border-l @3xl/header:pl-2">
+            {views}
+          </div>
+        )}
         <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
           {section === 'issues' && (
             <nav aria-label="Issue view" className={segmentGroup}>

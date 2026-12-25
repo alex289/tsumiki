@@ -87,7 +87,7 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
         }}
       >
         <Archive />
-        Vault
+        <span className="@max-4xl/header:sr-only">Vault</span>
       </Button>
       {open && (
         <Modal

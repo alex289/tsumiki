@@ -3,7 +3,7 @@ import { references } from './external'
 import { personalRules, syncReminders } from './reminders'
 import type { ProjectAccess } from './projects'
 import { randomUUID } from 'node:crypto'
-import { and, eq, or, isNull, desc, inArray, lt, ne } from 'drizzle-orm'
+import { and, eq, gte, or, isNull, desc, inArray, lt, ne } from 'drizzle-orm'
 import { generateKeyBetween } from 'fractional-indexing'
 import { z } from 'zod'
 import { sizes, type Command } from '../../lib/project'
@@ -194,8 +194,11 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
   let rank = previous?.rank
   // Read neighbors in the same transaction, excluding the moving card itself.
   const beforeId = command.action === 'update' ? command.beforeId : undefined
-  if (beforeId !== undefined && !statusId) throw new WorkspaceError('Choose a target status.')
-  if (statusId && (statusId !== previous?.statusId || beforeId !== undefined)) {
+  const wanted = command.action === 'update' ? command.rank : undefined
+  if ((beforeId !== undefined || wanted) && !statusId)
+    throw new WorkspaceError('Choose a target status.')
+  if (wanted && !validRank(wanted)) throw new WorkspaceError('Check the position of the issue.')
+  if (statusId && (statusId !== previous?.statusId || beforeId !== undefined || wanted)) {
     const destination = and(scope, eq(issue.statusId, statusId), ne(issue.id, id))
     const right = beforeId
       ? tx
@@ -203,7 +206,14 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
           .from(issue)
           .where(and(destination, eq(issue.id, beforeId)))
           .get()
-      : undefined
+      : wanted
+        ? tx
+            .select({ rank: issue.rank })
+            .from(issue)
+            .where(and(destination, gte(issue.rank, wanted)))
+            .orderBy(issue.rank)
+            .get()
+        : undefined
     if (beforeId && !right)
       throw new WorkspaceError('The destination changed. Try moving the issue again.')
     const left = tx
@@ -212,7 +222,11 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
       .where(and(destination, right ? lt(issue.rank, right.rank) : undefined))
       .orderBy(desc(issue.rank))
       .get()
-    rank = generateKeyBetween(left?.rank ?? null, right?.rank ?? null)
+    // Another issue can have taken the earlier position. Then this one goes above it.
+    rank =
+      wanted && right?.rank !== wanted
+        ? wanted
+        : generateKeyBetween(left?.rank ?? null, right?.rank ?? null)
   }
   if (command.action === 'issue') {
     const { title, body, priority, effort, assigneeId } = command.fields
@@ -253,6 +267,14 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
   )
   replaceLabels(tx, workspaceId, id, labelIds)
   return id
+}
+
+function validRank(rank: string) {
+  try {
+    return !!generateKeyBetween(rank, null)
+  } catch {
+    return false
+  }
 }
 
 function todoStatus(tx: Tx, workspaceId: string, projectId: string) {

@@ -4,22 +4,37 @@ Calm, in the style of shadcn/ui: neutral zinc tones, one accent color, Geist as 
 
 Token values (colors, radii, shadows) are defined in `src/styles.css`. This file explains how to use them.
 
+## Space and continuity
+
+Tsumiki is a workspace, not a website. Two rules come before any single component:
+
+- **Width carries work, not air.** Give spare width to a second list or to the open item. Do not center narrow columns on wide screens and do not stretch one row across them. Only running text has a maximum width. Layouts react to the space they have (container queries), because the sidebar and the side panel change it.
+- **Nobody has to find their place again.** Opening, editing and closing an item keeps the scroll position, the selection and unsent text.
+
 ## Navigation and interaction
 
 - The sidebar is the same on every page: workspace menu, "New" and search, then "Inbox" and "My work", then "Pinned" and "Projects". Each project is one row with a colored tile and its number of open issues. Hovering reveals shortcuts to its docs and a new issue. "Pinned" is hidden without pins.
-- All project pages share one header: tile and project name, "Issues" and "Docs" as sections, plus "Board" and "List" for issues. Below it, "All issues", "Assigned to me", "Unassigned" and the saved views are tabs.
-- Issue and todo details open to the right of the list (400 px). Below 1100 px the panel overlays the page, on mobile it fills the screen. Esc closes it.
+- All project pages share one header of 52 px: tile and project name, "Issues" and "Docs" as sections, then "All issues", "Assigned to me", "Unassigned" and the saved views as tabs, and on the right "Board" and "List", the filter and the settings. The tabs move to a second line if the header is narrower than about 800 px.
+- Issue and todo details open to the right of the list and take 26 % of the window, between 380 and 600 px. Below 1100 px the panel overlays the page, on mobile it fills the screen. Its header has buttons for a comment and for the previous and next item. Esc closes it.
+- On a wide panel the fields stand in two columns.
+- The comment box is above the activity, because the newest entry comes first.
 - Details list their fields as rows: icon and name on the left, the value on the right. The value is a button that opens a menu for a single choice, or a popover for labels, effort, dates and reminders. Labels are saved when the popover closes, the others with "Set" or "Save". Fields owned by a source are disabled and show a lock. `src/components/properties.tsx` does this for the panel and the full page.
 - Titles are edited by clicking them, descriptions with "Edit" next to the text. Do not add edit dialogs for issues or todos. The dialog with all fields is only for creating an issue.
 - Lists use one card per group: the group title with its count on top, then rows separated by 1 px lines. `ItemGroup` in `src/components/item-row.tsx` does this.
-- "My work" has no page header. It opens with an illustrated banner and four counts.
-- List rows are at least 44 px high, 48 px on mobile. Status or checkbox on the left, labels, project, key and due date on the right.
-- Board cards show key and priority on top, then the title, then labels, due date, effort and assignee. Empty values are left out.
+- From 1216 px, a page shows its groups in two columns (`Columns` in `item-row.tsx`). "My work" has what is due and started on the left and the rest on the right. The issue list has Backlog and Todo on the left and everything that has started on the right. The inbox has "Needs you" on the left and "Updates" on the right.
+- The full page of an issue has its fields at the right edge. From about 1600 px the activity stands next to the text.
+- "My work" has no page header. It opens with a strip of 80 px: title, date, four counts and the illustration. A count leads to its group.
+- List rows are 36 px high, 44 px on touch screens and 48 px on mobile. Status or checkbox, priority and the title are on the left, followed by the labels. Everything on the right sits in columns of a fixed width, so it can be scanned from top to bottom. In a project the key comes before the title.
+- Status, priority, due date and assignee in a row open their menu on click. An empty value shows a plus on hover. These cells are not in the tab order, because every field has a shortcut.
+- A group title shows a button to select items on hover, on touch screens always. While selecting, a checkbox takes the place of the status or the todo checkbox, a click on a row selects it, and the group title selects the whole group. A bar at the bottom center holds the count and the actions (`src/components/selection-bar.tsx`), with icons only below 1024 px. Toasts move above it. The shortcuts for one item then apply to all selected ones. Esc ends the selection before it closes the details.
+- Board columns scroll on their own, so their titles stay in view. The plus in a column title creates an issue with that status. A swipe scrolls a column even on a card. Holding a card for a moment picks it up.
+- Board cards show key, effort, priority and assignee on top, then the title, then labels and due date. Empty values are left out.
+- On mobile, rows leave out key, effort, labels and project. The space for the priority stays, so all titles start at the same position.
 - While data loads, skeletons from `src/components/ui/skeleton.tsx` hold its place and announce what is loading.
 - Toasts appear at the bottom center for eight seconds, one at a time. They offer "Undo" or "Open".
 - On mobile the bottom bar holds "Inbox", "My work", the create button, "Projects" and "Search". "Projects" opens projects and pins.
 - On desktop, the button next to the workspace menu or Ctrl/⌘ B switches between the full sidebar and an icon bar with tooltips. The right edge can be dragged or moved with the arrow keys. Home and End pick the smallest and largest width, double-click or Enter restores the default. The browser remembers width and state.
-- "Docs" opens the project files in the main area. In the editor the compact file tree sits with the document details. The path in the header leads to the project and the docs overview.
+- "Docs" opens the project files in the main area. In the editor the compact file tree sits with the document details. If less than 960 px are left, for example next to an open issue, the details move below the text. From 1152 px, the preview stands next to the editor (`src/components/doc-mode.ts`). The path in the header leads to the project and the docs overview.
 - "Settings" has the sections "Account", "Notifications", "Workspace" and "Integrations". An accent line marks the current one. Settings, the theme switch, keyboard shortcuts and "Sign out" are in the account menu.
 - View switchers and filters share a z100 surface with 2 px inner spacing. The selected segment has its own rounding and a z0 surface.
 - Due dates and absolute reminders use a date field with a calendar popover. Dates can also be typed as `YYYY-MM-DD`. Arrow down opens the calendar.
@@ -68,7 +83,7 @@ Use the semantic Tailwind names mapped to these in `src/styles.css` (`bg-backgro
 ## Typography
 
 - Geist for the UI, Geist Mono for issue keys, code and shortcuts
-- 14 px default, 13 px compact (buttons, tables), 12 px meta text, 15 px body text in docs and issues, 24–28 px page titles
+- 14 px default, 13 px compact (buttons, tables), 12 px meta text, 15 px body text in docs and issues, 18–28 px page titles
 - Page titles use `letter-spacing: -0.02em` and weight 600
 
 ## Shape and spacing
@@ -76,7 +91,8 @@ Use the semantic Tailwind names mapped to these in `src/styles.css` (`bg-backgro
 - Radii: 6 px small buttons, 8 px buttons and inputs, 10 px cards and menus, 12 px panels
 - 1 px borders in z200, only light shadows, slightly stronger for menus and popovers
 - Sidebar 240 px by default (200–400 px, 64 px collapsed)
-- Board columns are at least 224 px wide with 12 px gaps and fill the height of the page
+- Pages have 16 px padding and 12 px between cards, 12 px padding on mobile
+- Board columns are 224–512 px wide with 10 px gaps and fill the height of the page
 
 ## Components
 
@@ -84,7 +100,7 @@ Use what exists in `src/components/ui` before adding anything, then shadcn compo
 
 ## Illustration
 
-- `BlockScene` is a landscape of blocks around the mark, with a sun in light mode and a moon in dark mode. It appears on "My work" and on the sign-in page. Do not add it to working views such as the board. Its warm colors belong to the illustration only.
+- `BlockScene` is a landscape of blocks around the mark, with a sun in light mode and a moon in dark mode. It appears in the strip of "My work" and on the sign-in page. It never takes space from the list. Do not add it to working views such as the board. Its warm colors belong to the illustration only.
 - Empty states show their icon on a small stack of blocks (`EmptyState`).
 - Project tiles use `shadow-block`, a light top and dark bottom edge.
 

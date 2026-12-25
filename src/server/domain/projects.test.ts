@@ -5,9 +5,9 @@ import { expect, test } from 'vitest'
 import { activity, member } from '../db/schema'
 import { cookies, testInstance } from '../auth/test-support'
 import { accountView, workspaceAction, WorkspaceError } from './workspaces'
-import { projectAction, projectView } from './projects'
+import { projectAction, projectBatch, projectView } from './projects'
 import { inviteSchema } from '../../lib/workspace'
-import { projectCommand, type Command } from '../../lib/project'
+import { projectCommand, type Command, type IssueFields, type ItemCommand } from '../../lib/project'
 
 async function pair() {
   const instance = testInstance({ TSUMIKI_REGISTRATION: 'open' })
@@ -520,4 +520,151 @@ test('invitations, document mentions and agent actions reach their intended reci
   expect((await projectView(alice.ctx, { workspaceId, inbox: true })).entries[0].event.kind).toBe(
     'agent',
   )
+})
+
+test('a batch changes several items at once, or none of them', async () => {
+  const { a, b } = await projects()
+  const ids = await Promise.all(['One', 'Two', 'Three'].map(a.add))
+  const todoId = await a.run({ action: 'todo', fields: { title: 'Call back' } })
+  const foreign = await b.add('Hidden')
+  const { projectId, statuses } = a
+  const update = (issueId: string, fields: Partial<IssueFields>) =>
+    ({ action: 'update', projectId, issueId, fields }) as const
+  const batch = (person: typeof a, commands: ItemCommand[], workspaceId = a.workspaceId) =>
+    projectBatch(person.ctx, workspaceId, commands)
+
+  const statusId = statuses[3].id
+  await batch(a, [
+    update(ids[0], { statusId }),
+    update(ids[2], { statusId }),
+    { action: 'moveTodo', projectId, issueId: todoId },
+  ])
+  let { issues } = await a.view()
+  expect(issues.filter((i) => i.statusId === statusId).map((i) => i.title)).toEqual([
+    'One',
+    'Three',
+  ])
+  expect(issues.find((i) => i.id === todoId)?.key).toBe('TSU-4')
+  // Every item has its own entry in the activity.
+  expect(
+    a.ctx.db
+      .select()
+      .from(activity)
+      .where(eq(activity.action, 'update'))
+      .all()
+      .map(({ issueId, source, after }) => [issueId, source, after.statusId]),
+  ).toEqual([
+    [ids[0], 'ui', statusId],
+    [ids[2], 'ui', statusId],
+  ])
+
+  // One change that is not allowed takes back the others.
+  const before = (await a.view()).issues
+  await expect(
+    batch(a, [update(ids[1], { priority: 'Low' }), update(foreign, { priority: 'Low' })]),
+  ).rejects.toThrow('not found')
+  await expect(
+    batch(a, [update(ids[1], { priority: 'Low' }), update(ids[0], { assigneeId: b.userId })]),
+  ).rejects.toThrow('workspace member')
+  await expect(batch(b, [update(ids[1], { priority: 'Low' })])).rejects.toThrow(WorkspaceError)
+  await expect(batch(b, [update(ids[1], { priority: 'Low' })], b.workspaceId)).rejects.toThrow(
+    WorkspaceError,
+  )
+  ;({ issues } = await a.view())
+  expect(issues).toEqual(before)
+  expect((await b.view()).issues[0].priority).toBe('High')
+})
+
+test('an undo restores positions, but never replaces what someone else changed since', async () => {
+  const { a, b } = await projects()
+  const [one, two, three] = [await a.add('One'), await a.add('Two'), await a.add('Three')]
+  const { projectId, statuses } = a
+  const update = (issueId: string, rest: Omit<Partial<Update>, 'issueId'>) =>
+    ({ action: 'update', projectId, issueId, fields: {}, ...rest }) as const
+  type Update = Extract<ItemCommand, { action: 'update' }>
+  const batch = (commands: ItemCommand[]) => projectBatch(a.ctx, a.workspaceId, commands)
+  const { issues } = await a.view()
+  const { statusId } = issues[0]
+  const rank = (id: string) => issues.find((i) => i.id === id)!.rank
+  const column = async () =>
+    (await a.view()).issues.filter((i) => i.statusId === statusId).map((i) => i.title)
+  const done = statuses[4].id
+  const restore = (id: string) =>
+    update(id, { fields: { statusId: statusId! }, expected: { statusId: done }, rank: rank(id) })
+
+  await batch([one, two].map((id) => update(id, { fields: { statusId: done } })))
+  expect(await column()).toEqual(['Three'])
+  await batch([restore(one), restore(two)])
+  expect(await column()).toEqual(['One', 'Two', 'Three'])
+
+  // A position that is taken by now goes to the restored issue, and the other one moves below.
+  await batch([update(one, { fields: { statusId: done } })])
+  await a.run(update(three, { fields: { statusId: statusId! }, rank: rank(one) }))
+  await batch([restore(one)])
+  expect(await column()).toEqual(['One', 'Three', 'Two'])
+  await expect(
+    a.run(update(one, { fields: { statusId: statusId! }, rank: 'not a rank!' })),
+  ).rejects.toThrow('position')
+
+  const dueAt = new Date('2030-01-02T08:30:00Z')
+  await batch([
+    update(one, { fields: { priority: 'Low', dueAt } }),
+    update(two, { fields: { priority: 'Low', dueAt } }),
+  ])
+  await a.run(update(two, { fields: { priority: 'Urgent' } }))
+  const undo = (id: string) =>
+    update(id, {
+      fields: { priority: 'High', dueAt: null },
+      expected: { priority: 'Low', dueAt },
+    })
+  await expect(batch([undo(one), undo(two)])).rejects.toThrow('TSU-2 has changed since')
+  expect((await a.view()).issues.find((i) => i.id === one)).toMatchObject({
+    priority: 'Low',
+    dueAt,
+  })
+  await batch([undo(one)])
+  expect((await a.view()).issues.find((i) => i.id === one)).toMatchObject({
+    priority: 'High',
+    dueAt: null,
+  })
+  const foreign = await b.add('Hidden')
+  await expect(
+    batch([update(foreign, { expected: {}, labels: { add: [], remove: [] } })]),
+  ).rejects.toThrow('not found')
+})
+
+test('adding and removing labels keeps those that someone else sets meanwhile', async () => {
+  const { a, b } = await projects()
+  const issueId = await a.add('One')
+  const todoId = await a.run({ action: 'todo', fields: { title: 'Call back' } })
+  const label = (person: typeof a, name: string) =>
+    person.run({ action: 'label', projectId: null, name, color: '#5b5bd6' })
+  const [bug, ui, late] = [await label(a, 'Bug'), await label(a, 'UI'), await label(a, 'Late')]
+  const hidden = await label(b, 'Hidden')
+  const edit = (add: string[], remove: string[] = []): ItemCommand[] => [
+    { action: 'update', projectId: a.projectId, issueId, fields: {}, labels: { add, remove } },
+    { action: 'editTodo', issueId: todoId, fields: {}, labels: { add, remove } },
+  ]
+  const batch = (commands: ItemCommand[]) => projectBatch(a.ctx, a.workspaceId, commands)
+  const labels = async () => {
+    const view = await projectView(a.ctx, {
+      workspaceId: a.workspaceId,
+      projectId: a.projectId,
+      todos: true,
+    })
+    return [
+      view.issues.find((i) => i.id === issueId)!.labelIds.sort(),
+      view.todos
+        .find((t) => t.id === todoId)!
+        .labels.map((l) => l.id)
+        .sort(),
+    ]
+  }
+  await batch(edit([bug]))
+  await batch(edit([late]))
+  await batch(edit([ui, bug], [late]))
+  const both = [bug, ui].sort()
+  expect(await labels()).toEqual([both, both])
+  await expect(batch(edit([hidden]))).rejects.toThrow('available labels')
+  expect(await labels()).toEqual([both, both])
 })

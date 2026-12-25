@@ -2,10 +2,10 @@ import { inboxAction } from '../server/domain/inbox'
 import { inboxRequest } from './project'
 import { createServerFn } from '@tanstack/react-start'
 import { context } from '../server/context'
-import { projectAction, projectView } from '../server/domain/projects'
+import { projectAction, projectBatch, projectView } from '../server/domain/projects'
 import { WorkspaceError } from '../server/domain/workspaces'
 import { changePin } from '../server/domain/pins'
-import { pinRequest, projectQuery, projectRequest } from './project'
+import { batchRequest, pinRequest, projectQuery, projectRequest } from './project'
 
 export const getProject = createServerFn({ method: 'GET' })
   .validator(projectQuery)
@@ -17,6 +17,19 @@ export const changeProject = createServerFn({ method: 'POST' })
       return { id: await projectAction(context(), data.workspaceId, data.command) }
     } catch (error) {
       // Database errors include the statement and its values.
+      return {
+        error: error instanceof WorkspaceError ? error.message : 'Could not save your changes.',
+      }
+    }
+  })
+
+export const changeItems = createServerFn({ method: 'POST' })
+  .validator(batchRequest)
+  .handler(async ({ data }): Promise<{ error?: string }> => {
+    try {
+      await projectBatch(context(), data.workspaceId, data.commands)
+      return {}
+    } catch (error) {
       return {
         error: error instanceof WorkspaceError ? error.message : 'Could not save your changes.',
       }

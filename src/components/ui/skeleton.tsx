@@ -31,14 +31,14 @@ function Loading({
 
 function ListSkeleton({ label, className }: { label: string; className?: string }) {
   return (
-    <Loading label={label} className={cn('grid gap-4', className)}>
+    <Loading label={label} className={cn('grid gap-3', className)}>
       {[3, 2].map((rows) => (
         <div key={rows} className="divide-y rounded-xl border bg-card shadow-xs">
-          <div className="px-4 py-3.5">
+          <div className="px-4 py-2.5">
             <Skeleton className="h-4 w-24" />
           </div>
           {Array.from({ length: rows }, (_, i) => (
-            <div key={i} className="flex h-11 items-center gap-3 px-4">
+            <div key={i} className="flex h-9 items-center gap-3 px-4 max-md:h-12">
               <Skeleton className="size-4 rounded-full" />
               <Skeleton className={cn('h-3.5', ['w-2/5', 'w-1/3', 'w-1/2'][i])} />
               <Skeleton className="ml-auto h-3.5 w-16" />

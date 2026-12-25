@@ -8,7 +8,7 @@ import { UserAvatar } from '../components/user-avatar'
 import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Segments, Segment } from '../components/ui/segments'
-import { group, GroupTitle } from '../components/item-row'
+import { Columns, group, GroupTitle } from '../components/item-row'
 import { EmptyState, Page } from '../components/page'
 import { useProject } from '../components/projects'
 import { dueLabel, local, snoozeTime } from '../lib/dates'
@@ -165,7 +165,7 @@ function Inbox() {
         </>
       }
     >
-      <div className="mx-auto grid max-w-[1008px] gap-4 p-3 md:p-6">
+      <div className="@container/page grid grid-cols-1 gap-3 p-3 md:p-4">
         {error && (
           <p role="alert" className="text-destructive">
             {error}
@@ -180,22 +180,25 @@ function Inbox() {
             </EmptyState>
           )
         )}
-        {['Needs you', 'Updates'].map((label) => {
-          const entries = groups.get(label)
-          return (
-            entries && (
-              <section key={label} className={group + ' divide-y'}>
-                <GroupTitle count={entries.length}>{label}</GroupTitle>
-                {entries.map((entry) => {
-                  const { event, actor, actorImage, title, project, key } = entry
-                  const alarm = event.kind === 'reminder' || event.kind === 'overdue'
-                  const due = dueLabel(entry, zone, today.toString())
-                  const workspace = account.workspaces.find((w) => w.id === event.workspaceId)?.name
-                  return (
-                    <article key={event.id} className="group/entry">
-                      <div
+        <Columns>
+          {['Needs you', 'Updates'].map((label) => {
+            const entries = groups.get(label)
+            return [
+              entries && (
+                <section key={label} className={group + ' divide-y'}>
+                  <GroupTitle count={entries.length}>{label}</GroupTitle>
+                  {entries.map((entry) => {
+                    const { event, actor, actorImage, title, project, key } = entry
+                    const alarm = event.kind === 'reminder' || event.kind === 'overdue'
+                    const due = dueLabel(entry, zone, today.toString())
+                    const workspace = account.workspaces.find(
+                      (w) => w.id === event.workspaceId,
+                    )?.name
+                    return (
+                      <article
+                        key={event.id}
                         className={
-                          'flex items-center pr-2 transition-colors group-last/entry:last:rounded-b-xl hover:bg-foreground/3 ' +
+                          'relative grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-center transition-colors last:rounded-b-xl hover:bg-foreground/3 @3xl:flex @3xl:pr-2 ' +
                           (event.issueId && event.issueId === (peek ?? todo) ? 'bg-brand/8' : '')
                         }
                       >
@@ -208,7 +211,7 @@ function Inbox() {
                               ? ''
                               : undefined
                           }
-                          className="flex w-full min-w-0 items-center gap-3 p-3 text-left focus-visible:-outline-offset-2 md:px-4"
+                          className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left focus-visible:-outline-offset-2 max-md:py-3 md:pl-4 @3xl:flex-1"
                           onClick={() => act(() => open(entry))}
                         >
                           <span
@@ -230,7 +233,7 @@ function Inbox() {
                               fallbackClassName="bg-brand/10 text-xs text-brand"
                             />
                           )}
-                          <span className="grid min-w-0 flex-1 gap-1">
+                          <span className="grid min-w-0 flex-1 gap-0.5">
                             <span className="wrap-anywhere">
                               {!alarm && (
                                 <strong>
@@ -263,96 +266,101 @@ function Inbox() {
                               {key && ' · ' + title}
                             </span>
                           </span>
-                          <time
-                            dateTime={event.createdAt.toISOString()}
-                            className="text-xs text-subtle"
-                          >
-                            {received(event.createdAt)}
-                          </time>
                         </button>
+                        <time
+                          dateTime={event.createdAt.toISOString()}
+                          className={
+                            'text-right text-xs whitespace-nowrap text-subtle tabular-nums @3xl:order-1 @3xl:min-w-12' +
+                            // Leaves the space of the missing button.
+                            (event.readAt ? ' @3xl:mr-11' : '')
+                          }
+                        >
+                          {received(event.createdAt)}
+                        </time>
                         {!event.readAt && (
                           <Button
                             size="icon-sm"
                             variant="ghost"
+                            className="mx-auto @3xl:order-2 @3xl:mx-2"
                             aria-label="Mark as read"
                             onClick={() => act(() => notify({ action: 'read', id: event.id }))}
                           >
                             <Check />
                           </Button>
                         )}
-                      </div>
-                      {alarm &&
-                        !entry.completedAt &&
-                        entry.category !== 'Done' &&
-                        entry.category !== 'Cancelled' && (
-                          <div className="flex flex-wrap items-center gap-1 px-3 pb-3 sm:pl-[4.75rem]">
-                            {entry.snoozedUntil ? (
-                              <span className="text-xs text-subtle">
-                                {entry.snoozedUntil > now
-                                  ? 'Snoozed until ' +
-                                    dueLabel(
-                                      { dueDate: null, dueAt: entry.snoozedUntil },
-                                      zone,
-                                      today.toString(),
-                                    )
-                                  : 'Snoozed'}
-                              </span>
-                            ) : (
-                              <>
-                                <span className="mr-1 text-xs text-subtle">Remind me</span>
-                                {(
-                                  [
-                                    ['hour', 'In 1 hour'],
-                                    ['evening', 'This evening'],
-                                    ['morning', 'Tomorrow morning'],
-                                  ] as const
-                                ).map(
-                                  ([choice, label]) =>
-                                    snoozeTime(choice, now, zone) && (
-                                      <Button
-                                        key={choice}
-                                        size="xs"
-                                        variant="outline"
-                                        onClick={() =>
-                                          act(() =>
-                                            notify({ action: 'snooze', id: event.id, choice }),
-                                          )
-                                        }
-                                      >
-                                        {label}
-                                      </Button>
-                                    ),
-                                )}
-                              </>
-                            )}
-                            {!entry.projectId && event.workspaceId === account.active.id && (
-                              <Button
-                                variant="outline"
-                                size="xs"
-                                className="ml-1"
-                                onClick={() =>
-                                  act(async () => {
-                                    await send({
-                                      action: 'editTodo',
-                                      issueId: event.issueId!,
-                                      fields: { done: true },
+                        {alarm &&
+                          !entry.completedAt &&
+                          entry.category !== 'Done' &&
+                          entry.category !== 'Cancelled' && (
+                            <div className="col-span-3 flex flex-wrap items-center gap-1 px-3 pb-2.5 pl-[4.5rem] @3xl:pb-0 @3xl:pl-2">
+                              {entry.snoozedUntil ? (
+                                <span className="text-xs text-subtle">
+                                  {entry.snoozedUntil > now
+                                    ? 'Snoozed until ' +
+                                      dueLabel(
+                                        { dueDate: null, dueAt: entry.snoozedUntil },
+                                        zone,
+                                        today.toString(),
+                                      )
+                                    : 'Snoozed'}
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="mr-1 text-xs text-subtle">Remind me</span>
+                                  {(
+                                    [
+                                      ['hour', 'In 1 hour'],
+                                      ['evening', 'This evening'],
+                                      ['morning', 'Tomorrow morning'],
+                                    ] as const
+                                  ).map(
+                                    ([choice, label]) =>
+                                      snoozeTime(choice, now, zone) && (
+                                        <Button
+                                          key={choice}
+                                          size="xs"
+                                          variant="outline"
+                                          onClick={() =>
+                                            act(() =>
+                                              notify({ action: 'snooze', id: event.id, choice }),
+                                            )
+                                          }
+                                        >
+                                          {label}
+                                        </Button>
+                                      ),
+                                  )}
+                                </>
+                              )}
+                              {!entry.projectId && event.workspaceId === account.active.id && (
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  className="ml-1"
+                                  onClick={() =>
+                                    act(async () => {
+                                      await send({
+                                        action: 'editTodo',
+                                        issueId: event.issueId!,
+                                        fields: { done: true },
+                                      })
+                                      await notify({ action: 'read', id: event.id })
                                     })
-                                    await notify({ action: 'read', id: event.id })
-                                  })
-                                }
-                              >
-                                Mark complete
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                    </article>
-                  )
-                })}
-              </section>
-            )
-          )
-        })}
+                                  }
+                                >
+                                  Mark complete
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                      </article>
+                    )
+                  })}
+                </section>
+              ),
+            ]
+          })}
+        </Columns>
       </div>
     </Page>
   )

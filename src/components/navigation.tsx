@@ -31,7 +31,7 @@ import type { Account } from '../server/domain/workspaces'
 import { AccountMenu } from './account-menu'
 import { CommandPalette, pinTarget } from './command-palette'
 import { shortcutsBlocked, useItemActions, type Item } from './item-actions'
-import { ProjectTile, useProject } from './projects'
+import { ProjectTile, useProject, useProjectTarget, useSwitchProject } from './projects'
 import { Shortcuts } from './shortcuts'
 import { Sidebar, SidebarHint, type SidebarState } from './sidebar'
 import { Badge } from './ui/badge'
@@ -176,6 +176,7 @@ function Projects({
   const { shell, createProject } = useProject()
   const search = useSearch({ from: '__root__' })
   const path = useRouterState({ select: (s) => s.location.pathname })
+  const target = useProjectTarget()
   const onPage = ['/board', '/issues', '/docs'].includes(path)
   const pinned = shell?.pins.some((p) => p.targetId === (search.doc ?? search.saved))
   return (
@@ -211,8 +212,7 @@ function Projects({
           <div key={p.id} className="group/project relative min-w-0">
             <SidebarHint label={collapsed && p.name}>
               <Link
-                to={path === '/issues' ? '/issues' : '/board'}
-                search={{ project: p.id }}
+                {...target(p.id)}
                 aria-label={p.name}
                 aria-description={count + (count === 1 ? ' open issue' : ' open issues')}
                 // The pin is the more precise match when both lead to this page.
@@ -287,6 +287,7 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
   const navigate = useNavigate()
   const hydrated = useHydrated()
   const { collapsed, toggle } = sidebar
+  const switchProject = useSwitchProject()
   const [themeFailed, setThemeFailed] = useState(false)
   const themePending = useRef(false)
   const toggleTheme = useCallback(async () => {
@@ -339,7 +340,7 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
       setEntry({})
       return
     }
-    if (shortcutsBlocked(event)) return
+    if (shortcutsBlocked(event, command && key === 'b')) return
     let run: (() => void) | undefined
     if (command) {
       if (key === 'b' && matchMedia('(min-width: 48rem)').matches) run = toggle
@@ -352,7 +353,7 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
       const project = shell?.projects[Number(key) - 1]
       if (key === 'i') run = () => void navigate({ to: '/inbox' })
       else if (key === 'w') run = () => void navigate({ to: '/' })
-      else if (project) run = () => void navigate({ to: '/board', search: { project: project.id } })
+      else if (project) run = () => void switchProject(project.id)
     } else if (key === 'g') run = () => void (sequence.current = event.timeStamp)
     else if (key === 'c') run = () => createHere()
     if (!run) return
