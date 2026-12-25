@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { expect, test } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
 import { activity, file, member } from '../db/schema'
@@ -153,6 +153,32 @@ test('images are checked and stay inside their workspace', async () => {
   const { id } = ctx.db.select().from(file).get()!
   expect(await readFile(ctx, id)).toBeDefined()
   expect(await readFile(other, id)).toBeUndefined()
+})
+
+test('long names keep whole characters', async () => {
+  const { ctx, workspaceId, projectId } = await setup()
+  const add = () =>
+    addImage(ctx, {
+      workspaceId,
+      projectId,
+      file: image(png, 'image/png', 'a'.repeat(199) + '🏖️.png'),
+    })
+  expect(await add()).toEqual({ name: 'a'.repeat(199) + '.png' })
+  expect(await add()).toEqual({ name: 'a'.repeat(199) + '-2.png' })
+})
+
+test('lists of images do not read the images', async () => {
+  const { ctx, workspaceId, projectId } = await setup()
+  const columns = { id: file.id, key: file.nameKey, name: file.name, parentId: file.parentId }
+  const query = ctx.db
+    .select(columns)
+    .from(file)
+    .where(
+      and(eq(file.workspaceId, workspaceId), eq(file.projectId, projectId), eq(file.kind, 'image')),
+    )
+    .toSQL()
+  const plan = ctx.db.$client.prepare('explain query plan ' + query.sql).all(...query.params)
+  expect(JSON.stringify(plan)).toContain('USING COVERING INDEX file_list')
 })
 
 test('files stop at the storage limit of their workspace', async () => {

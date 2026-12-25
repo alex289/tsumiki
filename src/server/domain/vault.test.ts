@@ -100,6 +100,7 @@ test('unreadable images, other attachments and tool metadata in a real vault are
     '.trash/old.png': png,
     // Browsers name repeated downloads like this.
     'chart[1].png': png,
+    'Old [x]/': new Uint8Array(),
     'Old [x]/Shot.png': png,
     '.obsidian/app.json': strToU8('{}'),
     '.trash/Old.md': strToU8('old'),
@@ -108,7 +109,7 @@ test('unreadable images, other attachments and tool metadata in a real vault are
   expect(await unpackVault(zipSync(files), preview)).toEqual({
     entries: [{ kind: 'doc', dirs: [], name: 'Hello', body: 'Hi' }],
     images: new Map(),
-    skipped: ['image.png', 'large.png', 'chart[1].png', 'Old [x]/Shot.png'],
+    skipped: ['image.png', 'large.png', 'chart[1].png', 'Old [x]/', 'Old [x]/Shot.png'],
   })
   await expect(unpackVault(zipSync({ 'image.png': png }), preview)).rejects.toThrow('No Markdown')
 })

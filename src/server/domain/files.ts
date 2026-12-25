@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { activity, file } from '../db/schema'
+import { activity, file, sketch } from '../db/schema'
 import {
   iconLimit,
   iconSize,
@@ -32,19 +32,27 @@ export async function readImage(source: Blob, limit = imageLimit) {
   return image
 }
 
-// Counts everything a workspace has stored. The size of a blob is known without reading it.
+// Counts the files and sketches of a workspace. SQLite knows their sizes without reading them.
 export function reserveStorage(
   tx: Tx,
   { TSUMIKI_WORKSPACE_STORAGE_MB: limit }: Context['env'],
   workspaceId: string,
   added: number,
 ) {
-  const used = tx
+  const files = tx
     .select({ size: sql<number>`coalesce(sum(length(${file.data})), 0)` })
     .from(file)
     .where(eq(file.workspaceId, workspaceId))
     .get()!.size
-  if (used + added > limit * 1024 * 1024)
+  const sketches = tx
+    .select({
+      size: sql<number>`coalesce(sum(octet_length(${sketch.scene}) + octet_length(${sketch.svg})), 0)`,
+    })
+    .from(sketch)
+    .where(eq(sketch.workspaceId, workspaceId))
+    .get()!.size
+  // Making something smaller is always possible, also after the limit was lowered.
+  if (added > 0 && files + sketches + added > limit * 1024 * 1024)
     throw new WorkspaceError(
       'This workspace has reached its storage limit of ' +
         limit +
@@ -123,6 +131,8 @@ function freeName(upload: string, type: ImageType, taken: Set<string | null>) {
       .replace(/[\r\n\0/\\[\]:|#^]+/g, '-')
       .trim()
       .slice(0, 200)
+      // The cut can split an emoji, and half of one is stored as another character.
+      .replace(/[\ud800-\udbff]$/, '')
       .trim() || 'image'
   let name = base + extensions[type]
   for (let n = 2; taken.has(titleKey(name)); n++) name = base + '-' + n + extensions[type]
@@ -195,7 +205,8 @@ export async function readFile(
   if (!session) return
   return db
     .select({
-      name: file.name,
+      // The name is stored behind the content, so SQLite would read both.
+      name: content ? file.name : sql<null>`null`,
       type: file.type,
       data: content ? file.data : sql<null>`null`,
     })

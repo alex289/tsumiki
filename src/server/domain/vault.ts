@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq, and } from 'drizzle-orm'
 import { activity, doc, file, sketch } from '../db/schema'
+import { cleanDrawing, drawingSize } from './drawing'
 import { readImage, reserveStorage } from './files'
 import { access, type Context, WorkspaceError } from './workspaces'
 import { checkProject } from './grants'
@@ -111,10 +112,14 @@ export async function projectVault(
     throw new WorkspaceError(error instanceof Error ? error.message : 'Conflicting vault entries.')
   }
   if (!entries) return existing
+  const drawings = new Map(
+    entries.flatMap((entry) => (entry.kind === 'sketch' ? [[entry, cleanDrawing(entry)]] : [])),
+  )
   db.transaction((tx) => {
     let size = 0
     for (const { data } of contents.values()) size += data.length
-    if (size) reserveStorage(tx, ctx.env, workspaceId, size)
+    for (const drawing of drawings.values()) size += drawingSize(drawing)
+    reserveStorage(tx, ctx.env, workspaceId, size)
     const now = new Date()
     const base = { workspaceId, projectId, updatedBy: actor, updatedAt: now }
     for (const entry of entries) {
@@ -163,8 +168,7 @@ export async function projectVault(
             id,
             name: entry.name,
             nameKey: titleKey(entry.name),
-            scene: entry.scene,
-            svg: entry.svg,
+            ...drawings.get(entry)!,
             parentId,
           })
           .run()

@@ -380,9 +380,11 @@ async function transfer(
   target: ReturnType<Page['getByRole']>,
   type: 'paste' | 'drop',
   file: Awaited<ReturnType<typeof picture>>,
+  // Distance from the top of the element.
+  top = 5,
 ) {
   await target.evaluate(
-    (element, { type, base64, name }) => {
+    (element, { type, base64, name, top }) => {
       const data = new DataTransfer()
       const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
       data.items.add(new File([bytes], name, { type: 'image/png' }))
@@ -391,10 +393,15 @@ async function transfer(
       element.dispatchEvent(
         type === 'paste'
           ? new ClipboardEvent(type, { ...options, clipboardData: data })
-          : new DragEvent(type, { ...options, dataTransfer: data, clientX: x + 5, clientY: y + 5 }),
+          : new DragEvent(type, {
+              ...options,
+              dataTransfer: data,
+              clientX: x + 5,
+              clientY: y + top,
+            }),
       )
     },
-    { type, base64: file.buffer.toString('base64'), name: file.name },
+    { type, base64: file.buffer.toString('base64'), name: file.name, top },
   )
 }
 const loaded = (image: ReturnType<Page['locator']>) =>
@@ -515,10 +522,23 @@ test('images keep their place while a doc changes and before it closes', async (
   await expect(editor).toContainText('Remote First line')
   release()
   const lines = editor.locator('.cm-line')
-  await expect(lines).toHaveText([
-    'Remote First line',
-    /^!\[\[image(-2)?\.png\]\]!\[\[image(-2)?\.png\]\]$/,
-  ])
+  await expect(lines).toHaveText(['Remote First line', '![[image.png]]![[image-2.png]]'])
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+
+  // Text that is selected later stays. Dropping below the text adds the image at its end.
+  release = await holdUploads(page)
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(' end')
+  await transfer(editor, 'paste', await picture(page, '#ff0'))
+  await expect(page.getByText('Uploading image…')).toBeVisible()
+  await page.keyboard.press('Shift+Home')
+  release()
+  await expect(lines.last()).toHaveText('![[image.png]]![[image-2.png]] end![[image-3.png]]')
+  await page.keyboard.press('ControlOrMeta+Home')
+  expect((await editor.boundingBox())!.height).toBeGreaterThan(500)
+  await transfer(editor, 'drop', await picture(page, '#0ff'), 400)
+  await expect(lines.last()).toHaveText(/end!\[\[image-3\.png\]\]!\[\[image-4\.png\]\]$/)
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   await page.unroute('**/_serverFn/**')
 
@@ -532,7 +552,7 @@ test('images keep their place while a doc changes and before it closes', async (
   await expect(editor).toBeVisible()
   release()
   await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
-  await expect(otherEditor).toContainText('![[image-3.png]]')
+  await expect(otherEditor).toContainText('![[image-5.png]]')
 })
 
 test('a comment survives a failed request and images can be undone', async ({ page }) => {
@@ -554,6 +574,21 @@ test('a comment survives a failed request and images can be undone', async ({ pa
   await transfer(comment, 'paste', await picture(page, '#0f0'))
   await transfer(comment, 'paste', await picture(page, '#00f'))
   await expect(comment).toHaveValue('![[image-2.png]]![[image-3.png]]')
+
+  // Each image goes to where it was added, and the text field does not take the focus back.
+  await comment.fill('keep')
+  const release = await holdUploads(page)
+  await transfer(comment, 'paste', await picture(page, '#ff0'))
+  await page.keyboard.type(' mid ')
+  await transfer(comment, 'paste', await picture(page, '#0ff'))
+  await page.keyboard.type(' tail')
+  await comment.press('Shift+Home')
+  await comment.blur()
+  release()
+  await expect(comment).toHaveValue('keep![[image-4.png]] mid ![[image-5.png]] tail')
+  await expect(comment).not.toBeFocused()
+  await page.unroute('**/_serverFn/**')
+  await comment.fill('![[image-2.png]]![[image-3.png]]')
 
   await page.route('**/_serverFn/**', (route) => route.abort())
   await details(page).getByRole('button', { name: 'Post comment' }).click()

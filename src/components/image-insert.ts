@@ -1,31 +1,30 @@
 import { StateEffect, StateField } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { movePlaces, type Change, type Place } from '../lib/places'
 import { imageFiles, pastedImages } from './image-upload'
 
 type Upload = (files: File[]) => Promise<string>
-type Place = { id: symbol; at: number }
 const begin = StateEffect.define<Place>()
 const end = StateEffect.define<symbol>()
-// Where running uploads belong. The places move along while people keep typing.
-const places = StateField.define<Place[]>({
+// The places of running uploads move along while people keep typing.
+const places = StateField.define<readonly Place[]>({
   create: () => [],
   update(value, tr) {
-    // An image pushes back the ones that were added later at the same place.
-    const done = value.findIndex(({ id }) => tr.effects.some((e) => e.is(end) && e.value === id))
-    let next = value.map(({ id, at }, i) => ({
-      id,
-      at: tr.changes.mapPos(at, done >= 0 && i > done ? 1 : -1),
-    }))
-    for (const effect of tr.effects) {
-      if (effect.is(begin)) next = [...next, effect.value]
-      if (effect.is(end)) next = next.filter((place) => place.id !== effect.value)
-    }
+    const done = tr.effects.find((effect) => effect.is(end))?.value
+    const changes: Change[] = []
+    tr.changes.iterChanges((from, to, _, __, text) =>
+      changes.unshift({ from, to, length: text.length }),
+    )
+    // From the end to the start, so that no change moves the next one.
+    let next = changes.reduce((list, change) => movePlaces(list, change, done), value)
+    if (done) next = next.filter((place) => place.id !== done)
+    for (const effect of tr.effects) if (effect.is(begin)) next = [...next, effect.value]
     return next
   },
 })
 
-// Returns whether the document now contains all images. Without a position, they go to the cursor and
-// replace the selected text.
+// Returns whether the document now contains all images. Without a position, they replace the
+// selected text or go to the cursor.
 export async function insertImages(
   view: EditorView,
   files: File[],
@@ -33,18 +32,18 @@ export async function insertImages(
   position?: number,
 ) {
   const id = Symbol()
-  view.dispatch({ effects: begin.of({ id, at: position ?? view.state.selection.main.to }) })
+  const { from, to } = view.state.selection.main
+  view.dispatch({ effects: begin.of({ id, from: position ?? from, to: position ?? to }) })
   const text = await upload(files)
   const place = view.state.field(places).find((p) => p.id === id)
   if (!place) return false
-  const { from, to } = view.state.selection.main
-  // The cursor or the selection is still where the upload began.
-  const waiting = !!text && to === place.at && (from === to || position === undefined)
-  const start = waiting ? from : place.at
+  const { main } = view.state.selection
+  // The cursor continues behind the image, unless it moved away in the meantime.
+  const waiting = main.to === place.to && (main.empty || main.from === place.from)
   view.dispatch({
     effects: end.of(id),
-    changes: { from: start, to: place.at, insert: text },
-    selection: waiting ? { anchor: start + text.length } : undefined,
+    changes: text ? { from: place.from, to: place.to, insert: text } : undefined,
+    selection: text && waiting ? { anchor: place.from + text.length } : undefined,
   })
   // One line per image that was uploaded.
   return !!text && text.split('\n').length === files.length
@@ -64,8 +63,7 @@ export function imageInput(insert: Insert) {
       drop(event, view) {
         const files = imageFiles(event.dataTransfer)
         if (!files.length) return false
-        const position = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined
-        insert(view, files, position)
+        insert(view, files, view.posAtCoords({ x: event.clientX, y: event.clientY }, false))
         return true
       },
     }),

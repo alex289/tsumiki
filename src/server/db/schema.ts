@@ -239,7 +239,8 @@ export const file = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [
-    index('file_workspace').on(t.workspaceId),
+    // Contains all columns of the lists. Otherwise SQLite reads every image to get to its name.
+    index('file_list').on(t.workspaceId, t.projectId, t.kind, t.nameKey, t.name, t.parentId, t.id),
     uniqueIndex('workspace_icon')
       .on(t.workspaceId)
       .where(sql`${t.kind} = 'icon' and ${t.projectId} is null`),

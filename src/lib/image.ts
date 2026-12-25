@@ -51,6 +51,34 @@ const exif = (value: number) =>
     'MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0' + String.fromCharCode(value) + '\0'.repeat(6),
   )
 
+// Returns what a browser needs of a JPEG segment. Decoders disagree about unknown ones, so these
+// could hide a second picture size.
+function jpegSegment(marker: number, segment: Uint8Array) {
+  const starts = (text: string) => latin1(segment, 4, text.length) === text
+  if (marker === 0xe0) {
+    if (!starts('JFIF\0') || segment.length < 18) return
+    const jfif = shorten(segment, 18)
+    // Announces no preview. An old one can show more than the picture itself.
+    jfif.set([0, 0], 16)
+    return jfif
+  }
+  if (marker === 0xe2) return starts('ICC_PROFILE\0') ? segment : undefined
+  // Tells which color model the picture uses.
+  if (marker === 0xee)
+    return starts('Adobe') && segment.length >= 16 ? shorten(segment, 16) : undefined
+  if ((marker >= 0xe1 && marker <= 0xef) || marker === 0xfe) return
+  // Tables, restart intervals and the start of a scan.
+  if (isFrame(marker) || [0xc4, 0xcc, 0xda, 0xdb, 0xdd].includes(marker)) return segment
+  throw new Error('Unknown marker.')
+}
+function shorten(segment: Uint8Array, length: number) {
+  const result = segment.slice(0, length)
+  result.set([0, length - 2], 2)
+  return result
+}
+const isFrame = (marker: number) =>
+  marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
+
 function jpeg(data: Uint8Array): Image {
   const read = view(data)
   const parts = [slice(data, 0, 2)]
@@ -64,10 +92,19 @@ function jpeg(data: Uint8Array): Image {
     count()
     // A photo that was cut off is still shown, as long as it has a picture.
     if (at >= data.length && scans) break
-    if (read.getUint8(at) !== 0xff) throw new Error('Expected a marker.')
+    // Decoders skip everything that is not a marker, so this has to find the same ones.
+    at = data.indexOf(0xff, at)
+    if (at < 0) {
+      if (scans) break
+      throw new Error('Missing marker.')
+    }
     const marker = read.getUint8(at + 1)
     if (marker === 0xff) {
       at++
+      continue
+    }
+    if (marker === 0) {
+      at += 2
       continue
     }
     if (marker === 0xd9) break
@@ -77,19 +114,15 @@ function jpeg(data: Uint8Array): Image {
     }
     const end = at + 2 + read.getUint16(at + 2)
     const segment = slice(data, at, end)
-    const app = marker >= 0xe0 && marker <= 0xef
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
-      height = Math.max(height, read.getUint16(at + 5))
-      width = Math.max(width, read.getUint16(at + 7))
+    if (isFrame(marker)) {
+      if (width) throw new Error('Two pictures.')
+      height = read.getUint16(at + 5)
+      width = read.getUint16(at + 7)
     }
     if (marker === 0xe1 && latin1(segment, 4, 6) === 'Exif\0\0')
       turned = orientation(segment.subarray(10))
-    if (
-      app
-        ? marker === 0xe0 || marker === 0xee || latin1(segment, 4, 12) === 'ICC_PROFILE\0'
-        : marker !== 0xfe
-    )
-      parts.push(segment)
+    const kept = jpegSegment(marker, segment)
+    if (kept) parts.push(kept)
     at = end
     if (marker !== 0xda) continue
     scans++
@@ -244,7 +277,8 @@ function gif(data: Uint8Array): Image {
       const loops = ['NETSCAPE2.0', 'ANIMEXTS1.0'].includes(latin1(data, at + 3, 11))
       if (label === 0xf9 || (label === 0xff && loops)) parts.push(slice(data, at, end))
       at = end
-    } else throw new Error('Unknown block.')
+    } else if (frames) break
+    else throw new Error('Unknown block.')
   }
   if (!frames) throw new Error('Missing picture.')
   return { type: 'image/gif', width, height, data: join([...parts, bytes(';')]) }

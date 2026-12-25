@@ -2,6 +2,8 @@ import { ImagePlus } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { uploadImage } from '../lib/file-api'
 import { imageLimit, imageTypes } from '../lib/files'
+import { changedPart } from '../lib/changed-part'
+import { movePlaces, type Place } from '../lib/places'
 import { useProject } from './projects'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
@@ -21,9 +23,16 @@ export function useImageUpload() {
   const { view, account, reload } = useProject()
   const [running, setRunning] = useState(0)
   const [error, setError] = useState('')
-  async function upload(files: File[]) {
+  // One after the other, so that numbered names follow the order in which images were added.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  function upload(files: File[]) {
     setRunning((n) => n + 1)
     setError('')
+    const result = queue.current.then(() => send(files))
+    queue.current = result
+    return result
+  }
+  async function send(files: File[]) {
     const embeds: string[] = []
     try {
       for (const file of files) {
@@ -94,30 +103,23 @@ export function ImageButton({
   )
 }
 
-// The text, cursor and focus may have changed since the upload began.
-function insertText(
-  field: HTMLTextAreaElement,
-  text: string,
-  before: string,
-  start: number,
-  end: number,
-) {
-  const { selectionStart, selectionEnd } = field
-  const untouched = field.value === before && selectionStart === start && selectionEnd === end
-  const at = field.value.startsWith(before.slice(0, end)) ? end : selectionEnd
-  const from = untouched ? start : at
+// The cursor and the focus may have moved since the upload began.
+function insertText(field: HTMLTextAreaElement, text: string, { from, to }: Place) {
+  const { selectionStart: start, selectionEnd: end } = field
+  const waiting = end === to && (start === end || start === from)
   const focused = document.activeElement
   field.focus({ preventScroll: true })
-  field.setSelectionRange(from, at)
+  field.setSelectionRange(from, to)
   // The only way to keep the undo history, although the name is deprecated.
-  if (!document.execCommand('insertText', false, text)) field.setRangeText(text, from, at, 'end')
-  if (!untouched) {
-    const moved = (position: number) => (position > at ? position + text.length : position)
-    const waiting = selectionStart === at && selectionEnd === at
-    if (!waiting) field.setSelectionRange(moved(selectionStart), moved(selectionEnd))
+  if (!document.execCommand('insertText', false, text)) field.setRangeText(text, from, to, 'end')
+  if (!waiting) {
+    const behind = from + text.length
+    const moved = (at: number) => (at <= from ? at : at < to ? behind : behind + at - to)
+    field.setSelectionRange(moved(start), moved(end))
   }
-  if (focused instanceof HTMLElement && focused !== document.body)
-    focused.focus({ preventScroll: true })
+  if (focused === field) return
+  field.blur()
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
 }
 
 // A text field for Markdown that takes images from the clipboard, by drag and drop or as files.
@@ -130,22 +132,42 @@ export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
     // Keeps the form from being sent before the text contains the image.
     field.current?.setCustomValidity(uploading ? 'Wait until the image is uploaded.' : '')
   }, [uploading])
-  // One after the other, so that images added in a row keep their order.
-  const queue = useRef(Promise.resolve())
-  function insert(files: File[]) {
-    queue.current = queue.current.then(async () => {
-      if (!field.current) return
-      const { value, selectionStart, selectionEnd } = field.current
-      const text = await upload(files)
-      if (text && field.current)
-        insertText(field.current, text, value, selectionStart, selectionEnd)
-    })
+  // Running uploads, and the text that their places belong to.
+  const places = useRef<readonly Place[]>([])
+  const text = useRef('')
+  const inserting = useRef(false)
+  function follow(field: HTMLTextAreaElement) {
+    if (inserting.current) return
+    const change = changedPart(text.current, field.value)
+    text.current = field.value
+    if (change)
+      places.current = movePlaces(places.current, { ...change, length: change.insert.length })
+  }
+  async function insert(files: File[]) {
+    const id = Symbol()
+    follow(field.current!)
+    const { selectionStart: from, selectionEnd: to } = field.current!
+    places.current = [...places.current, { id, from, to }]
+    const embeds = await upload(files)
+    if (embeds && field.current) {
+      follow(field.current)
+      const place = places.current.find((p) => p.id === id)!
+      inserting.current = true
+      insertText(field.current, embeds, place)
+      inserting.current = false
+      text.current = field.current.value
+      places.current = movePlaces(places.current, { ...place, length: embeds.length }, id)
+    }
+    places.current = places.current.filter((p) => p.id !== id)
   }
   return (
     <div className="grid gap-1.5">
       <Textarea
         {...props}
         ref={field}
+        onInput={(event) => {
+          if (places.current.length) follow(event.currentTarget)
+        }}
         onPaste={(event) => {
           const files = pastedImages(event.clipboardData)
           if (readOnly || !files.length) return
@@ -163,7 +185,7 @@ export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
         }}
       />
       <div hidden={readOnly} className="flex items-center gap-2 text-xs text-subtle">
-        <ImageButton size="icon-sm" choose={insert} disabled={disabled} />
+        <ImageButton size="icon-sm" choose={(files) => void insert(files)} disabled={disabled} />
         {uploading && <output>Uploading image…</output>}
         {error && (
           <span role="alert" className="text-destructive">

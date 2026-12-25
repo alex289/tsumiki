@@ -46,7 +46,7 @@ export function Vault({ flush }: { flush?: () => Promise<boolean> }) {
           'Imported ' +
             entries.length +
             ' vault entries.' +
-            (skipped.length ? ' Skipped unsupported images: ' + skipped.join(', ') : ''),
+            (skipped.length ? ' Skipped unsupported files: ' + skipped.join(', ') : ''),
         )
       } else {
         const images: VaultFiles = new Map()

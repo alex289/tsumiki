@@ -90,14 +90,14 @@ export async function unpackVault(bytes: Uint8Array, preview: (scene: string) =>
     throw new Error('Choose a complete ZIP archive with Markdown files.')
   const entries: VaultEntry[] = []
   const images: VaultFiles = new Map()
-  // Images that Tsumiki cannot store. The rest of the vault is still useful without them.
+  // Images and folder names that Tsumiki cannot store. The rest of the vault is still useful without them.
   const skipped: string[] = []
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   for (const { name: path, data } of files) {
     const folder = path.endsWith('/')
     const dirs = (folder ? path.slice(0, -1) : path).split('/')
     if (!dirs.every((part) => segment.safeParse(part).success)) {
-      if (folder || /\.md$/i.test(path)) throw new Error('Invalid vault path.')
+      if (/\.md$/i.test(path)) throw new Error('Invalid vault path.')
       skipped.push(path)
       continue
     }
