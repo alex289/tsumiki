@@ -49,7 +49,7 @@ The app is available at http://localhost:3000. Use `TSUMIKI_SETUP_TOKEN` from `.
 To back up the running SQLite database:
 
 ```sh
-docker compose exec -T tsumiki node .output/server/database.mjs backup > backup.sqlite
+docker compose exec -T tsumiki /nodejs/bin/node .output/server/database.mjs backup > backup.sqlite
 ```
 
 > [!NOTE]
