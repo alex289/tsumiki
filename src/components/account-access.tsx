@@ -207,13 +207,13 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
             response: { ...(await startRegistration({ optionsJSON })), registration },
           })
         : await authRequest('passkey/verify-authentication', {
-            response: { ...(await startAuthentication({ optionsJSON })), email },
+            response: await startAuthentication({ optionsJSON }),
           })
       if (!response.ok) {
         setError(
           create
             ? 'Unable to create your account. Check your registration details and try again.'
-            : 'Choose the passkey for this email address and try again.',
+            : 'Unable to sign in with this passkey. Please try again.',
         )
         return
       }
@@ -244,7 +244,7 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
       )}
       {create && (
         <p className="mt-2 text-subtle">
-          Save a passkey on your device or in a password manager to sign in with your email.
+          Save a passkey on your device or in a password manager to sign in.
         </p>
       )}
       {error && (
@@ -282,30 +282,32 @@ function Login({ policy, invite }: { policy: View['policy']; invite?: Invite }) 
           }}
         >
           {create && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="name">Name</Label>
-              <Input
-                disabled={!hydrated || busy}
-                id="name"
-                name="name"
-                autoComplete="name"
-                required
-                maxLength={100}
-              />
-            </div>
+            <>
+              <div className="grid gap-1.5">
+                <Label htmlFor="name">Name</Label>
+                <Input
+                  disabled={!hydrated || busy}
+                  id="name"
+                  name="name"
+                  autoComplete="name"
+                  required
+                  maxLength={100}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  disabled={!hydrated || busy}
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  required
+                />
+              </div>
+            </>
           )}
-          <div className="grid gap-1.5">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              disabled={!hydrated || busy}
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              maxLength={254}
-              required
-            />
-          </div>
           {setup && (
             <div className="grid gap-1.5">
               <Label htmlFor="setupToken">Setup token</Label>

@@ -63,6 +63,7 @@ A workspace contains projects, and each project contains issues and docs. The fu
 OIDC is optional, so nobody without their own identity provider is locked out.
 
 - **Login methods:** email and passkey (WebAuthn with user verification), or OIDC (for example Keycloak, Authentik, Pocket ID). Any number of OIDC providers can be set up with numbered environment variables (`TSUMIKI_OIDC_<n>_…`).
+- **Passkey sign-in:** asks for no email. The browser offers the passkeys saved for the instance, and the chosen one decides the account.
 - **Login page:** shows only usable methods: one button per OIDC provider, and the passkey login only if the instance has passkeys or the visitor can register with one. If there is more than one, "Last used" marks the method of the last successful sign-in in this browser. It is remembered for 30 days in a cookie, not in the account.
 - **Accounts:** An account belongs to the method it was created with. The same email address at another provider does not open it.
 - **Profile image:** If the OIDC provider supplies an image, it replaces the initials. Every sign-in refreshes it. The browser loads it directly from the provider.

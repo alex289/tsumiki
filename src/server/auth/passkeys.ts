@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { passkey } from '@better-auth/passkey'
 import { APIError } from 'better-auth/api'
-import { and, eq } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import * as schema from '../db/schema'
 import { authorizeRegistration, credentials, type Database, type Environment } from './registration'
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254))
-const authentication = z.object({ email })
 const transports = z.array(z.string().max(32)).max(16).optional()
 const registration = credentials
   .extend({
@@ -66,27 +65,6 @@ export function passkeys(db: Database, env: Environment) {
           { method: 'passkey' },
         )
         return { userId: account.id }
-      },
-    },
-    authentication: {
-      afterVerification: async ({ clientData }) => {
-        // A discoverable credential can belong to a different account on the same device.
-        const input = authentication.safeParse(clientData)
-        if (
-          !input.success ||
-          !db
-            .select({ id: schema.user.id })
-            .from(schema.passkey)
-            .innerJoin(schema.user, eq(schema.user.id, schema.passkey.userId))
-            .where(
-              and(
-                eq(schema.passkey.credentialID, clientData.id),
-                eq(schema.user.email, input.data.email),
-              ),
-            )
-            .get()
-        )
-          throw new APIError('UNAUTHORIZED', { message: 'Unable to sign in.' })
       },
     },
   })
