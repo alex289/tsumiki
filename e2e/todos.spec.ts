@@ -118,6 +118,7 @@ test('clearing the time keeps every other reminder intact', async ({ page }) => 
   await page.getByLabel('Reminder value').nth(1).fill('3')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(details(page).getByRole('button', { name: 'Reminders: 2 reminders' })).toBeVisible()
   await open()
   await expect(page.getByLabel('Reminder type')).toHaveCount(2)
   expect(

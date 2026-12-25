@@ -38,8 +38,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Browsers
-        run: pnpm exec playwright install --with-deps chromium --only-shell
+      - name: Install Playwright Chromium
+        run: |
+          pnpm exec playwright install chromium --only-shell
+          # Avoid apt updates when the runner already has Chromium's system libraries.
+          if ! node -e "require('@playwright/test').chromium.launch().then(browser => browser.close())"; then
+            pnpm exec playwright install-deps chromium
+          fi
 
       - name: Run E2E tests
         if: matrix.shard != 'build'
