@@ -21,6 +21,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Modal } from './ui/modal'
+import { ListSkeleton } from './ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 const effortModes = [
@@ -234,11 +235,22 @@ export function ProjectScope({
 }
 
 const tiles = ['#5b5bd6', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#4d7c0f']
-export function ProjectTile({ id, large }: { id: string; large?: boolean }) {
+export function ProjectTile({
+  id,
+  large,
+  className,
+}: {
+  id: string
+  large?: boolean
+  className?: string
+}) {
   const { shell } = useProject()
   const index = shell?.projects.findIndex((p) => p.id === id) ?? -1
   const project = shell?.projects[index]
-  const size = large ? 'size-6 rounded-md text-xs' : 'size-[18px] rounded-[5px] text-[10px]'
+  const size = cn(
+    large ? 'size-6 rounded-md text-xs' : 'size-[18px] rounded-[5px] text-[10px]',
+    className,
+  )
   return (
     <IconImage icon={project?.icon} className={size}>
       <span
@@ -340,7 +352,7 @@ export function useSwitchProject() {
 
 export function ProjectStart() {
   const { view, createProject } = useProject()
-  if (!view) return <output className="block p-6 text-subtle">Loading projects…</output>
+  if (!view) return <ListSkeleton label="Loading projects…" className="p-3 md:p-6" />
   return (
     <div className="mx-auto mt-[16vh] max-w-md px-5 text-center">
       <h2 className="text-xl font-semibold tracking-tight">

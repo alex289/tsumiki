@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { add, details, openForm, openIssueForm, startProject } from './helpers'
+import { add, details, openIssueForm, openSchedule, property, startProject } from './helpers'
 import { choose } from './select'
 
 async function createIssue(page: Page, title: string) {
@@ -110,7 +110,7 @@ test('issue detail links, comments, edits and activity survive reloads', async (
   await page.getByLabel('Comment', { exact: true }).fill('Looks **great**!')
   await page.getByRole('button', { name: 'Post comment' }).click()
   await expect(page.locator('article strong').filter({ hasText: 'great' })).toBeVisible()
-  await page.getByRole('button', { name: 'Edit status' }).click()
+  await property(page, 'Status').click()
   await page.getByRole('menuitem', { name: 'Review' }).click()
   await expect(page.getByText('moved from Todo to Review')).toBeVisible()
   await page.reload()
@@ -122,15 +122,72 @@ test('issue detail links, comments, edits and activity survive reloads', async (
   await expect(page.getByText('Blocked by', { exact: true })).toHaveCount(0)
 })
 
+test('every field of an issue is edited in the side panel', async ({ page }) => {
+  test.setTimeout(60_000)
+  await startProject(page)
+  await add(page, 'Check the links')
+  await page.getByRole('button', { name: /WEB-1/ }).click()
+  await details(page).getByRole('button', { name: 'Add a description…' }).click()
+  const description = details(page).getByRole('textbox', { name: 'Description' })
+  await description.fill('Starts **here**')
+  // A draft survives closing the panel.
+  await details(page).getByRole('button', { name: 'Close details' }).click()
+  await page.getByRole('button', { name: /WEB-1/ }).click()
+  await expect(description).toHaveValue('Starts **here**')
+  await description.press('Control+Enter')
+  await expect(details(page).locator('strong').filter({ hasText: 'here' })).toBeVisible()
+  await details(page).getByRole('button', { name: 'Edit description' }).click()
+  await description.press('Escape')
+  await expect(description).toHaveCount(0)
+  await expect(details(page)).toBeVisible()
+
+  await property(page, 'Effort').click()
+  await page.getByRole('spinbutton', { name: 'Story points' }).fill('5')
+  await page.keyboard.press('Enter')
+  await expect(property(page, 'Effort')).toHaveText('5 points')
+
+  await property(page, 'Labels').click()
+  await page.getByRole('button', { name: 'New label' }).click()
+  await page.getByLabel('Label name').fill('Design')
+  await page.getByRole('button', { name: 'Create label' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Design' })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(property(page, 'Labels')).toHaveText('Design')
+  await expect(property(page, 'Labels')).toBeFocused()
+  await page.keyboard.press('z')
+  await expect(property(page, 'Labels')).toHaveText('None')
+
+  // The menu for the due date leads to the popover with time and reminders.
+  await property(page, 'Due date').click()
+  await page.getByRole('menuitem', { name: 'Date, time and reminders…' }).click()
+  const editor = page.getByRole('dialog', { name: 'Due date and reminders' })
+  await editor.getByLabel('Due date', { exact: true }).fill('2099-04-04')
+  await editor.getByLabel('Time (optional)', { exact: true }).fill('09:00')
+  await editor.getByRole('button', { name: 'Add reminder' }).click()
+  await editor.getByLabel('Reminder value').fill('120')
+  await editor.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  await expect(property(page, 'Due date')).toContainText('Apr 4, 09:00')
+  await expect(property(page, 'Reminders')).toContainText('2 hours before')
+  // Removing the date takes the relative reminder with it. Undo brings both back.
+  await property(page, 'Due date').click()
+  await page.getByRole('menuitem', { name: 'No date' }).click()
+  await expect(property(page, 'Reminders')).toHaveText('None')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(property(page, 'Reminders')).toContainText('2 hours before')
+  await page.reload()
+  await expect(property(page, 'Effort')).toHaveText('5 points')
+})
+
 test('moving a todo carries its deadline and private reminder into the first Todo status', async ({
   page,
 }) => {
   await startProject(page)
   await page.getByRole('link', { name: 'My work', exact: true }).click()
   await add(page, 'Publish site tomorrow at 9am')
-  await openForm(page, 'Publish site')
+  await openSchedule(page, 'Publish site')
   await page.getByRole('button', { name: 'Add reminder' }).click()
-  await page.getByRole('button', { name: 'Save todo' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await details(page).getByRole('button', { name: 'Move to project' }).click()
   await page.getByRole('menuitem', { name: /Website/ }).click()
   await expect(details(page).getByText('WEB-1')).toBeVisible()

@@ -35,9 +35,12 @@ export async function openAccountPage(page: Page, item: string) {
 }
 export const details = (page: Page) =>
   page.getByRole('complementary', { name: 'Details', exact: true })
-// The full form of the issue or todo in the side panel.
-export async function openForm(page: Page, title: string) {
+// One field of the issue or todo that is open, for example "Labels".
+export const property = (page: Page, name: string) =>
+  page.getByRole('button', { name: new RegExp('^' + name + ': ') })
+// The popover for the due date, reminders and repetition in the side panel.
+export async function openSchedule(page: Page, title: string) {
   if (!(await details(page).isVisible()))
     await page.getByRole('link', { name: title, exact: true }).click()
-  await details(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  await property(page, 'Reminders').click()
 }

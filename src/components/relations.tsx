@@ -37,10 +37,15 @@ export function Relations() {
     }
   }
   return (
-    <section className="mt-8">
+    <section>
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="font-medium">Relations</h2>
-        <Button size="sm" variant="ghost" onClick={() => setAdding(!adding)}>
+        <h2 className="text-[13px] font-medium text-subtle">Relations</h2>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-mr-2.5 text-subtle"
+          onClick={() => setAdding(!adding)}
+        >
           {adding ? (
             'Cancel'
           ) : (
@@ -105,13 +110,13 @@ export function Relations() {
       {relations.map(({ id, label, target }) => (
         <div
           key={id}
-          className="mb-1 flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px]"
+          className="mb-1.5 flex items-center gap-2 rounded-lg border bg-card py-1.5 pr-1.5 pl-3 text-[13px]"
         >
-          <span className="min-w-20 text-subtle">{label}</span>
+          <span className="shrink-0 text-subtle">{label}</span>
           <IssueLink
             projectId={target.projectId!}
             issueId={target.id}
-            className="flex-1 truncate hover:underline"
+            className="min-w-0 flex-1 truncate hover:underline"
           >
             <span className="mr-2 font-mono text-xs text-subtle">{target.key}</span>
             {target.title}

@@ -14,6 +14,7 @@ import { useProject } from '../components/projects'
 import { dueLabel, local, snoozeTime } from '../lib/dates'
 import { updateAccount } from '../lib/account'
 import type { ProjectView } from '../server/domain/projects'
+import { ListSkeleton } from '../components/ui/skeleton'
 
 export const Route = createFileRoute('/inbox')({ component: Inbox })
 type Entry = ProjectView['entries'][number]
@@ -171,7 +172,7 @@ function Inbox() {
           </p>
         )}
         {!view?.inboxLoaded ? (
-          <output className="block p-3 text-subtle">Loading your inbox…</output>
+          <ListSkeleton label="Loading your inbox…" />
         ) : (
           !groups.size && (
             <EmptyState icon={InboxIcon}>

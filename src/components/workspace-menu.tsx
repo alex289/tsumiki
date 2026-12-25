@@ -1,6 +1,6 @@
 import { SidebarHint } from './sidebar'
 import { cn } from '../lib/utils'
-import { useProject, useSwitchProject } from './projects'
+import { ProjectTile, useProject, useSwitchProject } from './projects'
 import { useHydrated, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Check, ChevronsUpDown, Plus, User, UserPlus } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -124,11 +124,7 @@ export function WorkspaceMenu({
           >
             {current ? (
               <>
-                <IconImage icon={current.icon} className="size-7 rounded-md">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-xs font-bold text-white shadow-block">
-                    {current.key[0]}
-                  </span>
-                </IconImage>
+                <ProjectTile id={current.id} large className="size-7" />
                 <span className="min-w-0 text-left leading-tight">
                   <span className="block truncate text-[17px] font-semibold tracking-tight">
                     {current.name}
@@ -160,6 +156,7 @@ export function WorkspaceMenu({
                     className="gap-2.5 p-2"
                     onClick={() => switchProject(p.id)}
                   >
+                    <ProjectTile id={p.id} />
                     <span className="truncate">{p.name}</span>
                     {view.current?.id === p.id && <Check size={14} className="ml-auto" />}
                   </DropdownMenuItem>

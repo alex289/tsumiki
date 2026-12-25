@@ -1,5 +1,5 @@
 import { ImagePlus } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { uploadImage } from '../lib/file-api'
 import { imageLimit, imageTypes } from '../lib/files'
 import { changedPart } from '../lib/changed-part'
@@ -123,7 +123,11 @@ function insertText(field: HTMLTextAreaElement, text: string, { from, to }: Plac
 }
 
 // A text field for Markdown that takes images from the clipboard, by drag and drop or as files.
-export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
+// The actions of the form share one row with the image button.
+export function MarkdownTextarea({
+  actions,
+  ...props
+}: ComponentProps<typeof Textarea> & { actions?: ReactNode }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const { upload, uploading, error } = useImageUpload()
   // While a form is being sent, the field has to stay mounted, or a failure would lose the text.
@@ -165,6 +169,12 @@ export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
       <Textarea
         {...props}
         ref={field}
+        onKeyDown={(event) => {
+          props.onKeyDown?.(event)
+          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
+          event.preventDefault()
+          event.currentTarget.form?.requestSubmit()
+        }}
         onInput={(event) => {
           if (places.current.length) follow(event.currentTarget)
         }}
@@ -192,6 +202,7 @@ export function MarkdownTextarea(props: ComponentProps<typeof Textarea>) {
             {error}
           </span>
         )}
+        {actions && <div className="ml-auto flex gap-2">{actions}</div>}
       </div>
     </div>
   )

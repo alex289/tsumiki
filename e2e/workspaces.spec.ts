@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { add, details, openAccountPage, openForm } from './helpers'
+import { add, details, openAccountPage } from './helpers'
 import { register } from './passkey'
 
 test('two accounts can share a workspace and switch back to Personal', async ({
@@ -41,12 +41,10 @@ test('two accounts can share a workspace and switch back to Personal', async ({
     await expect(guest.getByText('You are all caught up')).toBeVisible()
     await page.getByRole('link', { name: 'My work', exact: true }).click()
     await add(page, 'Review draft')
-    await openForm(page, 'Review draft')
-    await page
-      .getByRole('dialog')
-      .getByLabel('Title', { exact: true })
-      .fill('Review draft @' + partner)
-    await page.getByRole('button', { name: 'Save todo' }).click()
+    await page.getByRole('link', { name: 'Review draft', exact: true }).click()
+    const title = details(page).getByRole('textbox', { name: 'Title' })
+    await title.fill('Review draft @' + partner)
+    await title.press('Enter')
     await expect(inbox).toContainText('1')
     await expect(guest.getByRole('heading', { name: 'Needs you 1' })).toBeVisible()
     await expect(guest.getByRole('article')).toContainText('Review draft')

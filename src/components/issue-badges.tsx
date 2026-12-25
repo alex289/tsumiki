@@ -56,33 +56,41 @@ export function Priority({ value }: { value: Issue['priority'] }) {
     </span>
   )
 }
+export function LabelChip({
+  label,
+  source,
+}: {
+  label: { name: string; color: string }
+  // Set for labels that belong to a connected source.
+  source?: string
+}) {
+  return (
+    <Badge
+      variant="outline"
+      title={source && source + ' · Read-only'}
+      className="max-w-full min-w-0 shrink gap-1.5 text-[11px] font-normal text-secondary-foreground"
+    >
+      <span className="size-1.5 shrink-0 rounded-full" style={{ background: label.color }} />
+      <span className="truncate">{label.name}</span>
+      {source && <LockKeyhole size={10} aria-label="Source label" />}
+    </Badge>
+  )
+}
 export function Labels({ issue }: { issue: Issue }) {
   const { view } = useProject()
   return (
     <>
       {issue.external?.labels.map((label, i) => (
-        <Badge
+        <LabelChip
           key={'source' + i}
-          variant="outline"
-          title={providerNames[issue.external!.provider] + ' · Read-only'}
-          className="max-w-full gap-1.5 text-[11px] font-normal text-secondary-foreground"
-        >
-          <span className="size-1.5 shrink-0 rounded-full" style={{ background: label.color }} />
-          <span className="truncate">{label.name}</span>
-          <LockKeyhole size={10} aria-label="Source label" />
-        </Badge>
+          label={label}
+          source={providerNames[issue.external!.provider]}
+        />
       ))}
       {view?.labels
         .filter((l) => issue.labelIds.includes(l.id))
         .map((l) => (
-          <Badge
-            key={l.id}
-            variant="outline"
-            className="max-w-full gap-1.5 text-[11px] font-normal text-secondary-foreground"
-          >
-            <span className="size-1.5 shrink-0 rounded-full" style={{ background: l.color }} />
-            <span className="truncate">{l.name}</span>
-          </Badge>
+          <LabelChip key={l.id} label={l} />
         ))}
     </>
   )
@@ -100,12 +108,6 @@ export function Avatar({ id }: { id: string | null }) {
       className="size-[22px]"
       name={person.name}
       image={person.image}
-      fallback={person.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()}
       fallbackClassName="bg-border text-[10px] font-semibold text-secondary-foreground"
     />
   )

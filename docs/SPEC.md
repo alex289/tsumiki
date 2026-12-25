@@ -106,8 +106,8 @@ My work is the start page. It lists open issues assigned to the user and all tod
 - **Header:** shows today's date in the user's time zone and the number of entries that are open, overdue, due today and due this week. "Open" counts every group except "Assigned to others" and "Completed".
 - **Counter:** The sidebar shows how many of the user's own entries are due today or overdue.
 - **Quick entry:** One line creates issues and todos, for example `Fix login #web @sam !high tomorrow 9am`. With a project it becomes an issue, without one a todo. On a project page that project is preselected. Anything not recognised stays in the title. An issue starts in the first status of the Todo category. Dates work in English and German.
-- **Side panel:** Issues and todos open next to the list, where title, status, priority, assignee and due date can be changed directly. Issues also have a full page.
-- **Undo:** After changing status, priority, assignee or due date, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence.
+- **Side panel:** Issues and todos open next to the list, where every field can be changed in place. There is no separate edit dialog. Issues also have a full page that works the same way. An unsaved description is kept while the app stays open, so opening another issue does not lose it.
+- **Undo:** After changing any field except the title and description, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence.
 - **Command palette:** searches content, opens pages and runs actions on the selected entry.
 
 ## Due dates and reminders

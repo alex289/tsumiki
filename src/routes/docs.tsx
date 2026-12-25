@@ -7,6 +7,7 @@ import { DocActions, DocTree } from '../components/doc-tree'
 import { group } from '../components/item-row'
 import { EmptyState, ProjectPage } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
+import { DetailSkeleton, ListSkeleton } from '../components/ui/skeleton'
 
 export const Route = createFileRoute('/docs')({ component: Docs })
 function Docs() {
@@ -32,9 +33,9 @@ function Docs() {
       {!view?.current ? (
         <ProjectStart />
       ) : !library ? (
-        <output className="block p-5 text-subtle">Loading docs…</output>
+        <ListSkeleton label="Loading docs…" className="p-3 md:p-6" />
       ) : doc && library.requestedId !== doc ? (
-        <output className="block p-5 text-subtle">Opening document…</output>
+        <DetailSkeleton label="Opening document…" />
       ) : (
         <div className="p-3 md:p-6">
           {doc && (

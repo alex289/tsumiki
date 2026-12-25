@@ -13,6 +13,7 @@ const groups = [
       ['G 1–9', 'Go to a project'],
       ['Ctrl / ⌘ B', 'Toggle sidebar'],
       ['⇧ D', 'Toggle dark mode'],
+      ['Ctrl / ⌘ Enter', 'Save text'],
       ['?', 'Keyboard shortcuts'],
     ],
   },

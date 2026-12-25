@@ -9,15 +9,17 @@ import {
   type ReactNode,
 } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { CalendarClock, CalendarDays, Check, CircleUserRound } from 'lucide-react'
+import { CalendarClock, CalendarDays, Check, CircleUserRound, Gauge, Repeat2 } from 'lucide-react'
 import { providerNames, type Provider } from '../lib/connectors'
 import { dueFields, dueLabel, instant, local, type Due } from '../lib/dates'
-import { priorities } from '../lib/project'
+import { priorities, sizes } from '../lib/project'
+import type { Frequency } from '../lib/recurrence'
+import type { Rule } from '../lib/reminders'
 import type { ProjectView } from '../server/domain/projects'
+import { EffortEditor, LabelEditor, ScheduleEditor } from './field-editors'
 import { Avatar, Priority, StatusIcon, type Status } from './issue-badges'
-import { IssueForm } from './issue-form'
-import { ProjectScope, ProjectTile, useProject } from './projects'
-import { TodoForm } from './todo-form'
+import { ProjectTile, useProject } from './projects'
+import { repeatItems } from './schedule'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,6 +28,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from './ui/dropdown-menu'
+import { Popover, PopoverContent } from './ui/popover'
+import { cn } from '../lib/utils'
 import { toasts } from './ui/toast'
 import { useNow } from './use-now'
 
@@ -39,27 +43,61 @@ export type Item = Due & {
   priority: (typeof priorities)[number]
   assigneeId: string | null
   completedAt: Date | null
-  recurrence?: string | null
+  effort: string | null
+  reminders: Rule[]
+  recurrence?: Frequency | null
+  // Issues of a project list the IDs, My work and todos the labels themselves.
+  labelIds?: string[]
+  labels?: { id: string }[]
   external?: { provider: Provider; assignees: string[]; sourceDueAt: Date | null } | null
 }
-export type Field = 'status' | 'priority' | 'assignee' | 'due' | 'project'
-export const fieldKeys: Record<Field, string> = {
+type MenuField = 'status' | 'priority' | 'assignee' | 'due' | 'project' | 'sizes' | 'repeat'
+type EditorField = 'schedule' | 'labels' | 'effort'
+export type Field = Exclude<MenuField, 'sizes'> | EditorField
+export const fieldKeys = {
   status: 'S',
   assignee: 'A',
   due: 'D',
   priority: 'P',
   project: 'M',
-}
-const fieldNames: Record<Field, string> = {
+} satisfies Partial<Record<Field, string>>
+type ShortcutField = keyof typeof fieldKeys
+const fieldNames: Record<MenuField | EditorField, string> = {
   status: 'Status',
   assignee: 'Assignee',
   due: 'Due date',
   priority: 'Priority',
   project: 'Move to project',
+  sizes: 'Effort',
+  effort: 'Effort',
+  repeat: 'Repeat',
+  schedule: 'Due date and reminders',
+  labels: 'Labels',
 }
-type Changes = Partial<Pick<Item, 'statusId' | 'priority' | 'assigneeId' | 'dueAt' | 'dueDate'>>
-type Menu = { item: Item; field: Field; statuses: Status[]; anchor: Element | null }
+export type Changes = Partial<
+  Pick<Item, 'statusId' | 'priority' | 'assigneeId' | 'dueAt' | 'dueDate' | 'effort'> & {
+    labelIds: string[]
+    reminders: Rule[]
+    recurrence: Frequency | null
+  }
+>
+type Menu = { item: Item; field: MenuField; statuses: Status[]; anchor: Element | null }
+type Editor = {
+  item: Item
+  field: EditorField
+  labels: ProjectView['labels']
+  anchor: Element | null
+  // Tells apart two openings for the same item.
+  opened: number
+}
 
+const labelsOf = (item: Item) => item.labelIds ?? item.labels?.map((l) => l.id) ?? []
+// Focus returns to the control that opened the menu, or to the row when that is part of a list.
+function returnFocus({ item, anchor }: { item: Item; anchor: Element | null }) {
+  const row = rowOf(item.id)
+  const own = anchor instanceof HTMLElement && anchor.isConnected ? anchor : null
+  return own && !row?.parentElement?.contains(own) ? own : (row ?? own)
+}
 export function isClosed(item: Item, statuses: Status[]) {
   if (!item.projectId) return !!item.completedAt
   const category = statuses.find((s) => s.id === item.statusId)?.category
@@ -84,7 +122,12 @@ export function shortcutsBlocked(event: KeyboardEvent) {
   )
 }
 
-type Registry = { items: Item[]; statuses: Status[] }
+type Registry = {
+  items: Item[]
+  statuses: Status[]
+  labels?: ProjectView['labels']
+  effortMode?: 'points' | 'sizes'
+}
 type Actions = {
   register: (entry: Registry) => () => void
   current: () => Item | undefined
@@ -92,7 +135,6 @@ type Actions = {
   locked: (item: Item, field?: Field) => string | undefined
   openMenu: (field: Field, item: Item, anchor?: Element | null) => void
   complete: (item: Item) => Promise<void>
-  edit: (item: Item) => void
 }
 const ActionsContext = createContext<Actions | null>(null)
 export function useItemActions() {
@@ -101,11 +143,17 @@ export function useItemActions() {
   return value
 }
 // Makes the items on screen available to shortcuts, menus and the command palette.
-export function useItems(items: Item[] | undefined, statuses: Status[] | undefined) {
+// Labels and effort can only be edited where the details of the project are known.
+export function useItems(
+  items: Item[] | undefined,
+  statuses: Status[] | undefined,
+  labels?: Registry['labels'],
+  effortMode?: Registry['effortMode'],
+) {
   const { register } = useItemActions()
   useEffect(() => {
-    if (items && statuses) return register({ items, statuses })
-  }, [items, statuses, register])
+    if (items && statuses) return register({ items, statuses, labels, effortMode })
+  }, [items, statuses, labels, effortMode, register])
 }
 
 export function ItemActions({ children }: { children: ReactNode }) {
@@ -116,7 +164,12 @@ export function ItemActions({ children }: { children: ReactNode }) {
   const undo = useRef<(() => void) | null>(null)
   const [menu, setMenu] = useState<Menu>()
   const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<Item>()
+  const [editor, setEditor] = useState<Editor>()
+  const [editing, setEditing] = useState(false)
+  const [labelIds, setLabelIds] = useState<string[]>([])
+  const opened = useRef(0)
+  // The menu must not take the focus back while an editor opens in its place.
+  const handOff = useRef(false)
 
   const register = useCallback((entry: Registry) => {
     registry.current.add(entry)
@@ -192,19 +245,25 @@ export function ItemActions({ children }: { children: ReactNode }) {
     async (item: Item, fields: Changes, message: string) => {
       const save = (values: Changes) => {
         const { statusId, ...shared } = values
-        return item.projectId
-          ? send({
-              action: 'update',
-              projectId: item.projectId,
-              issueId: item.id,
-              fields: { ...shared, ...(statusId ? { statusId } : {}) },
-            })
-          : send({ action: 'editTodo', issueId: item.id, fields: shared })
+        if (!item.projectId) return send({ action: 'editTodo', issueId: item.id, fields: shared })
+        const { recurrence: _, ...own } = shared
+        return send({
+          action: 'update',
+          projectId: item.projectId,
+          issueId: item.id,
+          fields: { ...own, ...(statusId ? { statusId } : {}) },
+        })
       }
-      const before = Object.fromEntries(
-        Object.keys(fields).map((key) => [key, item[key as keyof Changes]]),
+      const old: Changes = { ...item, labelIds: labelsOf(item) }
+      const before: Changes = Object.fromEntries(
+        Object.keys(fields).map((key) => [key, old[key as keyof Changes] ?? null]),
       )
-      if (await attempt(() => save(fields))) notice(message, () => void attempt(() => save(before)))
+      // Removing a deadline also removes the reminders that depend on it.
+      if (('dueAt' in fields || 'dueDate' in fields) && item.reminders.length)
+        before.reminders = item.reminders
+      const saved = await attempt(() => save(fields))
+      if (saved) notice(message, () => void attempt(() => save(before)))
+      return saved
     },
     [attempt, notice, send],
   )
@@ -233,12 +292,42 @@ export function ItemActions({ children }: { children: ReactNode }) {
     (field: Field, item: Item, anchor?: Element | null) => {
       const reason = locked(item, field)
       if (reason) return notice(reason)
-      setMenu({ field, item, statuses: statusesOf(item), anchor: anchor ?? rowOf(item.id) })
-      setOpen(true)
+      // The full page has no row, so shortcuts open the menu at the field itself.
+      const target =
+        anchor ?? rowOf(item.id) ?? document.querySelector('[data-field="' + field + '"]')
+      const menu = (field: MenuField) => {
+        setMenu({ field, item, statuses: statusesOf(item), anchor: target })
+        setOpen(true)
+      }
+      const project = [...registry.current].find(
+        (entry) => entry.labels && entry.items.some((i) => i.id === item.id),
+      )
+      if (field === 'effort' && item.projectId && project?.effortMode === 'sizes')
+        return menu('sizes')
+      // A todo can only repeat from a due date, so both are set together.
+      if (field === 'repeat' && !item.dueAt && !item.dueDate) field = 'schedule'
+      if (field !== 'schedule' && field !== 'labels' && field !== 'effort') return menu(field)
+      setLabelIds(labelsOf(item))
+      setEditor({
+        field,
+        item,
+        labels: project?.labels ?? [],
+        anchor: target,
+        opened: ++opened.current,
+      })
+      setEditing(true)
     },
     [locked, notice, statusesOf],
   )
-  const edit = useCallback((item: Item) => setEditing(item), [])
+  function closeEditor() {
+    // A slow save must not close the editor that was opened in the meantime.
+    if (editor?.opened !== opened.current) return
+    setEditing(false)
+    if (!editing || editor?.field !== 'labels') return
+    const before = labelsOf(editor.item)
+    if (labelIds.length !== before.length || labelIds.some((id) => !before.includes(id)))
+      void change(editor.item, { labelIds }, 'Labels updated')
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -291,7 +380,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
         )
         return
       }
-      const field = (Object.keys(fieldKeys) as Field[]).find(
+      const field = (Object.keys(fieldKeys) as ShortcutField[]).find(
         (name) => fieldKeys[name].toLowerCase() === key,
       )
       if (!field) return
@@ -303,8 +392,8 @@ export function ItemActions({ children }: { children: ReactNode }) {
   }, [complete, current, navigate, openMenu, peek, todo])
 
   const value = useMemo(
-    () => ({ register, current, statusesOf, locked, openMenu, complete, edit }),
-    [register, current, statusesOf, locked, openMenu, complete, edit],
+    () => ({ register, current, statusesOf, locked, openMenu, complete }),
+    [register, current, statusesOf, locked, openMenu, complete],
   )
   return (
     <ActionsContext value={value}>
@@ -313,17 +402,21 @@ export function ItemActions({ children }: { children: ReactNode }) {
         <DropdownMenuContent
           anchor={menu?.anchor}
           className="w-60"
-          finalFocus={() =>
-            (menu && rowOf(menu.item.id)) ??
-            (menu?.anchor instanceof HTMLElement && menu.anchor.isConnected ? menu.anchor : null)
-          }
+          finalFocus={() => {
+            if (!handOff.current) return menu ? returnFocus(menu) : null
+            handOff.current = false
+            return false
+          }}
         >
           {menu && (
             <FieldOptions
               {...menu}
               projects={shell?.projects ?? []}
               change={(fields, message) => void change(menu.item, fields, message)}
-              edit={() => setEditing(menu.item)}
+              schedule={() => {
+                handOff.current = true
+                openMenu('schedule', menu.item, menu.anchor)
+              }}
               move={(project) => {
                 const { id } = menu.item
                 void attempt(() =>
@@ -348,26 +441,65 @@ export function ItemActions({ children }: { children: ReactNode }) {
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {editing && <EditItem item={editing} close={() => setEditing(undefined)} />}
+      <Popover open={editing} onOpenChange={(next) => !next && closeEditor()}>
+        <PopoverContent
+          anchor={editor?.anchor}
+          align="start"
+          className={cn(
+            'max-h-(--available-height) overflow-y-auto',
+            editor?.field === 'schedule'
+              ? 'w-[min(26rem,calc(100vw-1rem))] p-4'
+              : editor?.field === 'effort'
+                ? 'w-56 p-3'
+                : 'w-64',
+          )}
+          finalFocus={() => (editor ? returnFocus(editor) : null)}
+        >
+          {editor?.field === 'schedule' && (
+            <ScheduleEditor
+              key={editor.opened}
+              item={editor.item}
+              locked={!!locked(editor.item, 'due')}
+              save={(fields) => change(editor.item, fields, scheduleMessage(fields, account))}
+              close={closeEditor}
+            />
+          )}
+          {editor?.field === 'effort' && (
+            <EffortEditor
+              key={editor.opened}
+              item={editor.item}
+              save={(fields) => change(editor.item, fields, effortMessage(fields.effort))}
+              close={closeEditor}
+            />
+          )}
+          {editor?.field === 'labels' && (
+            <LabelEditor
+              key={editor.opened}
+              item={editor.item}
+              labels={editor.labels}
+              selected={labelIds}
+              onChange={setLabelIds}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
     </ActionsContext>
   )
 }
 
-function EditItem({ item, close }: { item: Item; close: () => void }) {
-  return (
-    <ProjectScope issueId={item.projectId ? item.id : undefined} work={!item.projectId}>
-      <EditForm item={item} close={close} />
-    </ProjectScope>
-  )
-}
-function EditForm({ item, close }: { item: Item; close: () => void }) {
-  const { view } = useProject()
-  if (item.projectId) {
-    const issue = view?.issues.find((i) => i.id === item.id)
-    return issue ? <IssueForm issue={issue} close={close} /> : null
+const effortMessage = (effort?: string | null) =>
+  effort ? 'Effort set to ' + effort : 'Effort removed'
+const repeatMessage = (recurrence?: Frequency | null) =>
+  recurrence ? 'Repeats ' + recurrence : 'No longer repeats'
+function scheduleMessage(fields: Changes, { timeZone }: { timeZone: string }) {
+  if ('dueAt' in fields || 'dueDate' in fields) {
+    const label = dueLabel(
+      { dueAt: fields.dueAt ?? null, dueDate: fields.dueDate ?? null },
+      timeZone,
+    )
+    return label ? 'Due ' + label : 'Due date removed'
   }
-  const todo = view?.work?.items.find((i) => i.id === item.id)
-  return todo ? <TodoForm todo={todo} close={close} /> : null
+  return fields.reminders ? 'Reminders updated' : repeatMessage(fields.recurrence)
 }
 
 function FieldOptions({
@@ -376,12 +508,12 @@ function FieldOptions({
   statuses,
   projects,
   change,
-  edit,
+  schedule,
   move,
 }: Menu & {
   projects: ProjectView['projects']
   change: (fields: Changes, message: string) => void
-  edit: () => void
+  schedule: () => void
   move: (project: ProjectView['projects'][number]) => void
 }) {
   const { account } = useProject()
@@ -424,6 +556,19 @@ function FieldOptions({
         ),
       ),
     ]
+  else if (field === 'sizes')
+    options = [null, ...sizes].map((size) =>
+      option(size ?? 'none', <Gauge />, size ?? 'None', size === item.effort, () =>
+        change({ effort: size }, effortMessage(size)),
+      ),
+    )
+  else if (field === 'repeat')
+    options = repeatItems.map(({ value, label }) => {
+      const recurrence = value || null
+      return option(value, <Repeat2 />, label, recurrence === (item.recurrence ?? null), () =>
+        change({ recurrence }, repeatMessage(recurrence)),
+      )
+    })
   else if (field === 'project')
     options = projects.map((p) =>
       option(p.id, <ProjectTile id={p.id} />, p.name, false, () => move(p)),
@@ -453,7 +598,7 @@ function FieldOptions({
           change({ dueAt: null, dueDate: null }, 'Due date removed'),
         )}
         <DropdownMenuSeparator />
-        {option('custom', <CalendarClock />, 'Date, time and reminders…', false, edit)}
+        {option('custom', <CalendarClock />, 'Date, time and reminders…', false, schedule)}
       </>
     )
   }
