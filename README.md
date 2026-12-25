@@ -69,12 +69,13 @@ All settings are configured via environment variables.
 
 #### Optional
 
-| Variable                  | Default  | Description                                                                                                                                                                                     |
-| ------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TSUMIKI_DATA_DIR`        | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                                                                                         |
-| `TSUMIKI_REGISTRATION`    | —        | Registration mode: `invite`, `open`, or `oidc-only`. When set, it cannot be changed in the app. When empty, the instance admin chooses it under **Settings → Account**, starting with `invite`. |
-| `TSUMIKI_WEBHOOK_HOSTS`   | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks.                                                                     |
-| `TSUMIKI_TRUSTED_PROXIES` | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                                                                                     |
+| Variable                       | Default  | Description                                                                                                                                                                                     |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TSUMIKI_DATA_DIR`             | `./data` | Directory for the SQLite database. Docker Compose sets this to `/data`.                                                                                                                         |
+| `TSUMIKI_REGISTRATION`         | —        | Registration mode: `invite`, `open`, or `oidc-only`. When set, it cannot be changed in the app. When empty, the instance admin chooses it under **Settings → Account**, starting with `invite`. |
+| `TSUMIKI_WORKSPACE_STORAGE_MB` | `1024`   | How many MB the icons, images and sketches of one workspace can take up in total.                                                                                                               |
+| `TSUMIKI_WEBHOOK_HOSTS`        | —        | Comma-separated exact hostnames allowed for self-hosted generic webhooks and Signal gateways over HTTP or private networks.                                                                     |
+| `TSUMIKI_TRUSTED_PROXIES`      | —        | Comma-separated proxy IPs or CIDR ranges for per-client rate limiting when behind multiple reverse proxies.                                                                                     |
 
 #### OIDC providers
 

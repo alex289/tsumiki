@@ -1,0 +1,1 @@
+CREATE INDEX `file_workspace` ON `file` (`workspace_id`);

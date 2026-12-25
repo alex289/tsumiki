@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { eq, and } from 'drizzle-orm'
 import { sketch, doc, activity } from '../db/schema'
 import { type Context, WorkspaceError, access } from './workspaces'
+import { cleanDrawing, drawingSize } from './drawing'
+import { reserveStorage } from './files'
 import { checkProject } from './grants'
 import { publishChange } from './events'
 import type { SketchRequest } from '../../lib/sketch'
@@ -25,12 +27,14 @@ export async function sketches(ctx: Context, input: SketchRequest) {
   if (input.action === 'read') return previous!
   if (input.action === 'save' && input.revision !== previous?.revision)
     throw new WorkspaceError('This sketch has changed. Reopen it before saving.')
+  const drawing = cleanDrawing(input)
   const now = new Date()
   const result = db.transaction((tx) => {
+    const added = drawingSize(drawing) - (previous ? drawingSize(previous) : 0)
+    reserveStorage(tx, ctx.env, workspaceId, added)
     const revision = (previous?.revision ?? 0) + 1
     const values = {
-      scene: input.scene,
-      svg: input.svg,
+      ...drawing,
       updatedBy: actor,
       updatedAt: now,
       revision,

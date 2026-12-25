@@ -9,6 +9,9 @@ import remarkGfm from 'remark-gfm'
 import { lookup, replaceWiki, type WikiTarget } from '../lib/wiki'
 import { useSafeMarkdown } from './safe-markdown'
 import { FileText } from 'lucide-react'
+import { useProject } from './projects'
+import { fileUrl } from '../lib/files'
+import { cn } from '../lib/utils'
 
 function WikiChip({ target }: { target: WikiTarget }) {
   const style =
@@ -31,8 +34,34 @@ function WikiChip({ target }: { target: WikiTarget }) {
   )
 }
 
-const Links = createContext<{ sketches: string[]; chips: WikiTarget[] }>({
-  sketches: [],
+// Obsidian writes an optional folder before the name and an optional width after it.
+function Image({ embed }: { embed: string }) {
+  const { view } = useProject()
+  const [path, size] = embed.split('|')
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  const image = view?.images.find((i) => i.nameKey === name)
+  if (!image) return <span className="text-subtle">Missing image · {name}</span>
+  const width = /^\d{1,4}$/.test(size?.trim() ?? '') ? Number(size) : undefined
+  return (
+    <a
+      href={fileUrl(image.id)}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-block max-w-full align-top"
+    >
+      <img
+        src={fileUrl(image.id)}
+        alt={name}
+        loading="lazy"
+        style={{ width }}
+        className={cn('max-w-full rounded-lg border object-contain', !width && 'max-h-[32rem]')}
+      />
+    </a>
+  )
+}
+
+const Links = createContext<{ embeds: string[]; chips: WikiTarget[] }>({
+  embeds: [],
   chips: [],
 })
 const components: Components = {
@@ -50,10 +79,10 @@ const components: Components = {
     return <pre>{children}</pre>
   },
   a({ href, children, title }) {
-    const { sketches, chips } = useContext(Links)
-    const sketch = href?.match(/^#tsumiki-sketch-(\d+)$/)
-    if (sketch && children === 'sketch' && sketches[Number(sketch[1])])
-      return <Sketch embed name={sketches[Number(sketch[1])]} />
+    const { embeds, chips } = useContext(Links)
+    const embed = embeds[Number(href?.match(/^#tsumiki-embed-(\d+)$/)?.[1])]
+    if (embed && children === 'embed')
+      return embed.endsWith('.excalidraw') ? <Sketch embed name={embed} /> : <Image embed={embed} />
     const match = href?.match(/^#tsumiki-wiki-(\d+)$/)
     const target = match && chips[Number(match[1])]
     if (target && children === 'wiki') return <WikiChip target={target} />
@@ -69,17 +98,17 @@ const components: Components = {
 function expand(body: string, targets: WikiTarget[]) {
   const byName = lookup(targets)
   const chips: WikiTarget[] = []
-  const sketches: string[] = []
+  const embeds: string[] = []
   const embedded = replaceWiki(
     body,
-    (key) => '[sketch](#tsumiki-sketch-' + (sketches.push(key) - 1) + ')',
+    (key) => '[embed](#tsumiki-embed-' + (embeds.push(key) - 1) + ')',
     true,
   )
   const text = replaceWiki(embedded, (key) => {
     const target = byName.get(key)
     if (target) return '[wiki](#tsumiki-wiki-' + (chips.push(target) - 1) + ')'
   })
-  return { text, chips, sketches }
+  return { text, chips, embeds }
 }
 type Source = ReturnType<typeof expand>
 
@@ -100,10 +129,10 @@ export function MarkdownText({
   const [frozen, setFrozen] = useState<Source | null>(null)
   const visible = frozen ?? (safe ? source : safe === undefined ? shown : null)
   if (!visible) return <pre className="whitespace-pre-wrap">{children}</pre>
-  const { text, chips, sketches } = visible
+  const { text, chips, embeds } = visible
   return (
     <SketchOpen value={(open) => setFrozen(open ? visible : null)}>
-      <Links value={{ sketches, chips }}>
+      <Links value={{ embeds, chips }}>
         <div className="markdown">
           <Markdown
             skipHtml

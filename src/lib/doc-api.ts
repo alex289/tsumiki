@@ -33,10 +33,15 @@ export const changeSketch = createServerFn({ method: 'POST' })
 import { vaultRequest } from './vault'
 import { projectVault } from '../server/domain/vault'
 export const transferVault = createServerFn({ method: 'POST' })
-  .validator(vaultRequest)
-  .handler(async ({ data }) => {
+  // Images are sent next to the request, because server functions cannot serialize bytes.
+  .validator((form: FormData) => {
+    const uploads = new Map<string, File>()
+    for (const [key, value] of form) if (value instanceof File) uploads.set(key, value)
+    return { request: vaultRequest.parse(JSON.parse(String(form.get('request')))), uploads }
+  })
+  .handler(async ({ data: { request, uploads } }) => {
     try {
-      return { entries: await projectVault(context(), data) }
+      return { entries: await projectVault(context(), request, uploads) }
     } catch (error) {
       return {
         error: error instanceof WorkspaceError ? error.message : 'Could not transfer the vault.',

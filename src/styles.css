@@ -161,11 +161,14 @@
   font-size: 14px;
 }
 .doc-editor .cm-scroller {
+  flex-grow: 1;
   font-family: var(--font-mono);
   line-height: 1.7;
   padding: 1.5rem 1rem;
 }
 .doc-editor .cm-content {
+  /* Images can also be dropped below the text. */
+  align-self: stretch;
   padding-inline: 0.5rem;
 }
 .doc-editor .cm-gutters {

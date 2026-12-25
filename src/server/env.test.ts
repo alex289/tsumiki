@@ -10,13 +10,23 @@ const company = {
 }
 test('uses local defaults and treats blank OIDC configuration as disabled', () => {
   expect(
-    readEnv({ ...required, TSUMIKI_OIDC_0_ISSUER: '', TSUMIKI_REGISTRATION: '' }),
+    readEnv({
+      ...required,
+      TSUMIKI_OIDC_0_ISSUER: '',
+      TSUMIKI_REGISTRATION: '',
+      TSUMIKI_WORKSPACE_STORAGE_MB: '',
+    }),
   ).toMatchObject({
     TSUMIKI_URL: 'http://localhost:3000',
     TSUMIKI_DATA_DIR: './data',
     TSUMIKI_REGISTRATION: undefined,
+    TSUMIKI_WORKSPACE_STORAGE_MB: 1024,
     oidcProviders: [],
   })
+  const storage = (value: string) => readEnv({ ...required, TSUMIKI_WORKSPACE_STORAGE_MB: value })
+  expect(storage('5000').TSUMIKI_WORKSPACE_STORAGE_MB).toBe(5000)
+  for (const value of ['0', '-1', '1.5', 'lots'])
+    expect(() => storage(value)).toThrow('TSUMIKI_WORKSPACE_STORAGE_MB')
 })
 test('reads numbered OIDC providers in numeric order and allows gaps', () => {
   const provider = (n: number, name: string) => ({

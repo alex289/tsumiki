@@ -362,3 +362,240 @@ test('sign out waits for the current document and keeps a failed draft open', as
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
+
+// A small image in one color, so tests can tell uploads apart.
+async function picture(page: Page, color: string) {
+  const base64 = await page.evaluate((fill) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 640
+    canvas.height = 320
+    const context = canvas.getContext('2d')!
+    context.fillStyle = fill
+    context.fillRect(0, 0, 640, 320)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }, color)
+  return { name: 'image.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') }
+}
+async function transfer(
+  target: ReturnType<Page['getByRole']>,
+  type: 'paste' | 'drop',
+  file: Awaited<ReturnType<typeof picture>>,
+  // Distance from the top of the element.
+  top = 5,
+) {
+  await target.evaluate(
+    (element, { type, base64, name, top }) => {
+      const data = new DataTransfer()
+      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+      data.items.add(new File([bytes], name, { type: 'image/png' }))
+      const options = { bubbles: true, cancelable: true }
+      const { x, y } = element.getBoundingClientRect()
+      element.dispatchEvent(
+        type === 'paste'
+          ? new ClipboardEvent(type, { ...options, clipboardData: data })
+          : new DragEvent(type, {
+              ...options,
+              dataTransfer: data,
+              clientX: x + 5,
+              clientY: y + top,
+            }),
+      )
+    },
+    { type, base64: file.buffer.toString('base64'), name: file.name, top },
+  )
+}
+const loaded = (image: ReturnType<Page['locator']>) =>
+  expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640)
+
+test('images are pasted, dropped and chosen in a doc and move with the vault', async ({ page }) => {
+  test.setTimeout(60_000)
+  await startProject(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Gallery')
+  await editor.click()
+  await page.keyboard.type('Start ')
+  await transfer(editor, 'paste', await picture(page, '#f00'))
+  await expect(editor).toContainText('Start ![[image.png]]')
+  // The cursor continues behind the image.
+  await page.keyboard.type(' end')
+  await expect(editor).toContainText('![[image.png]] end')
+  await transfer(editor, 'drop', await picture(page, '#0f0'))
+  await expect(editor).toContainText('![[image-2.png]]Start')
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('Choose images').setInputFiles(await picture(page, '#00f'))
+  await expect(editor).toContainText('![[image-3.png]]')
+  await page.getByLabel('Choose images').setInputFiles({
+    name: 'fake.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('<svg/>'),
+  })
+  await expect(page.getByRole('alert')).toContainText('Choose a PNG')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(
+    ' ![[image.png|120]] ![[gone.png]] ![x](https://example.org/a.png)',
+  )
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Preview' }).click()
+  const preview = page.getByRole('article', { name: 'Document preview' })
+  const images = preview.locator('img')
+  await expect(images).toHaveCount(4)
+  for (let i = 0; i < 4; i++) await loaded(images.nth(i))
+  expect((await images.nth(3).boundingBox())!.width).toBeCloseTo(120, 0)
+  await expect(preview).toContainText('Missing image · gone.png')
+
+  await page.getByRole('button', { name: 'Vault' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export ZIP' }).click()
+  const path = await (await download).path()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await createProject(page, 'Second', 'SEC')
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  await page.getByRole('button', { name: 'Vault' }).click()
+  await page.getByLabel('Import ZIP').setInputFiles(path)
+  await expect(page.getByText('Imported 4 vault entries.')).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('link', { name: 'Gallery' }).click()
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await expect(images).toHaveCount(4)
+  await loaded(images.first())
+})
+
+test('images work in issue descriptions and comments', async ({ page }) => {
+  await startProject(page)
+  await add(page, 'Broken header')
+  await page.getByText('Broken header', { exact: true }).click()
+  await details(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const description = dialog.getByLabel('Description')
+  await description.fill('Before after')
+  await description.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(7, 7))
+  await transfer(description, 'paste', await picture(page, '#f00'))
+  await expect(description).toHaveValue('Before ![[image.png]]after')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog).toHaveCount(0)
+  await loaded(details(page).locator('.markdown img'))
+  await details(page)
+    .getByLabel('Choose images')
+    .setInputFiles(await picture(page, '#00f'))
+  await expect(details(page).getByLabel('Comment')).toHaveValue('![[image-2.png]]')
+  await details(page).getByRole('button', { name: 'Post comment' }).click()
+  await expect(details(page).locator('.markdown img')).toHaveCount(2)
+  await loaded(details(page).locator('.markdown img').nth(1))
+})
+
+// Holds back image uploads until the returned function runs.
+async function holdUploads(page: Page) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().headers()['content-type']?.startsWith('multipart/')) await released
+    await route.continue()
+  })
+  return release
+}
+
+test('images keep their place while a doc changes and before it closes', async ({ page }) => {
+  test.setTimeout(60_000)
+  await startProject(page)
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Gallery')
+  await editor.click()
+  await page.keyboard.insertText('First line\nold')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  const otherEditor = other.getByRole('textbox', { name: 'Document Markdown' })
+  await expect(otherEditor).toContainText('First line')
+
+  // Two uploads run while someone else changes the text above them.
+  let release = await holdUploads(page)
+  await page.keyboard.press('Shift+Home')
+  await transfer(editor, 'paste', await picture(page, '#f00'))
+  await transfer(editor, 'paste', await picture(page, '#0f0'))
+  await expect(page.getByText('Uploading image…')).toBeVisible()
+  await otherEditor.click()
+  await other.keyboard.press('ControlOrMeta+Home')
+  await other.keyboard.insertText('Remote ')
+  await expect(editor).toContainText('Remote First line')
+  release()
+  const lines = editor.locator('.cm-line')
+  await expect(lines).toHaveText(['Remote First line', '![[image.png]]![[image-2.png]]'])
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+
+  // Text that is selected later stays. Dropping below the text adds the image at its end.
+  release = await holdUploads(page)
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(' end')
+  await transfer(editor, 'paste', await picture(page, '#ff0'))
+  await expect(page.getByText('Uploading image…')).toBeVisible()
+  await page.keyboard.press('Shift+Home')
+  release()
+  await expect(lines.last()).toHaveText('![[image.png]]![[image-2.png]] end![[image-3.png]]')
+  await page.keyboard.press('ControlOrMeta+Home')
+  expect((await editor.boundingBox())!.height).toBeGreaterThan(500)
+  await transfer(editor, 'drop', await picture(page, '#0ff'), 400)
+  await expect(lines.last()).toHaveText(/end!\[\[image-3\.png\]\]!\[\[image-4\.png\]\]$/)
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+
+  // Leaving waits for the upload.
+  release = await holdUploads(page)
+  await page.keyboard.press('ControlOrMeta+End')
+  await transfer(editor, 'paste', await picture(page, '#00f'))
+  await expect(page.getByText('Uploading image…')).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Website', exact: true }).click()
+  await page.waitForTimeout(300)
+  await expect(editor).toBeVisible()
+  release()
+  await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
+  await expect(otherEditor).toContainText('![[image-5.png]]')
+})
+
+test('a comment survives a failed request and images can be undone', async ({ page }) => {
+  await startProject(page)
+  await add(page, 'Broken header')
+  await page.getByText('Broken header', { exact: true }).click()
+  const comment = details(page).getByLabel('Comment')
+  await comment.click()
+  await page.keyboard.type('See this')
+  await comment.press('Shift+Home')
+  await transfer(comment, 'paste', await picture(page, '#f00'))
+  await expect(comment).toHaveValue('![[image.png]]')
+  await comment.press('ControlOrMeta+z')
+  await expect(comment).toHaveValue('See this')
+  await comment.press('ControlOrMeta+z')
+  await expect(comment).toHaveValue('')
+
+  // Images added in a row keep their order.
+  await transfer(comment, 'paste', await picture(page, '#0f0'))
+  await transfer(comment, 'paste', await picture(page, '#00f'))
+  await expect(comment).toHaveValue('![[image-2.png]]![[image-3.png]]')
+
+  // Each image goes to where it was added, and the text field does not take the focus back.
+  await comment.fill('keep')
+  const release = await holdUploads(page)
+  await transfer(comment, 'paste', await picture(page, '#ff0'))
+  await page.keyboard.type(' mid ')
+  await transfer(comment, 'paste', await picture(page, '#0ff'))
+  await page.keyboard.type(' tail')
+  await comment.press('Shift+Home')
+  await comment.blur()
+  release()
+  await expect(comment).toHaveValue('keep![[image-4.png]] mid ![[image-5.png]] tail')
+  await expect(comment).not.toBeFocused()
+  await page.unroute('**/_serverFn/**')
+  await comment.fill('![[image-2.png]]![[image-3.png]]')
+
+  await page.route('**/_serverFn/**', (route) => route.abort())
+  await details(page).getByRole('button', { name: 'Post comment' }).click()
+  await expect(details(page).getByRole('alert')).toContainText('Could not post your comment')
+  await expect(comment).toHaveValue('![[image-2.png]]![[image-3.png]]')
+  await page.unroute('**/_serverFn/**')
+  await details(page).getByRole('button', { name: 'Post comment' }).click()
+  await expect(details(page).locator('.markdown img')).toHaveCount(2)
+  await expect(comment).toHaveValue('')
+})
