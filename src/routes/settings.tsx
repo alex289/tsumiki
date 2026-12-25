@@ -4,6 +4,8 @@ import { createFileRoute, useLoaderData, useRouter, useHydrated } from '@tanstac
 import { UserAvatar } from '../components/user-avatar'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Check, Copy, UserPlus, X } from 'lucide-react'
+import { IconSetting } from '../components/icon-setting'
+import { WorkspaceTile } from '../components/workspace-menu'
 import { SettingsNav, useSettingsSection } from '../components/settings-nav'
 import { TimePicker } from '../components/time-picker'
 import { TimeZoneInput } from '../components/time-zone-input'
@@ -56,6 +58,7 @@ function Settings() {
   const [notice, setNotice] = useState<{ section: string; error?: string }>()
   if (!account) return null
   const { active } = account
+  const workspace = account.workspaces.find((w) => w.id === active.id)!
   const canInvite = !active.personalOwnerId && active.role !== 'member'
 
   async function save(input: unknown, section: string) {
@@ -306,6 +309,15 @@ function Settings() {
                   </Button>
                 </form>
                 {feedback('rename')}
+                <IconSetting
+                  key={active.id}
+                  label="Workspace icon"
+                  workspaceId={active.id}
+                  icon={workspace.icon}
+                  saved={() => router.invalidate()}
+                >
+                  <WorkspaceTile workspace={workspace} image={account.image} />
+                </IconSetting>
               </Section>
             )}
             <Section title="Members" id="invite">

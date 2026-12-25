@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import { categories } from '../lib/project'
-import { useProject } from './projects'
+import { IconSetting } from './icon-setting'
+import { ProjectTile, useProject } from './projects'
 import { Modal } from './ui/modal'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -61,7 +62,7 @@ function ProjectName() {
 }
 
 export function ProjectSettings() {
-  const { view, send } = useProject()
+  const { view, send, reload } = useProject()
   const [open, setOpen] = useState(false)
   const [edit, setEdit] = useState('')
   const [error, setError] = useState('')
@@ -90,6 +91,18 @@ export function ProjectSettings() {
         <Modal title="Project settings" onClose={() => setOpen(false)}>
           <div className="grid gap-1 p-5">
             <ProjectName key={projectId} />
+            <div className="border-b py-5">
+              <IconSetting
+                key={projectId}
+                label="Project icon"
+                workspaceId={view.current.workspaceId}
+                projectId={projectId}
+                icon={view.current.icon}
+                saved={reload}
+              >
+                <ProjectTile id={projectId} large />
+              </IconSetting>
+            </div>
             <h3 className="mt-4 mb-1 font-medium">Statuses</h3>
             {view.statuses.map((s) => (
               <button

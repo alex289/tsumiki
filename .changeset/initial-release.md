@@ -4,7 +4,7 @@
 
 Initial release of Tsumiki, a self-hosted issue tracker and Markdown workspace.
 
-- Organize projects in personal and shared workspaces with passkeys, multiple OIDC providers, invitations, and member management.
+- Organize projects in personal and shared workspaces with passkeys, multiple OIDC providers, invitations, member management, and uploaded icons.
 - Track issues on a live board or filterable list with custom statuses, saved views, labels, relations, comments, and activity history.
 - Start from My work, one list of assigned issues and todos across workspaces. Create items in one line, edit them in a side panel, undo changes, pin views and docs, and run actions from the command palette or with shortcuts.
 - Write Markdown docs with autosave, wikilinks, backlinks, Mermaid diagrams, Excalidraw sketches, a document graph, Obsidian vault ZIP transfer, and full-text search.
