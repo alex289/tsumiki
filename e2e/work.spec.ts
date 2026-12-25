@@ -175,12 +175,18 @@ test('undo, search and a slow comment stay with the right issue', async ({ page 
   const todo = page.getByRole('region', { name: 'Todo' })
   const cards = todo.locator('[data-item]')
   const card = (name: string) => page.getByRole('button', { name, exact: true })
+  // A menu that is still fading out does not swallow the next shortcut.
+  const slow = await page.addStyleTag({
+    content: '[role="menu"][data-closed] { opacity: 0; transition: opacity 20s !important }',
+  })
   await card('WEB-2 Two').focus()
   await page.keyboard.press('s')
   await page.getByRole('menuitem', { name: 'Review' }).click()
   await expect(cards).toHaveCount(2)
   await page.keyboard.press('z')
   await expect(cards).toContainText(['One', 'Two', 'Three'])
+  await expect(page.locator('[role="menu"][data-closed]')).toHaveCount(1)
+  await slow.evaluate((style: Element) => style.remove())
 
   // The shortcut changes the issue that the search opened, not the one that had the focus.
   await card('WEB-1 One').focus()

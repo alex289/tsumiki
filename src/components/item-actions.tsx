@@ -139,13 +139,17 @@ export function focusComment() {
   return !!field
 }
 // Shortcuts stay out of the way while someone types or a dialog or menu is open.
-export function shortcutsBlocked(event: KeyboardEvent) {
+// A closing menu holds the focus until it has faded out. Only shortcuts that leave the focus alone
+// can already run then, so that quick typing is not lost.
+export function shortcutsBlocked(event: KeyboardEvent, fading = false) {
   const target = event.target
   return (
     event.defaultPrevented ||
     event.isComposing ||
     event.repeat ||
-    !!document.querySelector('[role="dialog"],[role="menu"],[role="alertdialog"]') ||
+    ['dialog', 'menu', 'alertdialog'].some((role) =>
+      document.querySelector('[role="' + role + '"]' + (fading ? ':not([data-closed])' : '')),
+    ) ||
     (target instanceof HTMLElement &&
       (target.isContentEditable ||
         !!target.closest(
@@ -374,6 +378,8 @@ export function ItemActions({ children }: { children: ReactNode }) {
       }
       const lead = items.find((i) => i.id === lastRow.current) ?? items[0]
       holdPlace(lead.id)
+      // While this is saved, Z must not take back the change before it.
+      undo.current = null
       const saved =
         !edits.length ||
         (await attempt(() => submit(edits.map(({ item, after }) => save(item, after)))))
@@ -563,8 +569,9 @@ export function ItemActions({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey || shortcutsBlocked(event)) return
       const key = event.key.toLowerCase()
+      if (event.metaKey || event.ctrlKey || event.altKey || shortcutsBlocked(event, key === 'z'))
+        return
       if (key === 'z' && undo.current) {
         event.preventDefault()
         undo.current()

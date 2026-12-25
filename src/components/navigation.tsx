@@ -340,7 +340,7 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
       setEntry({})
       return
     }
-    if (shortcutsBlocked(event)) return
+    if (shortcutsBlocked(event, command && key === 'b')) return
     let run: (() => void) | undefined
     if (command) {
       if (key === 'b' && matchMedia('(min-width: 48rem)').matches) run = toggle
