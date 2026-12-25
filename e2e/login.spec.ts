@@ -49,15 +49,13 @@ test('two providers sign in to separate accounts and show the profile image', as
 })
 
 test('the login screen marks a passkey as the last used method', async ({ page }) => {
-  const email = crypto.randomUUID() + '@example.org'
-  await register(page, email)
+  await register(page, crypto.randomUUID() + '@example.org')
   await openAccountPage(page, 'Sign out')
   const lastUsed = page.getByRole('button', { name: 'Last used' })
   await expect(lastUsed).toHaveText('Sign in with passkeyLast used')
   await page.getByRole('button', { name: 'Create account', exact: true }).click()
   await expect(lastUsed).toHaveCount(0)
   await page.getByRole('button', { name: 'Already have an account? Sign in' }).click()
-  await page.getByLabel('Email', { exact: true }).fill(email)
   await lastUsed.click()
   await expect(page.getByRole('heading', { name: 'My work' })).toBeVisible()
 })
