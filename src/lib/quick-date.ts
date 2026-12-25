@@ -3,7 +3,10 @@ import { parse as parseGerman } from 'chrono-node/de'
 import { instant, local } from './dates'
 
 // Parse in the profile's wall clock, then resolve the target day's offset separately.
-export function quickDate(input: string, zone: string, now = new Date()) {
+export function quickDate(line: string, zone: string, now = new Date()) {
+  // An email address, also in a mention, can contain something like "14d". Same length as before, so
+  // that positions still fit.
+  const input = line.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, (address) => '_'.repeat(address.length))
   const clock = local(now, zone)
   const reference = { instant: now, timezone: clock.offsetNanoseconds / 60e9 }
   const options = { forwardDate: true }
@@ -23,9 +26,9 @@ export function quickDate(input: string, zone: string, now = new Date()) {
   const phrase = german?.[1] ?? match.text
   const index = german ? input.indexOf(phrase) : match.index
   const title = (
-    input.slice(0, index).trimEnd() +
+    line.slice(0, index).trimEnd() +
     ' ' +
-    input.slice(index + phrase.length).trimStart()
+    line.slice(index + phrase.length).trimStart()
   ).trim()
   if (!title) return null
   const pad = (n: number | null) => String(n ?? 0).padStart(2, '0')

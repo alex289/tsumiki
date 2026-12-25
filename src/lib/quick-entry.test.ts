@@ -39,6 +39,23 @@ test('unknown and ambiguous tokens stay in the title', () => {
     priority: undefined,
   })
 })
+test('email addresses stay whole, even when a part looks like a date', () => {
+  for (const address of [
+    '@2378a1a2-092d-4f81-b19b-db71b080161f@example.org',
+    '@anna-14d@example.org',
+    'max-2099-04-04@example.org',
+  ]) {
+    expect(parseEntry('Ask ' + address, context)).toMatchObject({
+      title: 'Ask ' + address,
+      dueDate: null,
+      dueAt: null,
+    })
+    expect(parseEntry('Ask ' + address + ' 2099-05-05 again', context)).toMatchObject({
+      title: 'Ask ' + address + ' again',
+      dueDate: '2099-05-05',
+    })
+  }
+})
 test('a date can stay in the title', () => {
   expect(parseEntry('Plan 2099-04-04', context, true)).toMatchObject({
     title: 'Plan 2099-04-04',
