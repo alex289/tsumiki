@@ -51,7 +51,7 @@ A workspace contains projects, and each project contains issues and docs. The fu
 - **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets. In the editor, Ctrl or ⌘ and a click opens the target, an issue next to the text.
 - **Link targets:** Doc titles are unique per project. Doc links refer to the current project, issue keys to the active workspace. Renaming a doc updates matching wikilinks in docs, issue descriptions and comments.
 - **Backlinks:** Every doc and issue shows where it is mentioned. Links are parsed on save and stored in the link table.
-- **Preview:** Issue links render as a chip with status and title.
+- **Preview:** Issue links render as a chip with status and title. Wide pages show the editor and the preview side by side, and the preview follows the editor while scrolling. "Edit" and "Preview" show one of them. The browser remembers whether someone prefers the editor alone.
 - **Search:** Full-text search covers docs, issues and comments and is available from the command palette.
 - **Folders:** All workspace members may create, edit, rename and move docs and folders.
 - **Images:** All members can paste, drop or choose images in docs, issue descriptions and comments. They are embedded as `![[name.png]]`, optionally with a width as in `![[name.png|300]]`. Names are unique per project, so an upload with a taken name gets a number. Images from other websites are not shown, because loading them reveals who is reading.

@@ -8,6 +8,8 @@ import { ImageButton, useImageUpload } from './image-upload'
 import { MarkdownText } from './markdown'
 import { useSafeMarkdown } from './safe-markdown'
 import { outline } from '../lib/markdown'
+import { cn } from '../lib/utils'
+import { modes, useDocMode, useFollow, type Mode } from './doc-mode'
 import { titleKey } from '../lib/docs'
 import { lookup } from '../lib/wiki'
 import { changedPart } from '../lib/changed-part'
@@ -248,12 +250,16 @@ export function DocEditor({ item, project, nodes }: Props) {
     doc.track(insertImages(view, files, images.upload, position))
   const editorRef = useRef<EditorView | null>(null)
   const rendered = useRef<HTMLElement>(null)
-  const [preview, setPreview] = useState(false)
+  const { frame, wide, mode, choose } = useDocMode()
+  const preview = mode === 'Preview'
+  const split = mode === 'Split'
   const deferred = useDeferredValue(doc.body)
   const safe = useSafeMarkdown(deferred)
   const [outlined, setOutlined] = useState('')
+  const [sketching, setSketching] = useState(false)
   if (safe && outlined !== deferred) setOutlined(deferred)
   const headings = useMemo(() => outline(outlined), [outlined])
+  useFollow(split, editorRef, rendered, headings)
   function jump(index: number, offset: number) {
     if (preview) rendered.current?.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView()
     else if (editorRef.current) {
@@ -310,16 +316,18 @@ export function DocEditor({ item, project, nodes }: Props) {
         <Vault flush={doc.finish} />
         <Segments
           aria-label="Document mode"
-          value={[preview ? 'Preview' : 'Edit']}
+          value={[mode]}
           onValueChange={(values) => {
-            if (values[0]) setPreview(values[0] === 'Preview')
+            if (values[0]) choose(values[0] as Mode)
           }}
         >
-          {['Edit', 'Preview'].map((name) => (
-            <Segment key={name} value={name}>
-              {name}
-            </Segment>
-          ))}
+          {modes
+            .filter((name) => wide || name !== 'Split')
+            .map((name) => (
+              <Segment key={name} value={name}>
+                {name}
+              </Segment>
+            ))}
         </Segments>
       </header>
       {images.error && (
@@ -358,11 +366,11 @@ export function DocEditor({ item, project, nodes }: Props) {
           )}
         </div>
       )}
-      <div className="@container/doc">
+      <div ref={frame} className="@container/doc">
         {/* Next to an open issue, the text gets the space and the details move below it. */}
         <div className="grid grid-cols-1 @min-[60rem]/doc:grid-cols-[minmax(0,1fr)_246px]">
-          <div className="min-w-0">
-            <div hidden={preview}>
+          <div className={cn('min-w-0', split && 'grid grid-cols-2 items-start')}>
+            <div hidden={preview} className="min-w-0">
               <MarkdownEditor
                 editorRef={editorRef}
                 body={doc.body}
@@ -371,13 +379,23 @@ export function DocEditor({ item, project, nodes }: Props) {
                 insert={insert}
               />
             </div>
-            {preview && (
+            {(preview || split || sketching) && (
               <article
+                // An open sketch would lose its changes if a smaller window removed the preview.
+                hidden={!preview && !split}
                 ref={rendered}
                 aria-label="Document preview"
-                className="doc-preview min-h-[50dvh] p-5 @min-[60rem]/doc:min-h-[calc(100dvh-53px)] md:px-10 md:py-6 text-[15px]"
+                className={cn(
+                  'doc-preview p-5 text-[15px] md:py-6',
+                  split
+                    ? 'sticky top-0 h-[calc(100dvh-53px)] min-w-0 overflow-y-auto border-l md:px-8'
+                    : 'min-h-[50dvh] @min-[60rem]/doc:min-h-[calc(100dvh-53px)] md:px-10',
+                )}
               >
-                <MarkdownText targets={view?.targets}>{doc.body}</MarkdownText>
+                {/* The editor stays fast while the other side catches up. */}
+                <MarkdownText targets={view?.targets} onSketch={setSketching}>
+                  {split ? deferred : doc.body}
+                </MarkdownText>
               </article>
             )}
           </div>
