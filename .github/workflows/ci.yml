@@ -12,8 +12,12 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    name: CI
+  checks:
+    name: ${{ matrix.task }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -35,19 +39,36 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run Linter
+        if: matrix.task == 'build'
         run: node --run lint
 
       - name: Check Formatting
+        if: matrix.task == 'build'
         run: node --run format:check
 
       - name: Type Checking
+        if: matrix.task == 'build'
         run: node --run typecheck
 
       - name: Build
+        if: matrix.task == 'build'
         run: node --run build
 
       - name: Check generated route tree
+        if: matrix.task == 'build'
         run: git diff --exit-code -- src/routeTree.gen.ts
 
       - name: Run Tests
+        if: matrix.task == 'test'
         run: node --run test
+
+  # Branch protection requires a single check named CI, even when a job fails.
+  ci:
+    name: CI
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all checks to pass
+        run: test "${{ needs.checks.result }}" = success
