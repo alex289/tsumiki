@@ -19,6 +19,7 @@ export async function add(page: Page, text: string) {
   await page.keyboard.press('c')
   const entry = page.getByRole('textbox', { name: 'New issue or todo' })
   await entry.fill(text)
+  await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeEnabled()
   await entry.press('Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
