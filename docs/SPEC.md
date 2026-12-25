@@ -54,7 +54,8 @@ A workspace contains projects, and each project contains issues and docs. The fu
 - **Preview:** Issue links render as a chip with status and title.
 - **Search:** Full-text search covers docs, issues and comments and is available from the command palette.
 - **Folders:** All workspace members may create, edit, rename and move docs and folders.
-- **Vault export and import:** All members can export and import a project's docs, folders and sketches as an Obsidian-compatible ZIP. Existing folders are reused. If file paths or titles conflict, the import stops before changing anything.
+- **Images:** All members can paste, drop or choose images in docs, issue descriptions and comments. They are embedded as `![[name.png]]`, optionally with a width as in `![[name.png|300]]`. Names are unique per project, so an upload with a taken name gets a number. Images from other websites are not shown, because loading them reveals who is reading.
+- **Vault export and import:** All members can export and import a project's docs, folders, sketches and images as an Obsidian-compatible ZIP. Existing folders are reused. If file paths or titles conflict, the import stops before changing anything. Images that are too large or cannot be read, and images and folders with unsupported names, are skipped and listed. A ZIP can hold up to 100 MB.
 - **Graph:** Shows all docs of the current project, including unconnected ones. Edges are wikilinks between these docs.
 
 ## Auth and roles
@@ -153,9 +154,11 @@ Diagrams are text, sketches are files. Both stay compatible with Obsidian.
 
 Uploaded files are stored in SQLite, so one backup contains everything. S3-compatible storage can follow without changing how files are used.
 
-- **Types:** PNG, JPEG, WebP and GIF. The server detects the type from the content. SVG is not accepted because it can contain scripts.
+- **Types:** PNG, JPEG, WebP and GIF, up to 10 MB and 64 megapixels per image. The server detects the type from the content. SVG is not accepted because it can contain scripts.
 - **Access:** Only members of the workspace can load a file. Browsers ask again before they show a stored copy, so access ends with the membership or the session.
-- **Metadata:** The server removes metadata such as the place where a photo was taken. Only the orientation and the color profile stay.
+- **Metadata:** The server removes metadata such as the place where a photo was taken. Only the orientation and the color profile stay. This also applies to PNG, JPEG, WebP and GIF images inside sketches.
+- **Storage limit:** The files and sketches of a workspace can take up 1 GB in total. Texts do not count. `TSUMIKI_WORKSPACE_STORAGE_MB` changes this for the instance. Uploads and imports beyond it are refused, existing files stay.
+- **Unused images:** An image stays stored when its last embed is removed, so undoing an edit never breaks one.
 
 ## Theme
 
@@ -208,7 +211,8 @@ Sync runs only from GitHub and Azure DevOps into Tsumiki. Fields owned by the so
 
 Ideas that were deliberately postponed. None of them are scheduled.
 
-- Attachments
+- Attachments other than images
+- Removing unused images
 - Email (invitations and notifications) and web push
 - Daily notes, templates for docs and issues
 - GitHub App instead of personal access tokens, GitLab and Gitea connectors

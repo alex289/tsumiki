@@ -18,6 +18,10 @@ export const Route = createFileRoute('/api/files/$id')({
           status: known ? 304 : 200,
           headers: {
             'Content-Type': file.type,
+            // The browser keeps the name it got with the content.
+            ...(file.name && {
+              'Content-Disposition': "inline; filename*=UTF-8''" + encodeURIComponent(file.name),
+            }),
             ETag: tag,
             // The browser may keep the file, but has to ask whether the user can still see it.
             'Cache-Control': 'private, no-cache',

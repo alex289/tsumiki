@@ -45,6 +45,11 @@ const environment = z.object({
   TSUMIKI_URL: instanceUrl.default('http://localhost:3000'),
   TSUMIKI_SECRET: z.string().trim().min(32),
   TSUMIKI_SETUP_TOKEN: optionalSetting(z.string().trim().min(32)),
+  // How much the files of one workspace can take up.
+  TSUMIKI_WORKSPACE_STORAGE_MB: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number().int().positive().default(1024),
+  ),
   TSUMIKI_DATA_DIR: z.string().trim().min(1).default('./data'),
   // Without a value, the instance admin chooses the mode in the settings.
   TSUMIKI_REGISTRATION: optionalSetting(z.enum(registrationModes)),

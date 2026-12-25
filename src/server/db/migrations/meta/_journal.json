@@ -211,6 +211,27 @@
       "when": 1798152504886,
       "tag": "0029_files",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798153073346,
+      "tag": "0030_doc_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1798156249916,
+      "tag": "0031_file_workspace_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798157290785,
+      "tag": "0032_file_list",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,9 @@ export function lookup(targets: WikiTarget[]) {
   return byName
 }
 
+// Checked separately from the brackets. One expression for both needs quadratic time on long texts
+// that never close the brackets.
+const embedded = /^[^|]+\.(?:png|jpe?g|webp|gif)(?:\||$)|\.excalidraw$/i
 // Read source spans so a rename can preserve every byte outside the links.
 export function wikiSpans(body: string, embeds = false) {
   const spans: { from: number; to: number; key: string }[] = []
@@ -24,8 +27,9 @@ export function wikiSpans(body: string, embeds = false) {
   // The brackets must be ordinary text. The title between them may itself contain Markdown.
   const plain = proseBrackets(body)
   for (const match of body.matchAll(
-    embeds ? /(?<![\\])!\[\[([^\]\r\n[]+\.excalidraw)\]\]/gi : /(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g,
+    embeds ? /(?<!\\)!\[\[([^\]\r\n[]+)\]\]/g : /(?<![!\\])\[\[([^\]\r\n[]+)\]\]/g,
   )) {
+    if (embeds && !embedded.test(match[1])) continue
     const from = match.index
     const to = from + match[0].length
     const key = titleKey(match[1])

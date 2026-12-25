@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { drawing, sketchName } from './sketch'
 import { id } from './project'
+import { imageName } from './files'
 import { titleKey } from './docs'
 
 export const segment = z
@@ -19,6 +20,13 @@ export const vaultEntry = z.discriminatedUnion('kind', [
     name: sketchName.pipe(segment),
     ...drawing.shape,
   }),
+  z.strictObject({
+    kind: z.literal('image'),
+    dirs,
+    name: imageName.pipe(segment),
+    // Finds the content: a file ID in an export, a name chosen by the sender in an import.
+    file: z.string().min(1).max(128),
+  }),
 ])
 export type VaultEntry = z.infer<typeof vaultEntry>
 export const vaultRequest = z.strictObject({
@@ -28,7 +36,7 @@ export const vaultRequest = z.strictObject({
 })
 export type VaultRequest = z.infer<typeof vaultRequest>
 export function entryPath(entry: VaultEntry) {
-  const file = entry.name + (entry.kind === 'folder' ? '' : '.md')
+  const file = entry.name + (entry.kind === 'doc' || entry.kind === 'sketch' ? '.md' : '')
   return [...entry.dirs, file].join('/')
 }
 // Folder paths are compared as text, so their combined length decides how much memory that takes.
@@ -51,7 +59,8 @@ export function checkEntries(entries: VaultEntry[]) {
   for (const entry of entries) {
     const path = entryPath(entry)
     const key = titleKey(path)
-    const title = titleKey(entry.name)
+    // An image can share its name with a doc. A colon is not allowed in names.
+    const title = (entry.kind === 'image' ? 'image:' : '') + titleKey(entry.name)
     if (paths.has(key) || (entry.kind !== 'folder' && titles.has(title)))
       throw new Error('Vault conflict at ' + path)
     paths.add(key)
