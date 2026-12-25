@@ -111,7 +111,10 @@ function insertText(field: HTMLTextAreaElement, text: string, { from, to }: Plac
   field.focus({ preventScroll: true })
   field.setSelectionRange(from, to)
   // The only way to keep the undo history, although the name is deprecated.
-  if (!document.execCommand('insertText', false, text)) field.setRangeText(text, from, to, 'end')
+  if (!document.execCommand('insertText', false, text)) {
+    field.setRangeText(text, from, to, 'end')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
   if (!waiting) {
     const behind = from + text.length
     const moved = (at: number) => (at <= from ? at : at < to ? behind : behind + at - to)

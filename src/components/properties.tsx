@@ -26,20 +26,27 @@ import { useNow } from './use-now'
 type Todo = NonNullable<ProjectView['work']>['items'][number]
 
 const value =
-  'flex min-h-8 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-left max-md:min-h-10'
+  'flex min-h-7 w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-left max-md:min-h-10'
 
 function Row({
   icon: Icon,
   name,
+  className,
   children,
 }: {
   icon: LucideIcon
   name: string
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-[116px_minmax(0,1fr)] items-start">
-      <dt className="flex h-8 items-center gap-2 text-subtle max-md:h-10">
+    <div
+      className={cn(
+        'grid grid-cols-[104px_minmax(0,1fr)] items-start @min-[28rem]:grid-cols-[92px_minmax(0,1fr)]',
+        className,
+      )}
+    >
+      <dt className="flex h-7 items-center gap-2 text-subtle max-md:h-10">
         <Icon size={15} aria-hidden className="shrink-0" />
         {name}
       </dt>
@@ -56,6 +63,7 @@ function Property({
   name,
   label,
   empty,
+  className,
   children,
 }: {
   item: Item
@@ -65,12 +73,13 @@ function Property({
   // What a screen reader announces as the current value.
   label: string
   empty?: boolean
+  className?: string
   children: ReactNode
 }) {
   const { locked, openMenu } = useItemActions()
   const reason = locked(item, field)
   return (
-    <Row icon={icon} name={name}>
+    <Row icon={icon} name={name} className={className}>
       <button
         type="button"
         data-field={field}
@@ -132,7 +141,7 @@ function Shared({
         empty={!assignee}
       >
         <Avatar id={item.assigneeId} />
-        <span className="min-w-0 truncate">{assignee || 'Unassigned'}</span>
+        <span className="min-w-0 flex-1 truncate">{assignee || 'Unassigned'}</span>
       </Property>
       <Property
         item={item}
@@ -175,7 +184,7 @@ export function IssueProperties({ issue }: { issue: Issue }) {
     ...view!.labels.filter((l) => issue.labelIds.includes(l.id)),
   ]
   return (
-    <dl className="text-[13px]">
+    <dl className="grid grid-cols-1 gap-x-4 text-[13px] @min-[28rem]:grid-cols-2">
       <Property item={issue} field="status" icon={CircleDot} name="Status" label={status.name}>
         <StatusIcon status={status} />
         {status.name}
@@ -198,6 +207,7 @@ export function IssueProperties({ issue }: { issue: Issue }) {
         name="Labels"
         label={labels.map((l) => l.name).join(', ') || 'None'}
         empty={!labels.length}
+        className="col-span-full"
       >
         {labels.length ? <Labels issue={issue} /> : 'None'}
       </Property>
@@ -210,7 +220,7 @@ export function TodoProperties({ todo }: { todo: Todo }) {
   const { complete } = useItemActions()
   const repeat = todo.recurrence && todo.recurrence[0].toUpperCase() + todo.recurrence.slice(1)
   return (
-    <dl className="text-[13px]">
+    <dl className="grid grid-cols-1 gap-x-4 text-[13px] @min-[28rem]:grid-cols-2">
       <Row icon={CircleDot} name="Status">
         <label className={cn(value, 'cursor-pointer transition-colors hover:bg-accent')}>
           <Checkbox checked={!!todo.completedAt} onCheckedChange={() => void complete(todo)} />

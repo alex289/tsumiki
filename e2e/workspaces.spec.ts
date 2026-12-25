@@ -57,7 +57,7 @@ test('two accounts can share a workspace and switch back to Personal', async ({
       'aria-disabled',
       'true',
     )
-    await guest.getByRole('button', { name: /Review draft/ }).click()
+    await guest.getByRole('button', { name: /^Review draft/ }).click()
     await expect(guest.getByRole('button', { name: 'Switch workspace, Open Source' })).toBeVisible()
     await expect(details(guest).getByRole('textbox', { name: 'Title' })).toHaveValue(/Review draft/)
     await guest.getByRole('button', { name: 'Switch workspace, Open Source' }).click()

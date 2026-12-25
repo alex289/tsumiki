@@ -22,11 +22,13 @@ const groups = [
     keys: [
       ['J / K', 'Next / previous'],
       ['Enter', 'Open details'],
+      ['R', 'Write a comment'],
       ['X', 'Mark as done'],
       ['S', 'Change status'],
       ['A', 'Assign'],
       ['D', 'Set due date'],
       ['P', 'Set priority'],
+      ['L', 'Set labels'],
       ['M', 'Move todo to a project'],
       ['E', 'Mark as read in the inbox'],
       ['Z', 'Undo the last change'],

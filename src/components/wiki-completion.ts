@@ -3,7 +3,8 @@ import {
   insertCompletionText,
   type CompletionSource,
 } from '@codemirror/autocomplete'
-import { targetKey, type WikiTarget } from '../lib/wiki'
+import { EditorView } from '@codemirror/view'
+import { targetKey, wikiSpans, type WikiTarget } from '../lib/wiki'
 import { titleKey } from '../lib/docs'
 
 export function wikiCompletion(targets: () => WikiTarget[]) {
@@ -34,5 +35,23 @@ export function wikiCompletion(targets: () => WikiTarget[]) {
     icons: false,
     interactionDelay: 0,
     activateOnTypingDelay: 60,
+  })
+}
+
+// Ctrl or ⌘ and a click on [[a link]] opens its target without leaving the editor.
+export function wikiNavigation(open: (name: string) => void) {
+  return EditorView.domEventHandlers({
+    mousedown(event, view) {
+      if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false
+      const position = view.posAtCoords({ x: event.clientX, y: event.clientY })
+      if (position === null) return false
+      const link = wikiSpans(view.state.doc.toString()).find(
+        ({ from, to }) => position >= from && position <= to,
+      )
+      if (!link) return false
+      event.preventDefault()
+      open(link.key)
+      return true
+    },
   })
 }

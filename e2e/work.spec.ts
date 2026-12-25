@@ -105,3 +105,114 @@ test('C works right after the page has loaded', async ({ page }) => {
   })
   await expect(page.getByRole('textbox', { name: 'New issue or todo' })).toBeFocused()
 })
+
+test('changing, closing and searching keep the place in the list', async ({ page }) => {
+  await startProject(page)
+  for (const title of ['One', 'Two', 'Three']) await add(page, title)
+  await page.getByRole('link', { name: 'List', exact: true }).click()
+  const row = (name: string) => page.getByRole('link', { name, exact: true })
+  await row('WEB-1 One').focus()
+  await page.keyboard.press('s')
+  await page.getByRole('menuitem', { name: 'Review' }).click()
+  await expect(page.getByRole('heading', { name: 'Review 1' })).toBeVisible()
+  await expect(row('WEB-1 One')).toBeFocused()
+  // The row moved to another group, but the next one is still the one that followed it.
+  await page.keyboard.press('j')
+  await expect(row('WEB-2 Two')).toBeFocused()
+  await page.keyboard.press('l')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Priority of WEB-3' }).click()
+  await page.getByRole('menuitem', { name: 'High' }).click()
+  await expect(page.getByText('Priority set to High')).toBeVisible()
+
+  await row('WEB-2 Two').click()
+  const title = details(page).getByRole('textbox', { name: 'Title' })
+  await expect(title).toHaveValue('Two')
+  await details(page).getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(title).toHaveValue('Three')
+  // An unsent comment survives a detour over the full page.
+  await expect(details(page).getByLabel('Comment', { exact: true })).toBeVisible()
+  await page.keyboard.press('r')
+  await page.keyboard.type('Half a thought')
+  await details(page).getByRole('link', { name: 'Open full page' }).click()
+  await expect(page.getByRole('complementary', { name: 'Issue properties' })).toBeVisible()
+  const comment = page.getByLabel('Comment', { exact: true })
+  await expect(comment).toHaveValue('Half a thought')
+  await page.getByRole('button', { name: 'Post comment' }).click()
+  await expect(comment).toHaveValue('')
+
+  // The list stays a list on the way back to a project.
+  await page.getByRole('link', { name: 'My work', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'My work' })).toBeVisible()
+  await page.keyboard.press('g')
+  await page.keyboard.press('1')
+  await expect(page).toHaveURL(/\/issues\?project=/)
+
+  // Enter before the results arrive must not offer to create what was searched for.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('web-2')
+  await page.keyboard.press('Enter')
+  await expect(title).toHaveValue('Two')
+  await expect(page.getByRole('textbox', { name: 'New issue or todo' })).toHaveCount(0)
+})
+
+test('long titles stay inside the page on a phone', async ({ page }) => {
+  await startProject(page)
+  await add(page, 'A title that is much longer than the width of a small phone screen @me today')
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const link of ['List', 'My work']) {
+    await page.getByRole('link', { name: link, exact: true }).click()
+    await expect(page.getByRole('link', { name: /WEB-1 A title/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  }
+})
+
+test('undo, search and a slow comment stay with the right issue', async ({ page }) => {
+  await startProject(page)
+  for (const title of ['One', 'Two', 'Three']) await add(page, title)
+  const todo = page.getByRole('region', { name: 'Todo' })
+  const cards = todo.locator('[data-item]')
+  const card = (name: string) => page.getByRole('button', { name, exact: true })
+  await card('WEB-2 Two').focus()
+  await page.keyboard.press('s')
+  await page.getByRole('menuitem', { name: 'Review' }).click()
+  await expect(cards).toHaveCount(2)
+  await page.keyboard.press('z')
+  await expect(cards).toContainText(['One', 'Two', 'Three'])
+
+  // The shortcut changes the issue that the search opened, not the one that had the focus.
+  await card('WEB-1 One').focus()
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('web-3')
+  await page.keyboard.press('Enter')
+  const title = details(page).getByRole('textbox', { name: 'Title' })
+  await expect(title).toHaveValue('Three')
+  await page.keyboard.press('p')
+  await expect(page.getByRole('menu')).toContainText('WEB-3')
+  await page.keyboard.press('Escape')
+
+  // The full page opens while the comment is still on its way.
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().postData()?.includes('On its way')) await released
+    await route.continue()
+  })
+  const comment = page.getByLabel('Comment', { exact: true })
+  await comment.fill('On its way')
+  await page.getByRole('button', { name: 'Post comment' }).click()
+  await details(page).getByRole('link', { name: 'Open full page' }).click()
+  await expect(page.getByRole('complementary', { name: 'Issue properties' })).toBeVisible()
+  await expect(comment).toHaveValue('On its way')
+  await expect(comment).toBeDisabled()
+  release()
+  await expect(comment).toHaveValue('')
+  await expect(comment).toBeEnabled()
+
+  // The full page is not a list, so the project still opens as a board.
+  await page.keyboard.press('g')
+  await page.keyboard.press('1')
+  await expect(page).toHaveURL(/\/board\?project=/)
+})

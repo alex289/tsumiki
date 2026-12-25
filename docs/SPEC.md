@@ -48,7 +48,7 @@ A workspace contains projects, and each project contains issues and docs. The fu
 
 ## Docs and Markdown
 
-- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets.
+- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets. In the editor, Ctrl or ⌘ and a click opens the target, an issue next to the text.
 - **Link targets:** Doc titles are unique per project. Doc links refer to the current project, issue keys to the active workspace. Renaming a doc updates matching wikilinks in docs, issue descriptions and comments.
 - **Backlinks:** Every doc and issue shows where it is mentioned. Links are parsed on save and stored in the link table.
 - **Preview:** Issue links render as a chip with status and title.
@@ -106,9 +106,11 @@ My work is the start page. It lists open issues assigned to the user and all tod
 - **Header:** shows today's date in the user's time zone and the number of entries that are open, overdue, due today and due this week. "Open" counts every group except "Assigned to others" and "Completed".
 - **Counter:** The sidebar shows how many of the user's own entries are due today or overdue.
 - **Quick entry:** One line creates issues and todos, for example `Fix login #web @sam !high tomorrow 9am`. With a project it becomes an issue, without one a todo. On a project page that project is preselected. Anything not recognised stays in the title. An issue starts in the first status of the Todo category. Dates work in English and German.
-- **Side panel:** Issues and todos open next to the list, where every field can be changed in place. There is no separate edit dialog. Issues also have a full page that works the same way. An unsaved description is kept while the app stays open, so opening another issue does not lose it.
+- **Side panel:** Issues and todos open next to the list, where every field can be changed in place. There is no separate edit dialog. Issues also have a full page that works the same way. An unsaved description or comment is kept while the app stays open, so opening another issue or the full page does not lose it.
+- **Keeping the place:** The next and previous item (J and K, or the buttons in the panel) are those from before a change, even if the change moved the item to another group or out of the list. Closing the panel keeps the scroll position.
 - **Undo:** After changing any field except the title and description, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence.
-- **Command palette:** searches content, opens pages and runs actions on the selected entry.
+- **Command palette:** searches content, opens pages and runs actions on the selected entry. Pressing Enter before the results arrive opens the first result and never creates an entry.
+- **Switching projects:** Another project opens the way the last one was left: its docs, or its issues as board or list. The browser remembers board or list, and the full page of an issue does not change it. "Assigned to me" and "Unassigned" stay selected, saved views do not, because they belong to one project.
 
 ## Due dates and reminders
 

@@ -27,7 +27,7 @@ export function MobileBoard({ issues }: { issues: Issue[] }) {
     <div>
       <nav
         aria-label="Status"
-        className="flex gap-2 overflow-x-auto px-4 pt-3 pb-2.5 [scrollbar-width:none] shrink-0"
+        className="flex gap-2 overflow-x-auto px-3 py-2 [scrollbar-width:none] shrink-0"
       >
         {statuses.map((s) => (
           <button
@@ -51,21 +51,10 @@ export function MobileBoard({ issues }: { issues: Issue[] }) {
           </button>
         ))}
       </nav>
-      <div aria-hidden className="flex justify-center gap-1.5 pb-2 overflow-hidden shrink-0">
-        {statuses.map((s) => (
-          <span
-            key={s.id}
-            className={cn(
-              'h-1.5 rounded-full',
-              s === status ? 'w-[18px] bg-secondary-foreground' : 'w-1.5 bg-divider',
-            )}
-          />
-        ))}
-      </div>
       <section
         key={status.id}
         aria-label={status.name}
-        className="min-h-[calc(100dvh-20rem)] touch-pan-y bg-muted border-t px-4 pb-6 pt-4"
+        className="min-h-[calc(100dvh-20rem)] touch-pan-y bg-muted border-t p-3 pb-6"
         onTouchStart={(e) => {
           const touch = e.touches[0]
           start.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null
@@ -84,10 +73,7 @@ export function MobileBoard({ issues }: { issues: Issue[] }) {
           if (next) setSelected(next.id)
         }}
       >
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-semibold text-[15px] wrap-anywhere">{status.name}</h2>
-          <span className="text-xs text-subtle shrink-0 ml-auto">Swipe statuses</span>
-        </div>
+        <h2 className="sr-only">{status.name}</h2>
         <div className="grid gap-2.5">
           {!cards.length && (
             <p className="py-2 text-subtle text-center">
@@ -98,7 +84,7 @@ export function MobileBoard({ issues }: { issues: Issue[] }) {
           )}
           {cards.map((i) => (
             <IssueLink
-              className="block rounded-xl p-3.5 border bg-card shadow-xs"
+              className="block rounded-xl px-3.5 py-2.5 border bg-card shadow-xs"
               data-item={i.id}
               projectId={i.projectId!}
               issueId={i.id}

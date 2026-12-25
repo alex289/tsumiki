@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
 import { CalendarClock, CalendarDays, Check, CircleUserRound, Gauge, Repeat2 } from 'lucide-react'
 import { providerNames, type Provider } from '../lib/connectors'
 import { dueFields, dueLabel, instant, local, type Due } from '../lib/dates'
@@ -59,6 +59,7 @@ export const fieldKeys = {
   assignee: 'A',
   due: 'D',
   priority: 'P',
+  labels: 'L',
   project: 'M',
 } satisfies Partial<Record<Field, string>>
 type ShortcutField = keyof typeof fieldKeys
@@ -106,6 +107,17 @@ export function isClosed(item: Item, statuses: Status[]) {
 export function rowOf(id: string) {
   return document.querySelector<HTMLElement>('[data-item="' + CSS.escape(id) + '"]')
 }
+function visibleRows() {
+  return [...document.querySelectorAll<HTMLElement>('main [data-item]')].filter((row) =>
+    row.checkVisibility(),
+  )
+}
+export function focusComment() {
+  const field = document.getElementById('comment')
+  field?.scrollIntoView({ block: 'center' })
+  field?.focus({ preventScroll: true })
+  return !!field
+}
 // Shortcuts stay out of the way while someone types or a dialog or menu is open.
 export function shortcutsBlocked(event: KeyboardEvent) {
   const target = event.target
@@ -135,6 +147,9 @@ type Actions = {
   locked: (item: Item, field?: Field) => string | undefined
   openMenu: (field: Field, item: Item, anchor?: Element | null) => void
   complete: (item: Item) => Promise<void>
+  // Opens or focuses the next or previous row, like J and K.
+  step: (direction: 1 | -1) => void
+  closeDetails: () => void
 }
 const ActionsContext = createContext<Actions | null>(null)
 export function useItemActions() {
@@ -162,6 +177,9 @@ export function ItemActions({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const registry = useRef(new Set<Registry>())
   const undo = useRef<(() => void) | null>(null)
+  // The neighbors from before a change. The change can move the row to another group or out of
+  // the list, but the next row should still be the one that followed it.
+  const place = useRef<{ id: string; next?: string; previous?: string }>(undefined)
   const [menu, setMenu] = useState<Menu>()
   const [open, setOpen] = useState(false)
   const [editor, setEditor] = useState<Editor>()
@@ -229,6 +247,36 @@ export function ItemActions({ children }: { children: ReactNode }) {
       },
     })
   }, [])
+  const page = useRouterState({ select: (s) => s.location.pathname + s.location.search.project })
+  // Whoever leaves the page or picks a row themselves starts from there.
+  useEffect(() => {
+    place.current = undefined
+  }, [page])
+  useEffect(() => {
+    const forget = (event: Event) => {
+      const row = event.target instanceof Element && event.target.closest('main [data-item]')
+      if (!row) return
+      if (event.type === 'pointerdown' || row.getAttribute('data-item') !== place.current?.id)
+        place.current = undefined
+    }
+    document.addEventListener('focusin', forget)
+    document.addEventListener('pointerdown', forget)
+    return () => {
+      document.removeEventListener('focusin', forget)
+      document.removeEventListener('pointerdown', forget)
+    }
+  }, [])
+  const holdPlace = useCallback((id: string) => {
+    if (place.current?.id === id) return
+    const rows = visibleRows()
+    const index = rows.findIndex((row) => row.dataset.item === id)
+    if (index < 0) return
+    place.current = {
+      id,
+      next: rows[index + 1]?.dataset.item,
+      previous: rows[index - 1]?.dataset.item,
+    }
+  }, [])
   const attempt = useCallback(
     async (run: () => Promise<unknown>) => {
       try {
@@ -243,7 +291,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
   )
   const change = useCallback(
     async (item: Item, fields: Changes, message: string) => {
-      const save = (values: Changes) => {
+      const save = (values: Changes, beforeId?: string) => {
         const { statusId, ...shared } = values
         if (!item.projectId) return send({ action: 'editTodo', issueId: item.id, fields: shared })
         const { recurrence: _, ...own } = shared
@@ -252,6 +300,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
           projectId: item.projectId,
           issueId: item.id,
           fields: { ...own, ...(statusId ? { statusId } : {}) },
+          beforeId,
         })
       }
       const old: Changes = { ...item, labelIds: labelsOf(item) }
@@ -261,11 +310,31 @@ export function ItemActions({ children }: { children: ReactNode }) {
       // Removing a deadline also removes the reminders that depend on it.
       if (('dueAt' in fields || 'dueDate' in fields) && item.reminders.length)
         before.reminders = item.reminders
+      // An undo puts the issue back above the one it stood on, as long as that is still there.
+      const column = [...registry.current]
+        .find((entry) => entry.labels && entry.items.some((i) => i.id === item.id))
+        ?.items.filter((i) => i.statusId === item.statusId)
+      const below = fields.statusId && column?.[column.findIndex((i) => i.id === item.id) + 1]?.id
+      const restore = () =>
+        save(before, below && find(below)?.statusId === item.statusId ? below : undefined)
+      holdPlace(item.id)
       const saved = await attempt(() => save(fields))
-      if (saved) notice(message, () => void attempt(() => save(before)))
+      if (saved) {
+        notice(message, () => void attempt(restore))
+        // A row that moved to another group was created again and lost the focus.
+        window.setTimeout(() => {
+          if (document.activeElement !== document.body) return
+          const { next, previous } = place.current ?? {}
+          const rows = visibleRows()
+          for (const id of [item.id, next, previous]) {
+            const row = id && rows.find((r) => r.dataset.item === id)
+            if (row) return row.focus({ preventScroll: true })
+          }
+        }, 50)
+      } else place.current = undefined
       return saved
     },
-    [attempt, notice, send],
+    [attempt, find, holdPlace, notice, send],
   )
   const complete = useCallback(
     async (item: Item) => {
@@ -279,6 +348,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
           send({ action: 'editTodo', issueId: item.id, fields: { done } })
         // Completing a repeating todo creates the next one, which an undo would leave behind.
         const undoable = closed || !item.recurrence
+        holdPlace(item.id)
         if (await attempt(() => save(!closed)))
           notice(message, undoable ? () => void attempt(() => save(closed)) : undefined)
         return
@@ -286,7 +356,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
       const target = statuses.find((s) => s.category === (closed ? 'Todo' : 'Done'))
       if (target) await change(item, { statusId: target.id }, message)
     },
-    [attempt, change, locked, notice, send, statusesOf],
+    [attempt, change, holdPlace, locked, notice, send, statusesOf],
   )
   const openMenu = useCallback(
     (field: Field, item: Item, anchor?: Element | null) => {
@@ -307,6 +377,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
       // A todo can only repeat from a due date, so both are set together.
       if (field === 'repeat' && !item.dueAt && !item.dueDate) field = 'schedule'
       if (field !== 'schedule' && field !== 'labels' && field !== 'effort') return menu(field)
+      if (field === 'labels' && !project) return notice('Open the details to change the labels.')
       setLabelIds(labelsOf(item))
       setEditor({
         field,
@@ -329,6 +400,40 @@ export function ItemActions({ children }: { children: ReactNode }) {
       void change(editor.item, { labelIds }, 'Labels updated')
   }
 
+  const selected = peek ?? todo
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      const focused = document.activeElement?.closest<HTMLElement>('main [data-item]')
+      const rows = visibleRows()
+      const id = focused?.dataset.item ?? selected ?? place.current?.id
+      const held = place.current?.id === id ? place.current : undefined
+      place.current = undefined
+      const neighbor = held && (direction > 0 ? held.next : held.previous)
+      const from = focused ?? (id ? rowOf(id) : null)
+      const index = from ? rows.indexOf(from) : -1
+      let at = neighbor ? rows.findIndex((row) => row.dataset.item === neighbor) : -1
+      if (at < 0) at = index < 0 ? 0 : index + direction
+      // The side panel cannot show items of other workspaces, so it skips them.
+      while (selected && rows[at]?.dataset.away !== undefined) at += direction
+      const next = rows[at]
+      if (!next) return
+      next.focus({ preventScroll: true })
+      next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      // An open side panel follows the selection, but the page itself stays.
+      if (selected) next.click()
+    },
+    [selected],
+  )
+  const closeDetails = useCallback(() => {
+    void navigate({
+      to: '.',
+      search: (old) => ({ ...old, peek: undefined, todo: undefined }),
+      replace: true,
+      resetScroll: false,
+    })
+    if (selected) rowOf(selected)?.focus({ preventScroll: true })
+  }, [navigate, selected])
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey || shortcutsBlocked(event)) return
@@ -339,33 +444,22 @@ export function ItemActions({ children }: { children: ReactNode }) {
         return
       }
       const focused = document.activeElement?.closest<HTMLElement>('[data-item]')
-      const rows = [...document.querySelectorAll<HTMLElement>('main [data-item]')].filter(
-        (row) => row.offsetParent,
-      )
+      const rows = visibleRows()
       if (key === 'j' || key === 'k') {
-        const selected = focused ?? (peek || todo ? rowOf((peek ?? todo)!) : null)
-        const index = selected ? rows.indexOf(selected) : -1
-        const next = index < 0 ? rows[0] : rows[index + (key === 'j' ? 1 : -1)]
-        if (!next) return
         event.preventDefault()
-        next.focus()
-        next.scrollIntoView({ block: 'nearest' })
-        // An open side panel follows the selection, but the page itself stays.
-        if ((peek || todo) && next.dataset.away === undefined) next.click()
+        step(key === 'j' ? 1 : -1)
         return
       }
-      if (key === 'escape' && (peek || todo)) {
+      if (key === 'escape' && selected) {
         event.preventDefault()
-        void navigate({
-          to: '.',
-          search: (old) => ({ ...old, peek: undefined, todo: undefined }),
-          replace: true,
-        })
-        const row = rowOf((peek ?? todo)!)
-        row?.focus()
+        closeDetails()
         return
       }
       if (event.shiftKey) return
+      if (key === 'r' && focusComment()) {
+        event.preventDefault()
+        return
+      }
       const item = current()
       if (!item) return
       if (key === 'x') {
@@ -389,11 +483,11 @@ export function ItemActions({ children }: { children: ReactNode }) {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [complete, current, navigate, openMenu, peek, todo])
+  }, [closeDetails, complete, current, openMenu, selected, step])
 
   const value = useMemo(
-    () => ({ register, current, statusesOf, locked, openMenu, complete }),
-    [register, current, statusesOf, locked, openMenu, complete],
+    () => ({ register, current, statusesOf, locked, openMenu, complete, step, closeDetails }),
+    [register, current, statusesOf, locked, openMenu, complete, step, closeDetails],
   )
   return (
     <ActionsContext value={value}>

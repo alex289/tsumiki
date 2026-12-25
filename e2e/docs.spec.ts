@@ -59,6 +59,19 @@ test('autocomplete inserts Markdown and preview opens the issue with its status'
   await page.waitForTimeout(150)
   await page.keyboard.press('Enter')
   await expect(editor).toContainText('[[WEB-1]]')
+  await page.keyboard.type(' and `[[WEB-1]]`')
+  // Only what the preview shows as a link opens from the editor.
+  await editor
+    .getByText('[[WEB-1]]')
+    .last()
+    .click({ modifiers: ['ControlOrMeta'] })
+  await expect(details(page)).toHaveCount(0)
+  await editor.locator('.cm-line').click({
+    modifiers: ['ControlOrMeta'],
+    position: { x: 90, y: 10 },
+  })
+  await expect(details(page)).toBeVisible()
+  await page.getByRole('button', { name: 'Close details' }).click()
   await page.getByRole('button', { name: 'Preview', exact: true }).click()
   const chip = page.getByRole('link', { name: /WEB-1.*Publish launch notes/ })
   await expect(chip).toContainText('Todo')
@@ -479,7 +492,7 @@ test('images work in issue descriptions and comments', async ({ page }) => {
   await details(page)
     .getByLabel('Choose images')
     .setInputFiles(await picture(page, '#00f'))
-  await expect(details(page).getByLabel('Comment')).toHaveValue('![[image-2.png]]')
+  await expect(details(page).getByLabel('Comment', { exact: true })).toHaveValue('![[image-2.png]]')
   await details(page).getByRole('button', { name: 'Post comment' }).click()
   await expect(details(page).locator('.markdown img')).toHaveCount(2)
   await loaded(details(page).locator('.markdown img').nth(1))
@@ -558,7 +571,7 @@ test('a comment survives a failed request and images can be undone', async ({ pa
   await startProject(page)
   await add(page, 'Broken header')
   await page.getByText('Broken header', { exact: true }).click()
-  const comment = details(page).getByLabel('Comment')
+  const comment = details(page).getByLabel('Comment', { exact: true })
   await comment.click()
   await page.keyboard.type('See this')
   await comment.press('Shift+Home')

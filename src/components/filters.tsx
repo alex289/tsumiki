@@ -85,8 +85,8 @@ export function useFilters(mode: 'board' | 'list') {
   }
   return {
     issues: filterIssues(view?.issues ?? [], filters),
-    tabs: (
-      <div className="flex items-center gap-1 border-b px-3 py-1.5 md:px-5">
+    views: (
+      <div className="flex items-center gap-1">
         <nav
           aria-label="Views"
           className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]"
@@ -108,19 +108,21 @@ export function useFilters(mode: 'board' | 'list') {
           ))}
         </nav>
         {active && <PinButton kind="view" targetId={active.id} />}
-        <Button
-          variant={count ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          <ListFilter />
-          Filter{count ? ' · ' + count : ''}
-        </Button>
       </div>
     ),
+    toggle: (
+      <Button
+        variant={count ? 'secondary' : 'outline'}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <ListFilter />
+        <span className="max-sm:sr-only">Filter</span>
+        {!!count && <span>· {count}</span>}
+      </Button>
+    ),
     panel: open && (
-      <div className="flex flex-wrap items-end gap-3 border-b bg-muted/50 px-4 py-3 md:px-6">
+      <div className="flex flex-wrap items-end gap-3 border-b bg-muted/50 px-4 py-2.5 md:px-5">
         {select('status', 'Status', view?.statuses ?? [])}
         {select('label', 'Label', view?.labels ?? [])}
         {select(

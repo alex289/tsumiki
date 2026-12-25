@@ -196,21 +196,29 @@
   overflow-x: auto;
 }
 
+/* The details below the text stay within reach. Next to it, the editor fills the page. */
 .doc-editor .cm-editor {
-  min-height: calc(100dvh - 64px);
+  min-height: 50dvh;
   outline: none;
   font-size: 14px;
+}
+@container doc (width >= 60rem) {
+  .doc-editor .cm-editor {
+    min-height: calc(100dvh - 53px);
+  }
 }
 .doc-editor .cm-scroller {
   flex-grow: 1;
   font-family: var(--font-mono);
   line-height: 1.7;
-  padding: 1.5rem 1rem;
+  padding: 1rem;
 }
 .doc-editor .cm-content {
   /* Images can also be dropped below the text. */
   align-self: stretch;
   padding-inline: 0.5rem;
+  /* Long lines are hard to follow on wide screens. */
+  max-width: 100ch;
 }
 .doc-editor .cm-gutters {
   border: none;

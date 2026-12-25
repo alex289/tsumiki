@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
@@ -342,12 +343,50 @@ function NewProject({ close }: { close: () => void }) {
 }
 export function useSwitchProject() {
   const navigate = useNavigate()
+  const target = useProjectTarget()
+  return (project: string) => navigate(target(project))
+}
+const layoutKey = 'tsumiki-issue-layout'
+const noUpdates = () => () => {}
+type Layout = '/board' | '/issues'
+let lastLayout: Layout | undefined
+// The browser can refuse access to its storage. The layout then lasts until the next reload.
+function storedLayout(): Layout {
+  try {
+    lastLayout ??= localStorage.getItem(layoutKey) === '/issues' ? '/issues' : '/board'
+  } catch {}
+  return lastLayout ?? '/board'
+}
+export function useIssueLayout() {
+  const stored = useSyncExternalStore<Layout>(noUpdates, storedLayout, () => '/board')
+  // The full page of an issue has the address of the list, but says nothing about the layout.
+  // Both come from the same location, because the search of the matches changes a moment later.
+  const layout = useRouterState({
+    select: ({ location: { pathname, search } }) =>
+      !search.issue && (pathname === '/board' || pathname === '/issues') ? pathname : undefined,
+  })
+  useEffect(() => {
+    if (!layout) return
+    lastLayout = layout
+    try {
+      localStorage.setItem(layoutKey, layout)
+    } catch {}
+  }, [layout])
+  return layout ?? stored
+}
+// Another project opens the way you left the last one: its docs, or its issues as board or list.
+export function useProjectTarget() {
   const path = useRouterState({ select: (s) => s.location.pathname })
-  return (project: string) =>
-    navigate({
-      to: path === '/docs' || path === '/issues' ? path : '/board',
-      search: { project },
-    })
+  const { project: current, saved } = useSearch({ from: '__root__' })
+  const layout = useIssueLayout()
+  return (project: string) => ({
+    to: path === '/docs' && project !== current ? ('/docs' as const) : layout,
+    // Only the built-in views exist in every project.
+    search: {
+      project,
+      saved: path !== '/docs' && (saved === 'mine' || saved === 'unassigned') ? saved : undefined,
+    },
+  })
 }
 
 export function ProjectStart() {

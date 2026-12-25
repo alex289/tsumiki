@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router'
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { local } from '../lib/dates'
 import { useNow } from './use-now'
 import { useProject } from './projects'
@@ -11,18 +11,42 @@ import { MarkdownTextarea } from './image-upload'
 import { Avatar } from './issue-badges'
 import type { ProjectView } from '../server/domain/projects'
 type Entry = NonNullable<ProjectView['detail']>['history'][number]
+// Unsent comments by issue. Opening another issue or the full page must not lose them.
+// The panel and the full page share them, also while one of them is still sending.
+type Draft = { text: string; pending?: boolean }
+const drafts = new Map<string, Draft>()
+const listeners = new Set<() => void>()
+const noDraft: Draft = { text: '' }
+function setDraft(issueId: string, draft: Draft) {
+  drafts.set(issueId, draft)
+  for (const listener of listeners) listener()
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
 const sources = { mcp: 'MCP', api_key: 'API key', connector: 'Connector' }
 export function Activity() {
   const { view, send, account } = useProject()
   const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
   const now = useNow()
   const hash = useRouterState({ select: (s) => s.location.hash })
   const detailId = view?.detail?.issueId
+  const { text, pending } = useSyncExternalStore(
+    subscribe,
+    useCallback(() => (detailId && drafts.get(detailId)) || noDraft, [detailId]),
+    () => noDraft,
+  )
   useEffect(() => {
     if (hash.startsWith('comment-'))
       document.getElementById(hash)?.scrollIntoView({ block: 'center' })
   }, [hash, detailId])
+  // A controlled field would lose the undo history of the browser with every letter.
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const field = form.current?.querySelector('textarea')
+    if (field && field.value !== text) field.value = text
+  }, [text, detailId])
   if (!view?.current || !view.detail) return null
   const { issueId, history, comments } = view.detail
   const projectId = view.current.id
@@ -80,7 +104,50 @@ export function Activity() {
   return (
     <section>
       <h2 className="mb-3 text-[13px] font-medium text-subtle">Activity</h2>
-      <div className="mb-5 grid gap-4">
+      {/* The newest entry comes first, so the answer belongs above it. */}
+      <form
+        ref={form}
+        className="grid gap-2 rounded-xl border bg-card p-3 shadow-xs"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          const body = text.trim()
+          if (!body || pending) return
+          setDraft(issueId, { text, pending: true })
+          setError('')
+          try {
+            await send({ action: 'comment', issueId, projectId, body })
+            setDraft(issueId, noDraft)
+          } catch {
+            setDraft(issueId, { text })
+            setError('Could not post your comment. Please try again.')
+          }
+        }}
+      >
+        <Label htmlFor="comment" className="text-xs">
+          Comment
+        </Label>
+        <MarkdownTextarea
+          id="comment"
+          name="body"
+          placeholder="Write a comment in Markdown…"
+          rows={2}
+          onChange={(e) => setDraft(issueId, { text: e.target.value, pending })}
+          className="resize-y"
+          required
+          disabled={pending}
+          actions={
+            <Button type="submit" size="sm" disabled={pending}>
+              Post comment
+            </Button>
+          }
+        />
+        {error && (
+          <p role="alert" className="text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
+      <div className="mt-4 grid gap-3 empty:hidden">
         {history
           .slice()
           .reverse()
@@ -131,48 +198,6 @@ export function Activity() {
             )
           })}
       </div>
-      <form
-        className="grid gap-2 rounded-xl border bg-card p-3 shadow-xs"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          const form = e.currentTarget
-          const body = String(new FormData(form).get('body')).trim()
-          if (!body) return
-          setPending(true)
-          setError('')
-          try {
-            await send({ action: 'comment', issueId, projectId, body })
-            form.reset()
-          } catch {
-            setError('Could not post your comment. Please try again.')
-          } finally {
-            setPending(false)
-          }
-        }}
-      >
-        <Label htmlFor="comment" className="text-xs">
-          Comment
-        </Label>
-        <MarkdownTextarea
-          id="comment"
-          name="body"
-          placeholder="Write a comment in Markdown…"
-          rows={3}
-          className="resize-y"
-          required
-          disabled={pending}
-          actions={
-            <Button type="submit" size="sm" disabled={pending}>
-              Post comment
-            </Button>
-          }
-        />
-        {error && (
-          <p role="alert" className="text-destructive">
-            {error}
-          </p>
-        )}
-      </form>
     </section>
   )
 }
