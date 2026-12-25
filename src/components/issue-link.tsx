@@ -1,7 +1,7 @@
 import { Link, useSearch } from '@tanstack/react-router'
 import type { ComponentProps, ReactNode } from 'react'
 
-type Props = Pick<ComponentProps<'a'>, 'className' | 'aria-label' | 'onClick'> & {
+type Props = Pick<ComponentProps<'a'>, 'className' | 'aria-label' | 'onClick' | 'onMouseDown'> & {
   projectId: string
   issueId: string
   hash?: string

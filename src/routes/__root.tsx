@@ -2,6 +2,7 @@ import { ErrorPage } from '../components/error-page'
 import { useEffect } from 'react'
 import { HeadContent, Scripts, createRootRoute, Outlet } from '@tanstack/react-router'
 import { ItemActions } from '../components/item-actions'
+import { SelectionBar } from '../components/selection-bar'
 import { ProjectProvider } from '../components/projects'
 import { SidePanel } from '../components/side-panel'
 import { Toaster } from '../components/ui/toast'
@@ -58,6 +59,7 @@ function App() {
                 </main>
                 <SidePanel />
               </div>
+              <SelectionBar />
             </ItemActions>
             <Toaster />
           </ProjectProvider>

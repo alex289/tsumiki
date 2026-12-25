@@ -12,8 +12,8 @@ import {
 import { useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { loadAccount } from '../lib/account'
-import { changeInbox, changeProject, getProject } from '../lib/project-api'
-import { projectCommand, type InboxCommand, type Command } from '../lib/project'
+import { changeInbox, changeItems, changeProject, getProject } from '../lib/project-api'
+import { projectCommand, type InboxCommand, type Command, type ItemCommand } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
 import type { Account } from '../server/domain/workspaces'
 import { IconImage } from './icon-image'
@@ -38,6 +38,8 @@ type ProjectContextValue = {
   reload: () => Promise<void>
   notify: (command: InboxCommand) => Promise<void>
   send: (command: Command) => Promise<string>
+  // Saves changes to several items together, or none of them.
+  sendAll: (commands: ItemCommand[]) => Promise<void>
   saveDocumentRef: React.RefObject<(() => Promise<boolean>) | null>
   createProject: () => void
 }
@@ -131,6 +133,11 @@ export function ProjectProvider({ account, children }: { account: Account; child
     await reload()
     return result.id
   }
+  async function sendAll(commands: ItemCommand[]) {
+    const result = await changeItems({ data: { workspaceId, commands } })
+    if (result.error) throw new Error(result.error)
+    await reload()
+  }
   return (
     <ProjectContext
       value={{
@@ -138,6 +145,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
         view,
         shell,
         send,
+        sendAll,
         notify,
         reload,
         saveDocumentRef,

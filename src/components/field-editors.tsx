@@ -104,13 +104,14 @@ export function EffortEditor({ item, save, close }: EditorProps) {
 export function LabelEditor({
   item,
   labels,
-  selected,
+  checked,
   onChange,
 }: {
   item: Item
   labels: ProjectView['labels']
-  selected: string[]
-  onChange: (ids: string[]) => void
+  // Of several items, only some may have a label.
+  checked: (id: string) => boolean | 'some'
+  onChange: (id: string, on: boolean) => void
 }) {
   const [creating, setCreating] = useState(false)
   // New labels appear at once, before the next reload delivers them.
@@ -127,12 +128,9 @@ export function LabelEditor({
               className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-1.5 font-normal hover:bg-accent md:min-h-8"
             >
               <Checkbox
-                checked={selected.includes(label.id)}
-                onCheckedChange={(checked) =>
-                  onChange(
-                    checked ? [...selected, label.id] : selected.filter((id) => id !== label.id),
-                  )
-                }
+                checked={checked(label.id) === true}
+                indeterminate={checked(label.id) === 'some'}
+                onCheckedChange={(on) => onChange(label.id, on)}
               />
               <span
                 aria-hidden
@@ -153,7 +151,7 @@ export function LabelEditor({
             done={(label) => {
               setCreating(false)
               setCreated([...created, label])
-              onChange([...selected, label.id])
+              onChange(label.id, true)
             }}
           />
         ) : (

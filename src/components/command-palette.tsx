@@ -20,12 +20,14 @@ import {
   SquareCheck,
   SunMoon,
   Keyboard,
+  ListChecks,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { searchContent } from '../lib/search-api'
 import type { SearchHit } from '../server/domain/search'
-import { fieldKeys, isClosed, rowOf, useItemActions, type Item } from './item-actions'
+import { fieldKeys, isClosed, useItemActions, type Item } from './item-actions'
+import { rowOf, useSelection } from './selection'
 import { ProjectTile, useProject, useProjectTarget } from './projects'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
@@ -77,7 +79,8 @@ export function CommandPalette({
   const { account, shell } = useProject()
   const projectTarget = useProjectTarget()
   const { issue: page, peek, todo } = useSearch({ from: '__root__' })
-  const { complete, locked, openMenu, statusesOf } = useItemActions()
+  const { complete, completion, locked, openMenu, statusesOf } = useItemActions()
+  const { active, possible, chosen, start } = useSelection()
   const navigate = useNavigate()
   const workspaceId = account.active.id
   const input = useRef<HTMLInputElement>(null)
@@ -164,7 +167,29 @@ export function CommandPalette({
 
   const project = shell?.current
   const actions: Option[] = []
-  if (item && !locked(item)) {
+  // The actions apply to the selected rows, or else to the item that is open or focused.
+  if (chosen.length) {
+    const { closed, changed } = completion(chosen)
+    if (changed.length)
+      actions.push({
+        id: 'complete',
+        label: closed ? 'Reopen' : 'Mark as done',
+        icon: icon(CircleCheck),
+        keys: 'X',
+        run: () => void complete(chosen),
+      })
+    actions.push(
+      ...fields
+        .filter(({ field }) => field !== 'project' || chosen.some((i) => !i.projectId))
+        .map(({ field, label, icon: Icon }) => ({
+          id: field,
+          label,
+          icon: icon(Icon),
+          keys: fieldKeys[field],
+          run: () => openMenu(field, chosen),
+        })),
+    )
+  } else if (!active && item && !locked(item)) {
     if (!locked(item, item.projectId ? 'status' : undefined))
       actions.push({
         id: 'complete',
@@ -191,7 +216,11 @@ export function CommandPalette({
   }
   const groups: Group[] = [
     {
-      label: item ? (item.key ? item.key + ' · ' : '') + item.title : '',
+      label: chosen.length
+        ? chosen.length + ' selected'
+        : item
+          ? (item.key ? item.key + ' · ' : '') + item.title
+          : '',
       items: actions,
     },
     {
@@ -253,6 +282,17 @@ export function CommandPalette({
     {
       label: 'Preferences',
       items: [
+        ...(possible
+          ? [
+              {
+                id: 'select',
+                label: 'Select several items',
+                icon: icon(ListChecks),
+                keys: 'V',
+                run: start,
+              },
+            ]
+          : []),
         {
           id: 'theme',
           label: 'Toggle dark mode',

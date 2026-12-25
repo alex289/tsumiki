@@ -30,5 +30,8 @@ export async function register(page: Page, email: string, url = '/') {
     page.getByRole('heading', { name: url === '/' ? 'My work' : 'Workspace invitation' }),
   ).toBeVisible({ timeout: 15000 })
   if (url === '/')
-    await expect(page.getByRole('button', { name: 'New issue or todo' })).toBeEnabled()
+    // The page is only interactive once a cold development server has compiled its scripts.
+    await expect(page.getByRole('button', { name: 'New issue or todo' })).toBeEnabled({
+      timeout: 15000,
+    })
 }

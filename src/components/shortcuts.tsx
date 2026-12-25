@@ -35,6 +35,16 @@ const groups = [
       ['Esc', 'Close details'],
     ],
   },
+  {
+    // Every shortcut for one item then changes all selected ones.
+    title: 'Several items in a list',
+    keys: [
+      ['V', 'Select the row'],
+      ['⇧ J / ⇧ K', 'Select the next / previous row too'],
+      ['⇧ Click', 'Select everything up to a row'],
+      ['Esc', 'Clear the selection'],
+    ],
+  },
 ]
 
 export function Shortcuts({ close }: { close: () => void }) {

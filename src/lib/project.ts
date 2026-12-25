@@ -55,10 +55,44 @@ export const todoFields = issueFields
     recurrence: z.enum(frequencies).nullable().optional(),
   })
 const projectName = z.string().trim().min(1).max(100)
+const moveTodo = z.strictObject({ action: z.literal('moveTodo'), issueId: id, projectId: id })
+const itemChange = {
+  // Adds and removes single labels, so labels that someone else sets meanwhile are kept.
+  labels: z.strictObject({ add: z.array(id), remove: z.array(id) }).optional(),
+  // The values an undo wants to replace. If others are found, someone changed the item since.
+  expected: todoFields
+    .pick({
+      priority: true,
+      effort: true,
+      assigneeId: true,
+      dueDate: true,
+      dueAt: true,
+      done: true,
+      recurrence: true,
+    })
+    .extend({ statusId: id.optional() })
+    .optional(),
+}
+const editTodo = z.strictObject({
+  action: z.literal('editTodo'),
+  issueId: id,
+  fields: todoFields,
+  ...itemChange,
+})
+const update = z.strictObject({
+  action: z.literal('update'),
+  projectId: id,
+  issueId: id,
+  fields: issueFields.partial(),
+  beforeId: id.nullable().optional(),
+  // Puts the issue back at an earlier position of the target status.
+  rank: z.string().min(1).max(500).optional(),
+  ...itemChange,
+})
 export const projectCommand = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('moveTodo'), issueId: id, projectId: id }),
+  moveTodo,
   z.strictObject({ action: z.literal('todo'), fields: todoFields.required({ title: true }) }),
-  z.strictObject({ action: z.literal('editTodo'), issueId: id, fields: todoFields }),
+  editTodo,
   z.strictObject({
     action: z.literal('comment'),
     issueId: id,
@@ -86,13 +120,7 @@ export const projectCommand = z.discriminatedUnion('action', [
     // Without a status, the issue starts in the first Todo status of its project.
     fields: issueFields.extend({ statusId: id.optional() }),
   }),
-  z.strictObject({
-    action: z.literal('update'),
-    projectId: id,
-    issueId: id,
-    fields: issueFields.partial(),
-    beforeId: id.nullable().optional(),
-  }),
+  update,
   z.strictObject({
     action: z.literal('status'),
     projectId: id,
@@ -115,6 +143,16 @@ export const projectCommand = z.discriminatedUnion('action', [
 ])
 export const projectRequest = z.strictObject({ workspaceId: id, command: projectCommand })
 export type Command = z.infer<typeof projectCommand>
+// Changes to several items that are saved together or not at all.
+export const batchLimit = 500
+export const batchRequest = z.strictObject({
+  workspaceId: id,
+  commands: z
+    .array(z.discriminatedUnion('action', [update, editTodo, moveTodo]))
+    .min(1)
+    .max(batchLimit),
+})
+export type ItemCommand = z.infer<typeof batchRequest>['commands'][number]
 export type ProjectQuery = z.infer<typeof projectQuery>
 
 export const pinCommand = z.strictObject({

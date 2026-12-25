@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Bell, Repeat2 } from 'lucide-react'
+import type { MouseEvent, ReactNode } from 'react'
+import { Bell, ListChecks, Repeat2 } from 'lucide-react'
 import { useHydrated, useSearch } from '@tanstack/react-router'
 import { dueLabel } from '../lib/dates'
 import { cn } from '../lib/utils'
@@ -8,6 +8,8 @@ import { useItemActions, type Field, type Item } from './item-actions'
 import { IssueLink, TodoLink } from './issue-link'
 import { ProjectTile, useProject } from './projects'
 import type { Status } from './issue-badges'
+import { useSelection } from './selection'
+import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 
 // A value in a row that opens the menu of its field.
@@ -28,6 +30,7 @@ function Cell({
   children: ReactNode
 }) {
   const { locked, openMenu } = useItemActions()
+  const { active } = useSelection()
   const hydrated = useHydrated()
   const reason = locked(item, field)
   return (
@@ -37,7 +40,7 @@ function Cell({
       tabIndex={-1}
       aria-label={label + ' of ' + (item.key ?? item.title) + ': ' + value}
       title={reason ?? label}
-      disabled={!hydrated || !!reason}
+      disabled={!hydrated || active || !!reason}
       className={cn(
         // On touch screens the target is higher than what is visible.
         'relative h-7 rounded-md px-1 enabled:hover:bg-border disabled:cursor-default pointer-coarse:before:absolute pointer-coarse:before:-inset-x-1 pointer-coarse:before:-inset-y-2',
@@ -83,6 +86,8 @@ export function ItemRow({
   const { account } = useProject()
   const { complete, locked, openMenu } = useItemActions()
   const { peek, todo } = useSearch({ from: '__root__' })
+  const { active, has, toggle, extend } = useSelection()
+  const selected = active && !open && has(item.id)
   const hydrated = useHydrated()
   const due = dueLabel(item, account.timeZone, today)
   const tile = !!item.projectId && item.workspaceId === account.active.id
@@ -102,7 +107,21 @@ export function ItemRow({
   const link = {
     'data-item': item.id,
     'aria-label': (item.key ? item.key + ' ' : '') + item.title,
+    // Shift with a click would select text or open a window.
+    onMouseDown: (e: MouseEvent) => {
+      if (e.shiftKey) e.preventDefault()
+    },
+    onClick(e: MouseEvent<HTMLElement>) {
+      // Enter still opens the details while rows are being selected.
+      if (!e.detail || !(active || e.shiftKey)) return void (e.isDefaultPrevented() || open?.())
+      e.preventDefault()
+      if (open) return
+      e.currentTarget.focus({ preventScroll: true })
+      if (e.shiftKey) extend(item.id, peek ?? todo)
+      else toggle(item.id)
+    },
     className: cn(
+      active && 'after:absolute after:inset-0 after:z-1',
       'flex min-w-0 flex-1 items-center gap-2.5 self-stretch scroll-mt-10 scroll-mb-2 py-1.5 text-left font-medium outline-none',
       item.completedAt && 'font-normal',
     ),
@@ -111,10 +130,24 @@ export function ItemRow({
     <li
       className={cn(
         'flex min-h-9 items-center gap-2 pr-3.5 pl-2 transition-colors last:rounded-b-xl md:pointer-coarse:min-h-11 hover:bg-foreground/3 has-[[data-item]:focus-visible]:bg-foreground/5 has-[[data-item]:focus-visible]:ring-2 has-[[data-item]:focus-visible]:ring-brand/60 has-[[data-item]:focus-visible]:ring-inset max-md:min-h-12 max-md:pr-3 max-md:pl-1.5',
-        (peek === item.id || todo === item.id) && 'bg-brand/8 hover:bg-brand/8',
+        (selected || (!active && (peek === item.id || todo === item.id))) &&
+          'bg-brand/8 hover:bg-brand/8',
+        active && 'relative',
       )}
     >
-      {item.projectId ? (
+      {active ? (
+        <span className="z-2 grid size-7 shrink-0 place-items-center">
+          <Checkbox
+            aria-label={'Select ' + (item.key ? item.key + ' ' : '') + item.title}
+            title={open ? 'Open this item to switch to its workspace first.' : undefined}
+            checked={selected}
+            disabled={!!open}
+            onCheckedChange={(_, { event }) =>
+              'shiftKey' in event && event.shiftKey ? extend(item.id) : toggle(item.id)
+            }
+          />
+        </span>
+      ) : item.projectId ? (
         <button
           type="button"
           className="relative grid size-7 shrink-0 place-items-center rounded-md hover:bg-border disabled:cursor-default pointer-coarse:before:absolute pointer-coarse:before:-inset-2"
@@ -151,7 +184,7 @@ export function ItemRow({
         </span>
       )}
       {open ? (
-        <button type="button" onClick={open} data-away="" {...link}>
+        <button type="button" data-away="" {...link}>
           {title}
         </button>
       ) : item.projectId ? (
@@ -223,21 +256,25 @@ export const group = '@container min-w-0 rounded-xl border bg-card shadow-xs'
 export function GroupTitle({
   count,
   tone,
+  lead,
+  action,
   children,
 }: {
   count: number
   tone?: string
+  // Before and after the title, but not part of its name.
+  lead?: ReactNode
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
-    <h2
-      className={cn(
-        'sticky top-0 z-1 flex items-center gap-2 rounded-t-xl bg-card px-4 py-2 text-[13px] font-medium max-md:px-3.5',
-        tone,
-      )}
-    >
-      {children} <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
-    </h2>
+    <div className="sticky top-0 z-3 flex h-9 items-center gap-2 rounded-t-xl bg-card pr-2 pl-4 max-md:pl-3.5">
+      {lead}
+      <h2 className={cn('flex items-center gap-2 text-[13px] font-medium', tone)}>
+        {children} <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+      </h2>
+      {action}
+    </div>
   )
 }
 
@@ -262,33 +299,66 @@ export function Columns({ children }: { children: ReactNode[][] }) {
 
 export function ItemGroup({
   title,
-  count,
+  items,
   icon,
   tone,
   collapsed,
   children,
 }: {
   title: string
-  count: number
+  items: Item[]
   icon?: ReactNode
   tone?: string
   collapsed?: boolean
   children: ReactNode
 }) {
+  const { account } = useProject()
+  const { active, has, set, start } = useSelection()
+  const hydrated = useHydrated()
+  const own = items.filter((i) => i.workspaceId === account.active.id).map((i) => i.id)
+  const count = own.filter(has).length
   const list = <ul className="grid grid-cols-1 divide-y border-t">{children}</ul>
+  const all = active && !!own.length && (
+    <Checkbox
+      aria-label={'Select all in ' + title}
+      checked={count === own.length}
+      indeterminate={count > 0 && count < own.length}
+      onCheckedChange={(on) => set(own, on)}
+    />
+  )
+  const select = !active && !!own.length && (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={'Select items in ' + title}
+      title="Select several items (V)"
+      disabled={!hydrated}
+      className="ml-auto text-subtle opacity-0 group-hover/items:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      onClick={start}
+    >
+      <ListChecks />
+    </Button>
+  )
   if (collapsed)
     return (
-      <details data-group={title} className={group}>
-        <summary className="cursor-pointer rounded-xl px-4 py-2 text-[13px] font-medium text-subtle transition-colors hover:bg-foreground/3 max-md:px-3.5">
-          {title} · {count}
-        </summary>
-        {list}
-      </details>
+      <div className={cn(group, 'group/items relative')}>
+        {/* Beside the title, but not part of the control that opens the group. */}
+        <div className="absolute top-0 right-2 z-1 hidden h-9 items-center px-1 group-has-[details[open]]/items:flex">
+          {all}
+          {select}
+        </div>
+        <details data-group={title}>
+          <summary className="cursor-pointer rounded-xl px-4 py-2 text-[13px] font-medium text-subtle transition-colors hover:bg-foreground/3 max-md:px-3.5">
+            {title} · {items.length}
+          </summary>
+          {list}
+        </details>
+      </div>
     )
   return (
-    <section data-group={title} className={group}>
-      <GroupTitle tone={tone} count={count}>
-        {icon}
+    <section data-group={title} className={cn(group, 'group/items')}>
+      <GroupTitle tone={tone} count={items.length} lead={all} action={select}>
+        {!active && icon}
         {title}
       </GroupTitle>
       {list}

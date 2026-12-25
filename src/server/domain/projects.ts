@@ -11,9 +11,14 @@ import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
-import { and, count, eq, getTableColumns, notInArray } from 'drizzle-orm'
-import { file, project, status, issue, externalReference, sketch } from '../db/schema'
-import { defaultStatuses, type Command, type ProjectQuery } from '../../lib/project'
+import { and, count, eq, getTableColumns, isNull, notInArray } from 'drizzle-orm'
+import { file, project, status, issue, issueLabel, externalReference, sketch } from '../db/schema'
+import {
+  defaultStatuses,
+  type Command,
+  type ItemCommand,
+  type ProjectQuery,
+} from '../../lib/project'
 import {
   accessibleIds,
   type Context,
@@ -139,30 +144,90 @@ export async function projectAction(
   const grant = await access(ctx, workspaceId)
   return applyProjectAction(ctx.db, grant, command, origin)
 }
+// Either every change is saved or none, so a list is never left half changed.
+export async function projectBatch(
+  ctx: Context,
+  workspaceId: string,
+  commands: ItemCommand[],
+  origin: Origin = { source: 'ui' },
+) {
+  const grant = await access(ctx, workspaceId)
+  ctx.db.transaction((tx) => {
+    for (const command of commands) runCommand(tx, grant, command, origin)
+  })
+  publishChange(ctx.db, workspaceId)
+}
 export function applyProjectAction(
   db: Context['db'],
   grant: ProjectAccess,
   command: Command,
   origin: Origin,
 ) {
-  const { workspaceId } = grant
-  const id = db.transaction((tx) => {
-    const entityId = recordChange(tx, grant, command, origin, () =>
-      applyCommand(tx, grant, command),
-    )
-    if ((command.action === 'editTodo' || command.action === 'todo') && command.fields.done)
-      repeatTodo(tx, grant, entityId, origin)
-    if (command.action === 'comment')
-      indexLinks(tx, workspaceId, command.projectId, 'comment', entityId, command.body)
-    if (
-      (command.action === 'issue' || command.action === 'update') &&
-      command.fields.body !== undefined
-    )
-      indexLinks(tx, workspaceId, command.projectId, 'issue', entityId, command.fields.body)
-    return entityId
-  })
-  publishChange(db, workspaceId)
+  const id = db.transaction((tx) => runCommand(tx, grant, command, origin))
+  publishChange(db, grant.workspaceId)
   return id
+}
+
+function runCommand(tx: Tx, grant: ProjectAccess, requested: Command, origin: Origin) {
+  const { workspaceId } = grant
+  const command =
+    requested.action === 'update' || requested.action === 'editTodo'
+      ? resolveChange(tx, grant, requested)
+      : requested
+  const entityId = recordChange(tx, grant, command, origin, () => applyCommand(tx, grant, command))
+  if ((command.action === 'editTodo' || command.action === 'todo') && command.fields.done)
+    repeatTodo(tx, grant, entityId, origin)
+  if (command.action === 'comment')
+    indexLinks(tx, workspaceId, command.projectId, 'comment', entityId, command.body)
+  if (
+    (command.action === 'issue' || command.action === 'update') &&
+    command.fields.body !== undefined
+  )
+    indexLinks(tx, workspaceId, command.projectId, 'issue', entityId, command.fields.body)
+  return entityId
+}
+
+// Compares and merges with what is stored now, inside the transaction that saves the change.
+function resolveChange<T extends Extract<Command, { action: 'update' | 'editTodo' }>>(
+  tx: Tx,
+  { workspaceId }: ProjectAccess,
+  command: T,
+): T {
+  const { expected, labels } = command
+  if (!expected && !labels) return command
+  const item = tx
+    .select()
+    .from(issue)
+    .where(
+      and(
+        eq(issue.workspaceId, workspaceId),
+        command.action === 'update'
+          ? eq(issue.projectId, command.projectId)
+          : isNull(issue.projectId),
+        eq(issue.id, command.issueId),
+      ),
+    )
+    .get()
+  if (!item)
+    throw new WorkspaceError(command.action === 'update' ? 'Issue not found.' : 'Todo not found.')
+  const now = { ...item, done: !!item.completedAt }
+  for (const [key, value] of Object.entries(expected ?? {}))
+    if (JSON.stringify(value) !== JSON.stringify(now[key as keyof typeof now]))
+      throw new WorkspaceError(
+        (item.key ?? '“' + item.title + '”') + ' has changed since. Nothing was undone.',
+      )
+  if (!labels) return command
+  const labelIds = new Set(
+    tx
+      .select({ id: issueLabel.labelId })
+      .from(issueLabel)
+      .where(and(eq(issueLabel.workspaceId, workspaceId), eq(issueLabel.issueId, item.id)))
+      .all()
+      .map((row) => row.id),
+  )
+  for (const id of labels.add) labelIds.add(id)
+  for (const id of labels.remove) labelIds.delete(id)
+  return { ...command, fields: { ...command.fields, labelIds: [...labelIds] } }
 }
 
 function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {

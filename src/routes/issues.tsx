@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { List } from 'lucide-react'
+import { useMemo } from 'react'
 import { useFilters } from '../components/filters'
 import { Labels, StatusIcon, type Status } from '../components/issue-badges'
 import { IssueDetail } from '../components/issue-detail'
@@ -7,6 +8,7 @@ import { useItems } from '../components/item-actions'
 import { Columns, ItemGroup, ItemRow } from '../components/item-row'
 import { EmptyState, ProjectPage } from '../components/page'
 import { ProjectStart, useProject } from '../components/projects'
+import { useSelectable } from '../components/selection'
 import { ProjectSettings } from '../components/project-settings'
 import { useNow } from '../components/use-now'
 import { local, todoGroup } from '../lib/dates'
@@ -20,6 +22,13 @@ function IssueList() {
   const { view, account } = useProject()
   const { views, toggle, panel, issues } = useFilters('list')
   useItems(view?.issues, view?.statuses, view?.labels, view?.current?.effortMode)
+  // The filters return a new array each time, although the issues are the same.
+  const shown = issues.map((i) => i.id).join()
+  const rows = useMemo(
+    () => view?.issues.filter((i) => shown.split(',').includes(i.id)),
+    [view?.issues, shown],
+  )
+  useSelectable(rows)
   const now = useNow()
   const zone = account.timeZone
   const today = local(now, zone).toPlainDate().toString()
@@ -32,7 +41,7 @@ function IssueList() {
       <ItemGroup
         key={status.id}
         title={status.name}
-        count={rows.length}
+        items={rows}
         icon={<StatusIcon status={status} />}
         // A list of closed issues alone would look empty when it starts collapsed.
         collapsed={closed && rows.length < issues.length}
@@ -76,7 +85,7 @@ function IssueList() {
                 : 'No issues yet. Press C to create one.'}
             </EmptyState>
           ) : (
-            <div className="@container/page p-3 md:p-4">
+            <div className="@container/page p-3 md:p-4 [body:has(#selection-bar)_&]:pb-24">
               <Columns>
                 {[
                   // Work that is waiting, and next to it work that has started.

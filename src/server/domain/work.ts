@@ -96,6 +96,18 @@ export function workView(db: Database, grant: ProjectAccess) {
   )
   return {
     items: [...issues, ...todos],
+    // Everything these items can be labelled with.
+    labels: db
+      .select()
+      .from(label)
+      .where(
+        and(
+          inArray(label.workspaceId, ids),
+          or(isNull(label.projectId), inArray(label.projectId, projectIds)),
+        ),
+      )
+      .orderBy(label.name)
+      .all(),
     statuses: db
       .select()
       .from(status)

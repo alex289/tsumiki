@@ -5,6 +5,7 @@ import { WorkHeader } from '../components/work-header'
 import { LabelChip } from '../components/issue-badges'
 import { Columns, ItemGroup, ItemRow } from '../components/item-row'
 import { ListSkeleton } from '../components/ui/skeleton'
+import { useSelectable } from '../components/selection'
 import { useItems } from '../components/item-actions'
 import { EmptyState } from '../components/page'
 import { useProject } from '../components/projects'
@@ -28,7 +29,12 @@ function MyWork() {
   const zone = account.timeZone
   const today = local(now, zone).toPlainDate().toString()
   const work = view?.work
-  useItems(work?.items, work?.statuses)
+  useItems(work?.items, work?.statuses, work?.labels)
+  const own = useMemo(
+    () => work?.items.filter((i) => i.workspaceId === account.active.id),
+    [work, account.active.id],
+  )
+  useSelectable(own)
   const groups = useMemo(() => {
     const result = new Map<string, NonNullable<typeof work>['items']>()
     for (const item of work?.items ?? []) {
@@ -58,7 +64,7 @@ function MyWork() {
       <ItemGroup
         key={name}
         title={name}
-        count={rows.length}
+        items={rows}
         tone={name === 'Overdue' ? 'text-destructive' : undefined}
         collapsed={name === 'Completed' || name === 'Assigned to others'}
       >
@@ -100,7 +106,7 @@ function MyWork() {
     )
   }
   return (
-    <div className="@container/page grid grid-cols-1 gap-3 p-3 md:p-4">
+    <div className="@container/page grid grid-cols-1 gap-3 p-3 md:p-4 [body:has(#selection-bar)_&]:pb-24">
       <WorkHeader
         date={now.toLocaleDateString('en-GB', {
           weekday: 'long',
