@@ -282,7 +282,7 @@ test('a save conflict offers both versions instead of dropping the draft', async
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('a long document is rendered once its text proves harmless', async ({ page }) => {
+test('a long document is rendered once its text proves harmless @build', async ({ page }) => {
   await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
   const editor = await createDoc(page, 'Long')

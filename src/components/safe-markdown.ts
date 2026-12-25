@@ -21,9 +21,11 @@ function answer(worker: Worker, limit: number) {
 }
 // Downloading the worker may take a while and says nothing about the text.
 async function load() {
-  const url = new URL('../lib/markdown-worker.ts', import.meta.url)
   for (let delay = 2000; ; delay = Math.min(delay * 2, 60000)) {
-    const worker = new Worker(url, { type: 'module' })
+    // Vite only bundles the worker when the URL is written inside this call.
+    const worker = new Worker(new URL('../lib/markdown-worker.ts', import.meta.url), {
+      type: 'module',
+    })
     if (await answer(worker, loadLimit)) return worker
     worker.terminate()
     await new Promise((resolve) => window.setTimeout(resolve, delay))
