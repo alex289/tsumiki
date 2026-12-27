@@ -3,12 +3,18 @@ import {
   arrayBufferToBase64Url,
   browserNotificationHref,
   browserNotificationPath,
+  clearPendingPushSignOutCleanup,
   formatBrowserNotification,
+  hasPendingPushSignOutCleanup,
   isNotificationShown,
   keysMatch,
   markNotificationShown,
+  markPendingPushSignOutCleanup,
   resetShownNotifications,
   serializePushSubscription,
+  setPushOptInUser,
+  subscribeToPush,
+  unsubscribeBrowserPush,
   urlBase64ToUint8Array,
   type BrowserNotificationEntry,
 } from './browser-notifications'
@@ -215,5 +221,165 @@ describe('web push key encoding', () => {
     expect(keysMatch(bytes.buffer, encoded)).toBe(true)
     expect(keysMatch(auth.buffer, encoded)).toBe(false)
     expect(keysMatch(null, encoded)).toBe(false)
+  })
+})
+
+describe('push resubscription and sign-out cleanup helpers', () => {
+  const originalWindow = globalThis.window
+  const originalNavigator = globalThis.navigator
+
+  function installMockBrowser(options: {
+    unsubscribeImpl: () => Promise<boolean>
+    subscribeEndpoint: string
+    vapidBytes: Uint8Array
+    p256dh: Uint8Array
+    auth: Uint8Array
+  }) {
+    const store = new Map<string, string>()
+    const localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    }
+    let currentSub: PushSubscription | null = {
+      endpoint: 'https://push.example.org/dead-410',
+      options: { userVisibleOnly: true, applicationServerKey: options.vapidBytes.buffer },
+      getKey: (name: PushEncryptionKeyName) =>
+        name === 'p256dh' ? options.p256dh.buffer : name === 'auth' ? options.auth.buffer : null,
+      unsubscribe: options.unsubscribeImpl,
+    } as unknown as PushSubscription
+
+    const registration = {
+      pushManager: {
+        getSubscription: async () => currentSub,
+        subscribe: async () => {
+          currentSub = {
+            endpoint: options.subscribeEndpoint,
+            options: { userVisibleOnly: true, applicationServerKey: options.vapidBytes.buffer },
+            getKey: (name: PushEncryptionKeyName) =>
+              name === 'p256dh'
+                ? options.p256dh.buffer
+                : name === 'auth'
+                  ? options.auth.buffer
+                  : null,
+            unsubscribe: async () => {
+              currentSub = null
+              return true
+            },
+          } as unknown as PushSubscription
+          return currentSub
+        },
+      },
+    }
+
+    const MockNotification = function () {} as unknown as typeof Notification
+    Object.defineProperty(MockNotification, 'permission', { value: 'granted' })
+    const mockWindow = {
+      Notification: MockNotification,
+      PushManager: function () {},
+      localStorage,
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+    }
+    const mockNavigator = {
+      userAgent: 'Mozilla/5.0',
+      platform: 'Linux',
+      maxTouchPoints: 0,
+      serviceWorker: {
+        register: async () => registration,
+        getRegistration: async () => registration,
+        ready: Promise.resolve(registration),
+      },
+    }
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: mockWindow })
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: mockNavigator })
+  }
+
+  function restoreBrowser() {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow })
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: originalNavigator })
+  }
+
+  test('N-1: forceResubscribe unsubscribes dead 410 endpoint and mints a fresh one', async () => {
+    const vapid = new Uint8Array(65).fill(1)
+    vapid[0] = 0x04
+    const p256dh = new Uint8Array(65).fill(2)
+    p256dh[0] = 0x04
+    const auth = new Uint8Array(16).fill(3)
+    const vapidB64 = arrayBufferToBase64Url(vapid.buffer)
+    let unsubscribed = 0
+
+    try {
+      installMockBrowser({
+        vapidBytes: vapid,
+        p256dh,
+        auth,
+        subscribeEndpoint: 'https://push.example.org/fresh-endpoint',
+        unsubscribeImpl: async () => {
+          unsubscribed++
+          return true
+        },
+      })
+      const fresh = await subscribeToPush(vapidB64, { forceResubscribe: true })
+      expect(unsubscribed).toBe(1)
+      expect(fresh?.endpoint).toBe('https://push.example.org/fresh-endpoint')
+
+      // If unsubscribe rejects under forceResubscribe, return null rather than re-registering dead endpoint.
+      installMockBrowser({
+        vapidBytes: vapid,
+        p256dh,
+        auth,
+        subscribeEndpoint: 'https://push.example.org/unreachable',
+        unsubscribeImpl: async () => {
+          throw new Error('push service unavailable')
+        },
+      })
+      expect(await subscribeToPush(vapidB64, { forceResubscribe: true })).toBeNull()
+    } finally {
+      restoreBrowser()
+    }
+  })
+
+  test('N-2: unsubscribeBrowserPush reports failures and setPushOptInUser clears stale sign-out flag', async () => {
+    const vapid = new Uint8Array(65).fill(1)
+    vapid[0] = 0x04
+    const p256dh = new Uint8Array(65).fill(2)
+    p256dh[0] = 0x04
+    const auth = new Uint8Array(16).fill(3)
+
+    try {
+      installMockBrowser({
+        vapidBytes: vapid,
+        p256dh,
+        auth,
+        subscribeEndpoint: 'https://push.example.org/new',
+        unsubscribeImpl: async () => {
+          throw new Error('network error')
+        },
+      })
+      markPendingPushSignOutCleanup()
+      const failed = await unsubscribeBrowserPush()
+      expect(failed.ok).toBe(false)
+      expect(hasPendingPushSignOutCleanup()).toBe(true)
+
+      // Enabling push for a signed-in user clears any stale sign-out cleanup flag.
+      setPushOptInUser('user-1')
+      expect(hasPendingPushSignOutCleanup()).toBe(false)
+
+      // Successful unsubscribe reports ok: true.
+      installMockBrowser({
+        vapidBytes: vapid,
+        p256dh,
+        auth,
+        subscribeEndpoint: 'https://push.example.org/new',
+        unsubscribeImpl: async () => true,
+      })
+      markPendingPushSignOutCleanup()
+      const succeeded = await unsubscribeBrowserPush()
+      expect(succeeded.ok).toBe(true)
+      clearPendingPushSignOutCleanup()
+      expect(hasPendingPushSignOutCleanup()).toBe(false)
+    } finally {
+      restoreBrowser()
+    }
   })
 })

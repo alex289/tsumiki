@@ -21,7 +21,7 @@ import {
   closeDisplayedNotifications,
   hasPendingPushSignOutCleanup,
   markPendingPushSignOutCleanup,
-  unsubscribeFromPush,
+  unsubscribeBrowserPush,
 } from '../lib/browser-notifications'
 import { inviteSchema, type Invite } from '../lib/workspace'
 import { updateAccount, type loadAccount } from '../lib/account'
@@ -47,8 +47,10 @@ export async function signOutAccount(): Promise<boolean> {
   markPendingPushSignOutCleanup()
   await Promise.race([
     Promise.all([
-      unsubscribeFromPush()
-        .then(() => clearPendingPushSignOutCleanup())
+      unsubscribeBrowserPush()
+        .then((result) => {
+          if (result.ok) clearPendingPushSignOutCleanup()
+        })
         .catch(() => null),
       closeDisplayedNotifications().catch(() => {}),
     ]),
@@ -62,8 +64,10 @@ export function AccountAccess({ view, children }: { view: View; children: React.
   useEffect(() => {
     if (view.account || !hasPendingPushSignOutCleanup()) return
     void Promise.all([
-      unsubscribeFromPush()
-        .then(() => clearPendingPushSignOutCleanup())
+      unsubscribeBrowserPush()
+        .then((result) => {
+          if (result.ok) clearPendingPushSignOutCleanup()
+        })
         .catch(() => null),
       closeDisplayedNotifications().catch(() => {}),
     ])

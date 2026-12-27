@@ -275,10 +275,13 @@ function useBrowserNotifications(workspaceId: string, userId: string) {
         return
       }
       if (optedInSameUser && browserNotificationPermission() === 'granted') {
-        // Same user after pushsubscriptionchange, VAPID rotation, or re-login: re-register cleanly.
-        const fresh = await subscribeToPush(status.publicKey).catch(() => null)
+        // Same user after 410, pushsubscriptionchange, VAPID rotation, or re-login:
+        // force a fresh browser subscription so a dead 410 endpoint is never re-registered (N-1).
+        const fresh = await subscribeToPush(status.publicKey, { forceResubscribe: true }).catch(
+          () => null,
+        )
         if (cancelled || !fresh) {
-          if (!cancelled) setPushDeviceSubscribed(false)
+          if (!cancelled) setPushDeviceSubscribed(false, true)
           return
         }
         const saved = await managePush({
@@ -287,6 +290,7 @@ function useBrowserNotifications(workspaceId: string, userId: string) {
         if (!cancelled) {
           setPushDeviceSubscribed(
             !!(saved && !('error' in saved) && saved.registered && !saved.lastError),
+            true,
           )
         }
         return

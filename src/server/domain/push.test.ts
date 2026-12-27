@@ -7,6 +7,7 @@ import { pushDelivery, pushSubscription, session, vapidKey } from '../db/schema'
 import { readEnv } from '../env'
 import { flushPushDeliveries, pushLanes } from '../jobs/push'
 import { deliverDue } from '../jobs/reminders'
+import { workspaceStream } from './events'
 import { inboxAction } from './inbox'
 import { notificationPreferences } from './preferences'
 import { projectAction, projectView } from './projects'
@@ -955,4 +956,70 @@ test('M2: per-user subscription cap evicts oldest device and member removal drop
   }
   expect(called).toBe(0)
   expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+})
+
+test('N-5: 410 push failure notifies only the subscription owner over SSE', async () => {
+  const { instance, owner, guest, sharedWorkspaceId, projectId, todoStatusId } = await setupShared()
+  const keys = makeClientKeys()
+  const endpoint = 'http://127.0.0.1:49159/push/sse-410'
+  await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+
+  const guestAbort = new AbortController()
+  const ownerAbort = new AbortController()
+  const guestRes = await workspaceStream(guest, sharedWorkspaceId, guestAbort.signal)
+  const ownerRes = await workspaceStream(owner, sharedWorkspaceId, ownerAbort.signal)
+  const guestReader = guestRes.body!.getReader()
+  const ownerReader = ownerRes.body!.getReader()
+  const decoder = new TextDecoder()
+
+  try {
+    // Consume initial `ready` frames.
+    expect(decoder.decode((await guestReader.read()).value)).toContain('data: ready')
+    expect(decoder.decode((await ownerReader.read()).value)).toContain('data: ready')
+
+    await projectAction(owner, sharedWorkspaceId, {
+      action: 'issue',
+      projectId,
+      fields: {
+        title: 'Triggers 410 SSE notice',
+        body: 'Ping @guest@example.org',
+        statusId: todoStatusId,
+        priority: 'None',
+        effort: null,
+        assigneeId: null,
+        labelIds: [],
+      },
+    })
+    // Consume `changed` from projectAction.
+    expect(decoder.decode((await guestReader.read()).value)).toContain('data: changed')
+    expect(decoder.decode((await ownerReader.read()).value)).toContain('data: changed')
+
+    await flushPushDeliveries(
+      instance.db,
+      instance.env,
+      new Date(Date.now() + 1000),
+      async () => ({ status: 410 }),
+      undefined,
+      localHosts,
+    )
+    // Guest receives `data: push-changed` so open tabs immediately update; owner receives nothing.
+    expect(decoder.decode((await guestReader.read()).value)).toContain('data: push-changed')
+    const ownerNext = await Promise.race([
+      ownerReader.read().then((r) => decoder.decode(r.value)),
+      new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), 150)),
+    ])
+    expect(ownerNext).toBe('timeout')
+  } finally {
+    guestAbort.abort()
+    ownerAbort.abort()
+  }
 })

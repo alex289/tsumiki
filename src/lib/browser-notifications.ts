@@ -29,6 +29,7 @@ export type BrowserNotificationState = {
   permission: BrowserNotificationPermission
   enabled: boolean
   pushSubscribed: boolean
+  pushRevision: number
   active: boolean
 }
 
@@ -47,6 +48,7 @@ const preferenceListeners = new Set<() => void>()
 let fallbackEnabled: boolean | undefined
 let fallbackOptInUser: string | null = null
 let pushSubscribedState = false
+let pushRevisionState = 0
 let broadcastChannel: BroadcastChannel | null = null
 const fallbackShown = new Map<string, number>()
 
@@ -62,10 +64,9 @@ function getChannel(): BroadcastChannel | null {
       broadcastChannel.onmessage = (event) => {
         const data = event.data as { type?: string; subscribed?: boolean } | null
         if (data?.type === 'push-state' && typeof data.subscribed === 'boolean') {
-          if (pushSubscribedState !== data.subscribed) {
-            pushSubscribedState = data.subscribed
-            emitState()
-          }
+          pushSubscribedState = data.subscribed
+          pushRevisionState++
+          emitState()
         }
       }
     } catch {
@@ -157,6 +158,7 @@ export function readPushOptInUser(): string | null {
 
 export function setPushOptInUser(userId: string) {
   fallbackOptInUser = userId
+  clearPendingPushSignOutCleanup()
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(optInUserKey, userId)
@@ -194,9 +196,10 @@ export function clearPendingPushSignOutCleanup() {
   } catch {}
 }
 
-export function setPushDeviceSubscribed(subscribed: boolean) {
-  if (pushSubscribedState === subscribed) return
+export function setPushDeviceSubscribed(subscribed: boolean, forceNotify = false) {
+  if (pushSubscribedState === subscribed && !forceNotify) return
   pushSubscribedState = subscribed
+  pushRevisionState++
   try {
     getChannel()?.postMessage({ type: 'push-state', subscribed })
   } catch {}
@@ -343,19 +346,25 @@ export async function getCurrentPushSubscription(): Promise<PushSubscription | n
   }
 }
 
-export async function subscribeToPush(publicKey: string): Promise<PushSubscriptionInput | null> {
+export async function subscribeToPush(
+  publicKey: string,
+  options: { forceResubscribe?: boolean } = {},
+): Promise<PushSubscriptionInput | null> {
   if (!pushNotificationsSupported()) return null
   const registration = await readyServiceWorker()
   if (!registration?.pushManager) return null
   const existing = await registration.pushManager.getSubscription()
   if (existing) {
-    if (keysMatch(existing.options?.applicationServerKey, publicKey)) {
+    if (!options.forceResubscribe && keysMatch(existing.options?.applicationServerKey, publicKey)) {
       return serializePushSubscription(existing)
     }
-    // Resubscribe when the instance VAPID key has rotated or does not match.
+    // Resubscribe when the VAPID key rotated or the server dropped the old endpoint (410/eviction).
     try {
-      await existing.unsubscribe()
-    } catch {}
+      const removed = await existing.unsubscribe()
+      if (!removed && options.forceResubscribe) return null
+    } catch {
+      if (options.forceResubscribe) return null
+    }
   }
   const created = await registration.pushManager.subscribe({
     userVisibleOnly: true,
@@ -364,16 +373,24 @@ export async function subscribeToPush(publicKey: string): Promise<PushSubscripti
   return serializePushSubscription(created)
 }
 
-export async function unsubscribeFromPush(): Promise<string | null> {
+export async function unsubscribeBrowserPush(): Promise<{ endpoint: string | null; ok: boolean }> {
   const current = await getCurrentPushSubscription()
   if (!current) {
     setPushDeviceSubscribed(false)
-    return null
+    return { endpoint: null, ok: true }
   }
   const { endpoint } = current
   try {
-    await current.unsubscribe()
-  } catch {}
+    const ok = await current.unsubscribe()
+    if (ok) setPushDeviceSubscribed(false)
+    return { endpoint, ok }
+  } catch {
+    return { endpoint, ok: false }
+  }
+}
+
+export async function unsubscribeFromPush(): Promise<string | null> {
+  const { endpoint } = await unsubscribeBrowserPush()
   setPushDeviceSubscribed(false)
   return endpoint
 }
@@ -409,19 +426,20 @@ function getStateSnapshot(): string {
   const push = pushNotificationsSupported() ? '1' : '0'
   const ios = isIosNonStandalone() ? '1' : '0'
   const sub = pushSubscribedState ? '1' : '0'
-  return `${permission}:${enabled ? '1' : '0'}:${push}:${ios}:${sub}`
+  return `${permission}:${enabled ? '1' : '0'}:${push}:${ios}:${sub}:${pushRevisionState}`
 }
 
-const serverSnapshot = () => 'unsupported:0:0:0:0'
+const serverSnapshot = () => 'unsupported:0:0:0:0:0'
 
 export function useBrowserNotificationState(): BrowserNotificationState {
   const raw = useSyncExternalStore(subscribeState, getStateSnapshot, serverSnapshot)
-  const [permission, flag, push, ios, sub] = raw.split(':') as [
+  const [permission, flag, push, ios, sub, rev] = raw.split(':') as [
     BrowserNotificationPermission,
     '0' | '1',
     '0' | '1',
     '0' | '1',
     '0' | '1',
+    string,
   ]
   const enabled = flag === '1'
   const pushSubscribed = sub === '1'
@@ -432,6 +450,7 @@ export function useBrowserNotificationState(): BrowserNotificationState {
     permission,
     enabled,
     pushSubscribed,
+    pushRevision: Number(rev) || 0,
     active: (permission === 'granted' && enabled) || pushSubscribed,
   }
 }

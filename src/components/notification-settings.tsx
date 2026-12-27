@@ -43,6 +43,8 @@ export function NotificationSettings({
   const [pushNotice, setPushNotice] = useState<{ text: string; error?: boolean }>()
   const browser = useBrowserNotificationState()
 
+  // Load saved notification preferences only on workspace change so push status updates
+  // never overwrite unsaved checkbox edits in the form (N-4).
   useEffect(() => {
     let cancelled = false
     preferences({ data: { workspaceId } }).then(
@@ -53,6 +55,13 @@ export function NotificationSettings({
         if (!cancelled) setState('failed')
       },
     )
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId])
+
+  useEffect(() => {
+    let cancelled = false
     void (async () => {
       const current = await getCurrentPushSubscription()
       const currentEndpoint = current
@@ -91,11 +100,11 @@ export function NotificationSettings({
     return () => {
       cancelled = true
     }
-  }, [workspaceId, userId, browser.pushSubscribed])
+  }, [workspaceId, userId, browser.pushRevision])
 
   async function refreshPreferences() {
     const updated = await preferences({ data: { workspaceId } }).catch(() => null)
-    if (updated) setView(updated)
+    if (updated) setView((prev) => (prev ? { ...prev, configured: updated.configured } : updated))
   }
 
   async function enableNotifications() {
@@ -117,7 +126,9 @@ export function NotificationSettings({
         }
         if (key) {
           try {
-            const subscription = await subscribeToPush(key)
+            const subscription = await subscribeToPush(key, {
+              forceResubscribe: !push?.registered || !!push?.lastError,
+            })
             if (subscription) {
               const saved = await managePush({
                 data: { action: 'subscribe', workspaceId, subscription },
@@ -129,7 +140,7 @@ export function NotificationSettings({
                 setPushOptInUser(userId)
                 setPush(saved)
                 setEndpoint(subscription.endpoint)
-                setPushDeviceSubscribed(saved.registered && !saved.lastError)
+                setPushDeviceSubscribed(saved.registered && !saved.lastError, true)
                 await refreshPreferences()
               }
             }
