@@ -7,18 +7,26 @@ import {
   enabled,
   type Channel,
   type Kind,
+  type NotificationSettings,
   type SharedEvent,
 } from '../../lib/notifications'
 import {
   delivery,
   destination,
+  doc,
+  issue,
   member,
+  pushDelivery,
+  pushSubscription,
   status,
   user,
   notification,
   type ChangeSet,
   type DeliverySubject,
+  type PushUrgency,
 } from '../db/schema'
+import { isPushInFlight } from '../jobs/push'
+import { sanitizePushText, truncateUtf8 } from '../webhooks/web-push'
 import type { Tx } from './issues'
 
 const bundleWindow = 3 * 60 * 1000
@@ -88,10 +96,11 @@ export function notify(tx: Tx, n: Notice) {
   const events = [n.kind, ...(n.related ?? [])]
   const selected = (channel: Channel) => events.filter((kind) => enabled(settings, channel, kind))
   const included = selected('inbox')
+  const browser = selected('browser')
   const inbox = included.length > 0
   const bundles = !!n.issueId && bundled.includes(n.kind)
   const { subject, related: _related, describe: _describe, ...values } = n
-  const headline = included[0] ?? n.kind
+  const headline = included[0] ?? browser[0] ?? n.kind
   const open =
     inbox && bundles
       ? tx
@@ -110,7 +119,9 @@ export function notify(tx: Tx, n: Notice) {
           )
           .get()
       : undefined
+  let noticeId: string | null = null
   if (open) {
+    noticeId = open.id
     tx.update(notification)
       .set({
         count: open.count + 1,
@@ -124,14 +135,15 @@ export function notify(tx: Tx, n: Notice) {
       .where(and(eq(notification.workspaceId, n.workspaceId), eq(notification.id, open.id)))
       .run()
   } else {
+    noticeId = randomUUID()
     const result = tx
       .insert(notification)
       .values({
         ...values,
-        included,
+        included: inbox ? included : browser,
         kind: headline,
         description: detailOf(n, headline),
-        id: randomUUID(),
+        id: noticeId,
         inbox,
         windowStart: bundles ? n.createdAt : null,
       })
@@ -139,6 +151,25 @@ export function notify(tx: Tx, n: Notice) {
       .run()
     if (!result.changes) return false
   }
+  // When inbox and browser select disjoint kinds from one multi-kind event, store a hidden row
+  // for browser delivery without altering the inbox row's kind or included list.
+  if (inbox && browser.length > 0 && !enabled(settings, 'browser', headline)) {
+    const browserKind = browser[0]
+    noticeId = randomUUID()
+    tx.insert(notification)
+      .values({
+        ...values,
+        deliveryKey: null,
+        included: browser,
+        kind: browserKind,
+        description: detailOf(n, browserKind),
+        id: noticeId,
+        inbox: false,
+        windowStart: null,
+      })
+      .run()
+  }
+  if (browser.length > 0) enqueuePush(tx, noticeId, n, browser, settings)
   const channels = destinationChannels.filter((c) => selected(c).length)
   if (!channels.length) return true
   const targets = tx
@@ -220,6 +251,216 @@ function enqueue(tx: Tx, item: Queued) {
       createdAt: item.at,
     })
     .run()
+}
+
+const pushPriority: Record<Kind, number> = {
+  status: 0,
+  comment: 1,
+  agent: 2,
+  assigned: 3,
+  mention: 4,
+  invitation: 5,
+  overdue: 6,
+  reminder: 7,
+}
+
+const renotifyKinds = new Set<Kind>(['reminder', 'overdue', 'invitation', 'mention', 'assigned'])
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
+function safeRelativePath(value: string): string {
+  if (!value.startsWith('/') || value.includes('\\') || hasControlChar(value)) return '/inbox'
+  const origin = 'https://tsumiki.local'
+  const parsed = URL.parse(value, origin)
+  if (!parsed || parsed.origin !== origin) return '/inbox'
+  const resolved = parsed.pathname + parsed.search + parsed.hash
+  if (!resolved.startsWith('/') || resolved.startsWith('//')) return '/inbox'
+  return resolved
+}
+
+function enqueuePush(
+  tx: Tx,
+  notificationId: string | null,
+  n: Notice,
+  kinds: Kind[],
+  settings: NotificationSettings | null,
+) {
+  const subs = tx
+    .select({ id: pushSubscription.id })
+    .from(pushSubscription)
+    .where(
+      and(
+        eq(pushSubscription.workspaceId, personalId(n.userId)),
+        eq(pushSubscription.userId, n.userId),
+      ),
+    )
+    .all()
+  if (!subs.length) return
+  // Pick the highest-priority enabled kind from a multi-kind event.
+  const kind = [...kinds].sort((a, b) => pushPriority[b] - pushPriority[a])[0]
+  const detail = detailOf(n, kind)
+  const body = truncateUtf8(sanitizePushText(line(tx, { ...n, kind, description: detail })), 800)
+  const item = n.issueId
+    ? tx
+        .select({ key: issue.key, title: issue.title, projectId: issue.projectId })
+        .from(issue)
+        .where(and(eq(issue.workspaceId, n.workspaceId), eq(issue.id, n.issueId)))
+        .get()
+    : undefined
+  const docRow =
+    !item && n.docId
+      ? tx
+          .select({ title: doc.title, projectId: doc.projectId })
+          .from(doc)
+          .where(and(eq(doc.workspaceId, n.workspaceId), eq(doc.id, n.docId)))
+          .get()
+      : undefined
+
+  let title = 'Tsumiki'
+  let url = '/inbox'
+  if (kind === 'invitation') {
+    title = 'Workspace invitation'
+  } else if (item && n.issueId) {
+    title = item.key ? item.key + ' · ' + item.title : item.title
+    url = item.projectId
+      ? '/issues?' +
+        new URLSearchParams({
+          project: item.projectId,
+          issue: n.issueId,
+          workspace: n.workspaceId,
+        })
+      : '/?' + new URLSearchParams({ todo: n.issueId, workspace: n.workspaceId })
+  } else if (docRow && n.docId) {
+    title = docRow.title
+    url =
+      '/docs?' +
+      new URLSearchParams({ project: docRow.projectId, doc: n.docId, workspace: n.workspaceId })
+  } else if (n.subject) {
+    title = n.subject.title
+    url = safeRelativePath(n.subject.path)
+  }
+  title = truncateUtf8(sanitizePushText(title) || 'Tsumiki', 200)
+
+  // Keep reminders, overdue alerts and invitations separate from general issue update tags
+  // so comments or status changes never overwrite them.
+  let tag: string | null
+  if (kind === 'reminder') tag = 'reminder:' + (n.issueId ?? notificationId ?? randomUUID())
+  else if (kind === 'overdue') tag = 'overdue:' + (n.issueId ?? notificationId ?? randomUUID())
+  else if (kind === 'invitation') tag = 'invitation:' + (notificationId ?? randomUUID())
+  else if (n.issueId) tag = 'issue:' + n.issueId
+  else if (n.docId) tag = 'doc:' + n.docId
+  else tag = notificationId
+
+  const urgency: PushUrgency = kind === 'reminder' || kind === 'overdue' ? 'high' : 'normal'
+  const renotify = renotifyKinds.has(kind)
+  for (const sub of subs) {
+    const existingRows = tag
+      ? tx
+          .select({
+            row: pushDelivery,
+            readAt: notification.readAt,
+          })
+          .from(pushDelivery)
+          .leftJoin(
+            notification,
+            and(
+              eq(notification.workspaceId, pushDelivery.workspaceId),
+              eq(notification.userId, n.userId),
+              eq(notification.id, pushDelivery.notificationId),
+            ),
+          )
+          .where(
+            and(
+              eq(pushDelivery.workspaceId, n.workspaceId),
+              eq(pushDelivery.subscriptionId, sub.id),
+              eq(pushDelivery.tag, tag),
+            ),
+          )
+          .all()
+          // Leave rows currently in-flight over HTTP alone so they aren't duplicated or dropped (L-2).
+          .filter(({ row }) => !isPushInFlight(row.id))
+      : []
+
+    // Merge priority across unsent and retrying rows before removing stale retries,
+    // ignoring rows whose notification was already read or whose kind is now muted (L-1).
+    let winner = {
+      notificationId,
+      kind,
+      title,
+      body,
+      url,
+      urgency,
+      renotify,
+    }
+    for (const { row, readAt } of existingRows) {
+      if (readAt || !enabled(settings, 'browser', row.kind)) continue
+      const mergedUrgency: PushUrgency =
+        winner.urgency === 'high' || row.urgency === 'high' ? 'high' : 'normal'
+      const mergedRenotify = winner.renotify || row.renotify
+      if (pushPriority[row.kind] > pushPriority[winner.kind]) {
+        winner = {
+          notificationId: row.notificationId,
+          kind: row.kind,
+          title: row.title,
+          body: row.body,
+          url: row.url,
+          urgency: mergedUrgency,
+          renotify: mergedRenotify,
+        }
+      } else {
+        winner = { ...winner, urgency: mergedUrgency, renotify: mergedRenotify }
+      }
+    }
+
+    const retryingIds = existingRows.filter(({ row }) => row.attempts > 0).map(({ row }) => row.id)
+    if (retryingIds.length) {
+      tx.delete(pushDelivery)
+        .where(
+          and(eq(pushDelivery.workspaceId, n.workspaceId), inArray(pushDelivery.id, retryingIds)),
+        )
+        .run()
+    }
+    const pending = existingRows.find(({ row }) => row.attempts === 0)?.row
+    if (pending) {
+      tx.update(pushDelivery)
+        .set({
+          notificationId: winner.notificationId,
+          kind: winner.kind,
+          title: winner.title,
+          body: winner.body,
+          url: winner.url,
+          urgency: winner.urgency,
+          renotify: winner.renotify,
+          dueAt: n.createdAt,
+        })
+        .where(and(eq(pushDelivery.workspaceId, n.workspaceId), eq(pushDelivery.id, pending.id)))
+        .run()
+    } else {
+      tx.insert(pushDelivery)
+        .values({
+          id: randomUUID(),
+          workspaceId: n.workspaceId,
+          subscriptionId: sub.id,
+          notificationId: winner.notificationId,
+          kind: winner.kind,
+          title: winner.title,
+          body: winner.body,
+          url: winner.url,
+          tag,
+          renotify: winner.renotify,
+          urgency: winner.urgency,
+          dueAt: n.createdAt,
+          createdAt: n.createdAt,
+        })
+        .run()
+    }
+  }
 }
 
 type Change = {

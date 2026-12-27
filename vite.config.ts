@@ -15,8 +15,12 @@ const uploadedImages: Plugin = {
   name: 'uploaded-images',
   configureServer(server) {
     // Nitro also skips paths that other middleware is mounted on, so this checks the path itself.
-    server.middlewares.use((request, _response, next) => {
+    server.middlewares.use((request, response, next) => {
       if (request.url?.startsWith('/api/files/')) delete request.headers['sec-fetch-dest']
+      if (request.url === '/sw.js') {
+        response.setHeader('Cache-Control', 'no-cache')
+        response.setHeader('X-Content-Type-Options', 'nosniff')
+      }
       next()
     })
   },
@@ -29,7 +33,17 @@ export default defineConfig({
   plugins: [
     uploadedImages,
     tailwindcss(),
-    nitro({ plugins: ['./src/server/startup.ts'] }),
+    nitro({
+      plugins: ['./src/server/startup.ts'],
+      routeRules: {
+        '/sw.js': {
+          headers: {
+            'cache-control': 'no-cache',
+            'x-content-type-options': 'nosniff',
+          },
+        },
+      },
+    }),
     tanstackStart(),
     viteReact(),
   ],

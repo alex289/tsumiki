@@ -3,8 +3,8 @@ import type { Environment } from './auth/registration'
 type Binding = {
   id: string
   workspaceId: string
-  channel: 'discord' | 'signal' | 'webhook' | 'github' | 'azure'
-  purpose?: 'token' | 'signature'
+  channel: 'discord' | 'signal' | 'webhook' | 'github' | 'azure' | 'push'
+  purpose?: 'token' | 'signature' | 'vapid'
 }
 function key(env: Environment, binding: Binding) {
   return Buffer.from(

@@ -3,7 +3,7 @@ import { cn } from '../lib/utils'
 import { useState } from 'react'
 import { useHydrated, useNavigate } from '@tanstack/react-router'
 import { ChevronUp, Keyboard, LogOut, Settings, SunMoon } from 'lucide-react'
-import { authRequest } from './account-access'
+import { signOutAccount } from './account-access'
 import { useProject } from './projects'
 import { UserAvatar } from './user-avatar'
 import { Kbd } from './ui/kbd'
@@ -40,7 +40,7 @@ export function AccountMenu({
         setBusy(false)
         return
       }
-      if ((await authRequest('sign-out')).ok) return location.replace('/')
+      if (await signOutAccount()) return location.replace('/')
     } catch {
       // A network failure leaves the session open.
     }

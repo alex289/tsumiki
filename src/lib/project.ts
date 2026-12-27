@@ -19,6 +19,8 @@ export const projectSearch = z.object({
   peek: id.optional().catch(undefined),
   project: id.optional().catch(undefined),
   issue: id.optional().catch(undefined),
+  // Used by push notification deep links to switch into the notification's workspace on open.
+  workspace: id.optional().catch(undefined),
   // Set when an identity provider sends someone back without signing them in.
   error: id.optional().catch(undefined),
 })

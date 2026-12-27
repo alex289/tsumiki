@@ -28,7 +28,7 @@ The name comes from the Japanese 積み木 (building blocks): projects are built
 | Diagrams | Mermaid code blocks in Markdown |
 | Sketches | Excalidraw, stored as `.excalidraw` JSON |
 | Theme | Light, dark or system, stored per user |
-| Notifications | In-app inbox, Discord, Signal and generic webhooks |
+| Notifications | In-app inbox, Web Push (browser & PWA), Discord, Signal and generic webhooks |
 | Connectors | One-way sync from GitHub and Azure DevOps into Tsumiki, never back |
 | Status | Custom statuses per project, each in a fixed category |
 | Desktop app | Not for now, the PWA is enough |
@@ -140,7 +140,8 @@ Each user chooses what they receive per channel.
 
 - **Automatic watchers:** creator, assignee, commenters and mentioned people.
 - **Inbox:** Unread entries come first. "Needs you" contains assignments, mentions, reminders, overdue entries and invitations. Everything else is under "Updates".
-- **Bundling:** Several changes to the same issue within three minutes become one notification. Reminders are delivered immediately.
+- **Browser & Web Push:** Push notifications delivered via Web Push (RFC 8291/8292) and a service worker so alerts arrive even when Tsumiki is closed, including on Android and installed iOS Home Screen PWAs. VAPID keys are generated automatically per instance and stored encrypted at rest alongside encrypted push subscriptions (up to 15 devices per user). Subscriptions continue across idle sessions until explicit sign-out (or browser revocation / 410), and automatically re-register for the same opted-in account on subscription rotation; signing in as another account on a shared browser clears any leftover subscription for the previous account. Browsers without Push API support fall back to open-tab notifications via SSE. Notifications are enabled per device and filtered by the user's event preferences. The service worker never caches authenticated API responses or user content.
+- **Bundling:** Several changes to the same issue within three minutes become one notification in the inbox and for external webhook destinations. Reminders and Web Push alerts are delivered immediately; push alerts for the same issue collapse under one notification tag while reminders and overdue alerts stay separate.
 - **Defaults:** The inbox is on, external channels only after setup.
 - **Destinations:** Owners and admins manage shared destinations, members their personal ones. Only public HTTPS is allowed by default. Self-hosted services need an explicit host allowance (`TSUMIKI_WEBHOOK_HOSTS`). Destination details are encrypted at rest.
 - **Discord:** A destination is a channel webhook URL, no bot needed. Destinations exist per workspace, per project or per person, each with its own event filter.
@@ -217,7 +218,7 @@ Ideas that were deliberately postponed. None of them are scheduled.
 
 - Attachments other than images
 - Removing unused images
-- Email (invitations and notifications) and web push
+- Email (invitations and notifications)
 - Daily notes, templates for docs and issues
 - GitHub App instead of personal access tokens, GitLab and Gitea connectors
 - Desktop app with Tauri

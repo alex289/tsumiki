@@ -281,7 +281,7 @@ function Settings() {
               {feedback('defaults')}
             </Section>
             <Section title="Notifications" id="notifications">
-              <NotificationSettings workspaceId={active.id} />
+              <NotificationSettings workspaceId={active.id} userId={account.id} />
             </Section>
           </>
         )}

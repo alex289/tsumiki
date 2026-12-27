@@ -15,6 +15,14 @@ import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { authClient } from '../lib/auth-client'
+import {
+  clearPendingPushSignOutCleanup,
+  clearPushOptInUser,
+  closeDisplayedNotifications,
+  hasPendingPushSignOutCleanup,
+  markPendingPushSignOutCleanup,
+  unsubscribeBrowserPush,
+} from '../lib/browser-notifications'
 import { inviteSchema, type Invite } from '../lib/workspace'
 import { updateAccount, type loadAccount } from '../lib/account'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
@@ -29,8 +37,41 @@ export async function authRequest(path: string, body: object = {}) {
   })
 }
 
+// Signs out on the server first (cascading any session-bound push subscriptions),
+// then clears the local browser subscription and displayed notifications with a bounded wait.
+// If cleanup times out or fails (e.g. expired cookie), the signed-out screen retries it on load.
+export async function signOutAccount(): Promise<boolean> {
+  const res = await authRequest('sign-out')
+  if (!res.ok) return false
+  clearPushOptInUser()
+  markPendingPushSignOutCleanup()
+  await Promise.race([
+    Promise.all([
+      unsubscribeBrowserPush()
+        .then((result) => {
+          if (result.ok) clearPendingPushSignOutCleanup()
+        })
+        .catch(() => null),
+      closeDisplayedNotifications().catch(() => {}),
+    ]),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+  ])
+  return true
+}
+
 export function AccountAccess({ view, children }: { view: View; children: React.ReactNode }) {
   const [invite, setInvite] = useState<Invite>()
+  useEffect(() => {
+    if (view.account || !hasPendingPushSignOutCleanup()) return
+    void Promise.all([
+      unsubscribeBrowserPush()
+        .then((result) => {
+          if (result.ok) clearPendingPushSignOutCleanup()
+        })
+        .catch(() => null),
+      closeDisplayedNotifications().catch(() => {}),
+    ])
+  }, [view.account])
   useEffect(() => {
     function readInvite() {
       const parsed = inviteSchema.safeParse(
@@ -95,7 +136,7 @@ function AcceptInvite({ email, invite }: { email: string; invite: Invite }) {
       <Button
         variant="outline"
         onClick={async () => {
-          if ((await authRequest('sign-out')).ok) location.reload()
+          if (await signOutAccount()) location.reload()
         }}
       >
         Use another account

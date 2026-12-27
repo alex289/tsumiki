@@ -28,10 +28,11 @@ export const groupLabels: Record<Group, string> = {
 // Updates to one issue within the bundling window become one notification.
 export const bundled: readonly Kind[] = ['assigned', 'mention', 'comment', 'status', 'agent']
 
-export const channels = ['inbox', 'discord', 'signal', 'webhook'] as const
+export const channels = ['inbox', 'browser', 'discord', 'signal', 'webhook'] as const
 export type Channel = (typeof channels)[number]
 export const channelLabels: Record<Channel, string> = {
   inbox: 'Inbox',
+  browser: 'Browser',
   discord: 'Discord',
   signal: 'Signal',
   webhook: 'Webhook',
@@ -101,6 +102,42 @@ export const destinationCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('test'), workspaceId: id, id }),
 ])
 export type DestinationCommand = z.infer<typeof destinationCommand>
+
+const base64urlKey = z
+  .string()
+  .trim()
+  .min(1)
+  .max(256)
+  .regex(/^[A-Za-z0-9_-]+$/)
+export const pushSubscriptionInput = z.strictObject({
+  endpoint: z.url().max(2048),
+  p256dh: base64urlKey,
+  auth: base64urlKey,
+})
+export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInput>
+export const pushCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('status'),
+    workspaceId: id,
+    endpoint: z.url().max(2048).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('subscribe'),
+    workspaceId: id,
+    subscription: pushSubscriptionInput,
+  }),
+  z.strictObject({
+    action: z.literal('unsubscribe'),
+    workspaceId: id,
+    endpoint: z.url().max(2048),
+  }),
+  z.strictObject({
+    action: z.literal('test'),
+    workspaceId: id,
+    endpoint: z.url().max(2048),
+  }),
+])
+export type PushCommand = z.infer<typeof pushCommand>
 
 const discordHosts = ['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com']
 export function isDiscordWebhook(value: string) {
