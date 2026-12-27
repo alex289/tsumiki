@@ -156,10 +156,15 @@ describe('browserNotificationPath and href', () => {
       search: { todo: 'todo-1' },
     })
     expect(browserNotificationHref(todoEntry)).toBe('/?todo=todo-1')
+    expect(browserNotificationHref(todoEntry, true)).toBe('/?todo=todo-1&workspace=ws-1')
+    expect(browserNotificationHref(entry(), true)).toBe(
+      '/issues?project=proj-1&issue=issue-1&workspace=ws-1',
+    )
 
     const inviteEntry = entry({ docId: null, issueId: null, projectId: null, kind: 'invitation' })
     expect(browserNotificationPath(inviteEntry)).toEqual({ to: '/inbox' })
     expect(browserNotificationHref(inviteEntry)).toBe('/inbox')
+    expect(browserNotificationHref(inviteEntry, true)).toBe('/inbox')
   })
 })
 

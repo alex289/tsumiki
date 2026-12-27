@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm'
 import type { PushCommand } from '../../lib/notifications'
 import type { Database, Environment } from '../auth/registration'
-import { pushSubscription, session, vapidKey } from '../db/schema'
+import { pushSubscription, vapidKey } from '../db/schema'
 import { seal, unseal } from '../secrets'
 import { resolveWebhook } from '../webhooks/transport'
 import {
@@ -99,38 +99,6 @@ export function getVapidKeys(db: Database, env: Environment): VapidKeys {
   }
 }
 
-function pruneExpiredSubscriptions(
-  db: Database,
-  personal: string,
-  actor: string,
-  now = new Date(),
-) {
-  const rows = db
-    .select({
-      id: pushSubscription.id,
-      sessionId: pushSubscription.sessionId,
-      expiresAt: session.expiresAt,
-    })
-    .from(pushSubscription)
-    .leftJoin(session, eq(session.id, pushSubscription.sessionId))
-    .where(and(eq(pushSubscription.workspaceId, personal), eq(pushSubscription.userId, actor)))
-    .all()
-  const expired = rows
-    .filter((row) => row.sessionId !== null && (!row.expiresAt || row.expiresAt <= now))
-    .map((row) => row.id)
-  if (expired.length) {
-    db.delete(pushSubscription)
-      .where(
-        and(
-          eq(pushSubscription.workspaceId, personal),
-          eq(pushSubscription.userId, actor),
-          inArray(pushSubscription.id, expired),
-        ),
-      )
-      .run()
-  }
-}
-
 function subscriptionCount(db: Database, personal: string, actor: string): number {
   return db
     .select({ value: count() })
@@ -193,7 +161,6 @@ export async function managePush(
   const { actor, workspaceId } = await access(ctx, input.workspaceId)
   const personal = personalId(actor)
   memberAccess(db, actor, personal)
-  pruneExpiredSubscriptions(db, personal, actor)
 
   const keys = getVapidKeys(db, env)
 
@@ -309,7 +276,7 @@ export async function managePush(
     { urgency: 'high', ttl: 300, allowedHosts },
     transport,
   )
-  if (result.status === 'gone') {
+  if (result.status === 'gone' || result.status === 'invalid_subscription') {
     db.delete(pushSubscription).where(match).run()
     throw new WorkspaceError('This push subscription expired. Enable push notifications again.')
   }

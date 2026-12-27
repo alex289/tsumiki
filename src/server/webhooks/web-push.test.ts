@@ -127,6 +127,18 @@ test('truncateUtf8 and boundPushPayload cap byte length without breaking surroga
   })
   expect(Buffer.byteLength(JSON.stringify(bounded), 'utf8')).toBeLessThan(maxPushPlaintextBytes)
   expect(bounded.renotify).toBe(true)
+
+  // Finding 2: control chars and heavy JSON escaping must never exceed maxPushPlaintextBytes.
+  const hostile = boundPushPayload({
+    title: '\u0001'.repeat(900) + '"\\'.repeat(1500),
+    body: '\u0001'.repeat(900) + '"\\'.repeat(2000),
+    url: '/issues?issue=1',
+  })
+  expect(Buffer.byteLength(JSON.stringify(hostile), 'utf8')).toBeLessThanOrEqual(
+    maxPushPlaintextBytes,
+  )
+  expect(hostile.title).not.toContain('\u0001')
+  expect(hostile.body).not.toContain('\u0001')
 })
 
 test('generateVapidKeys and buildVapidAuthHeader produce verifiable ES256 VAPID tokens', () => {

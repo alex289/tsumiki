@@ -307,10 +307,14 @@ test('deliver live browser notifications over SSE and open the target on click',
     await expect(guest.getByRole('button', { name: 'Send test notification' })).toBeVisible()
 
     await guest.getByRole('button', { name: 'Switch workspace, Open Source' }).click()
+    const personalEvents = guest.waitForResponse((r) =>
+      r.url().includes('/api/events?workspaceId=personal-'),
+    )
     await guest.getByRole('menuitem', { name: /Personal/ }).click()
     await expect(guest.getByRole('button', { name: 'Switch workspace, Personal' })).toBeVisible()
+    await personalEvents
     // Ensure the baseline cursor has initialized on the new workspace mount.
-    await expect(guest.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible()
+    await expect(guest.getByRole('button', { name: /Account menu/ })).toBeEnabled()
 
     // Owner mentions guest in a Website project issue.
     await openIssueForm(page, 'Ship browser alerts')

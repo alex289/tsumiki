@@ -16,14 +16,19 @@ import {
   browserNotificationHref,
   browserNotificationIcon,
   browserNotificationPath,
+  browserNotificationPermission,
   formatBrowserNotification,
   getCurrentPushSubscription,
   isNotificationShown,
   markNotificationShown,
   onBrowserNotificationPreferencesChanged,
+  pushNotificationsSupported,
+  readPushOptInUser,
   serializePushSubscription,
   setPushDeviceSubscribed,
   showLocalNotification,
+  subscribeToPush,
+  unsubscribeFromPush,
   useBrowserNotificationState,
   type BrowserNotificationEntry,
 } from '../lib/browser-notifications'
@@ -105,7 +110,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
     latest.current = load
   }, [load])
   const reload = useCallback(() => latest.current(), [])
-  const checkBrowserNotifications = useBrowserNotifications(workspaceId)
+  const checkBrowserNotifications = useBrowserNotifications(workspaceId, account.id)
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(load, 250)
@@ -202,20 +207,49 @@ export function ProjectProvider({ account, children }: { account: Account; child
   )
 }
 
-function useBrowserNotifications(workspaceId: string) {
+function useBrowserNotifications(workspaceId: string, userId: string) {
   const navigate = useNavigate()
   const { active, pushSubscribed } = useBrowserNotificationState()
   const triggerRef = useRef<() => void>(() => {})
 
-  // Verify with the server whether this device's push subscription is registered for this account.
-  // Only suppress open-tab SSE alerts when the server confirms this device will receive Web Push.
+  // Verify with the server whether this device's push subscription is registered and healthy
+  // for this account. Re-register seamlessly only for the same opted-in user; unsubscribe
+  // leftover subscriptions belonging to another account on a shared browser.
   useEffect(() => {
     let cancelled = false
     async function syncPushRegistration() {
       const sub = await getCurrentPushSubscription()
       if (cancelled) return
       const serialized = sub ? serializePushSubscription(sub) : null
+      const optedInSameUser = readPushOptInUser() === userId
       if (!serialized) {
+        if (
+          optedInSameUser &&
+          browserNotificationPermission() === 'granted' &&
+          pushNotificationsSupported()
+        ) {
+          const status = await managePush({ data: { action: 'status', workspaceId } }).catch(
+            () => null,
+          )
+          if (cancelled || !status || 'error' in status) {
+            if (!cancelled) setPushDeviceSubscribed(false)
+            return
+          }
+          const created = await subscribeToPush(status.publicKey).catch(() => null)
+          if (cancelled || !created) {
+            if (!cancelled) setPushDeviceSubscribed(false)
+            return
+          }
+          const saved = await managePush({
+            data: { action: 'subscribe', workspaceId, subscription: created },
+          }).catch(() => null)
+          if (!cancelled) {
+            setPushDeviceSubscribed(
+              !!(saved && !('error' in saved) && saved.registered && !saved.lastError),
+            )
+          }
+          return
+        }
         setPushDeviceSubscribed(false)
         return
       }
@@ -223,7 +257,35 @@ function useBrowserNotifications(workspaceId: string) {
         data: { action: 'status', workspaceId, endpoint: serialized.endpoint },
       }).catch(() => null)
       if (cancelled) return
-      setPushDeviceSubscribed(!!(status && !('error' in status) && status.registered))
+      if (!status || 'error' in status) {
+        setPushDeviceSubscribed(false)
+        return
+      }
+      if (status.registered) {
+        // Suppress open-tab SSE alerts only when the push subscription has no delivery rejection.
+        setPushDeviceSubscribed(!status.lastError)
+        return
+      }
+      if (optedInSameUser && browserNotificationPermission() === 'granted') {
+        // Same user after pushsubscriptionchange, VAPID rotation, or re-login: re-register cleanly.
+        const fresh = await subscribeToPush(status.publicKey).catch(() => null)
+        if (cancelled || !fresh) {
+          if (!cancelled) setPushDeviceSubscribed(false)
+          return
+        }
+        const saved = await managePush({
+          data: { action: 'subscribe', workspaceId, subscription: fresh },
+        }).catch(() => null)
+        if (!cancelled) {
+          setPushDeviceSubscribed(
+            !!(saved && !('error' in saved) && saved.registered && !saved.lastError),
+          )
+        }
+        return
+      }
+      // Leftover subscription from another account on a shared browser: clear it locally.
+      await unsubscribeFromPush().catch(() => null)
+      if (!cancelled) setPushDeviceSubscribed(false)
     }
     void syncPushRegistration()
     const onSwMessage = (event: MessageEvent) => {
@@ -236,7 +298,7 @@ function useBrowserNotifications(workspaceId: string) {
       cancelled = true
       navigator.serviceWorker?.removeEventListener?.('message', onSwMessage)
     }
-  }, [workspaceId])
+  }, [workspaceId, userId])
 
   useEffect(() => {
     // When Web Push is active on this device, the service worker handles delivery directly.
@@ -307,7 +369,7 @@ function useBrowserNotifications(workspaceId: string) {
               body,
               icon: browserNotificationIcon,
               tag: entry.id,
-              data: { url: browserNotificationHref(entry) },
+              data: { url: browserNotificationHref(entry, true) },
             },
             () => {
               void openEntry(entry)

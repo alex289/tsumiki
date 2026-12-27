@@ -5,7 +5,7 @@ import { inviteSchema } from '../../lib/workspace'
 import { cookies, testInstance } from '../auth/test-support'
 import { pushDelivery, pushSubscription, session, vapidKey } from '../db/schema'
 import { readEnv } from '../env'
-import { flushPushDeliveries } from '../jobs/push'
+import { flushPushDeliveries, pushLanes } from '../jobs/push'
 import { deliverDue } from '../jobs/reminders'
 import { inboxAction } from './inbox'
 import { notificationPreferences } from './preferences'
@@ -310,34 +310,30 @@ test('H1: shared browser endpoint transfers cleanly between accounts and expires
   )
   expect(guestStatus).toMatchObject({ count: 0, registered: false })
 
-  // Deleting the session cascades and removes the subscription automatically.
+  // Deleting the session (sign-out) cascades and removes the subscription automatically.
   const subSessionId = rows[0].sessionId!
   instance.db.delete(session).where(eq(session.id, subSessionId)).run()
   expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
 
-  // Expiring a session causes flushPushDeliveries to drop the subscription and skip sending.
-  const secondEndpoint = 'http://127.0.0.1:49155/push/expiring'
+  // Finding 1: An idle session (expiresAt in the past, user hasn't signed out) still receives push alerts.
+  const idleEndpoint = 'http://127.0.0.1:49155/push/idle-8-days'
   await managePush(
     guest,
     {
       action: 'subscribe',
       workspaceId: sharedWorkspaceId,
-      subscription: { endpoint: secondEndpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+      subscription: { endpoint: idleEndpoint, p256dh: keys.p256dh, auth: keys.authB64 },
     },
     undefined,
     localHosts,
   )
   const [guestSub] = instance.db.select().from(pushSubscription).all()
-  instance.db
-    .update(session)
-    .set({ expiresAt: new Date(Date.now() - 1000) })
-    .where(eq(session.id, guestSub.sessionId!))
-    .run()
+  const eightDaysLater = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)
   await projectAction(owner, sharedWorkspaceId, {
     action: 'issue',
     projectId,
     fields: {
-      title: 'Expired session test',
+      title: 'Idle PWA alert',
       body: 'Hey @guest@example.org',
       statusId: todoStatusId,
       priority: 'None',
@@ -346,21 +342,23 @@ test('H1: shared browser endpoint transfers cleanly between accounts and expires
       labelIds: [],
     },
   })
-  let expiredCalled = 0
+  let idleDelivered = 0
   await flushPushDeliveries(
     instance.db,
     instance.env,
-    new Date(Date.now() + 1000),
+    eightDaysLater,
     async () => {
-      expiredCalled++
+      idleDelivered++
       return { status: 201 }
     },
     undefined,
     localHosts,
   )
-  expect(expiredCalled).toBe(0)
+  expect(idleDelivered).toBe(1)
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(1)
+  // Deleting guest's session still cascades immediately.
+  instance.db.delete(session).where(eq(session.id, guestSub.sessionId!)).run()
   expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
-  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
 })
 
 test('H2: corrupted subscriptions are pruned instead of retrying forever and VAPID rotation recovers', async () => {
@@ -538,19 +536,139 @@ test('H3, M3, M5, M6: preserves mentions/reminders, bounds long titles, handles 
   expect(pendingRows).toHaveLength(1)
   expect(pendingRows[0].body).toContain('Newer comment replaces retry')
   expect(pendingRows[0].attempts).toBe(0)
-
-  // M5: Permanent HTTP 401 records lastError and drops the delivery without retrying.
   await flushPushDeliveries(
     instance.db,
     instance.env,
     new Date(Date.now() + 1000),
-    async () => ({ status: 401 }),
+    async () => ({ status: 201 }),
     undefined,
     localHosts,
   )
   expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
-  const [subAfter401] = instance.db.select().from(pushSubscription).all()
-  expect(subAfter401.lastError).toContain('401')
+
+  // Finding 2: control-character flooded titles must never bloat JSON past 3993 bytes or delete subscriptions.
+  const hostileIssueId = await projectAction(owner, sharedWorkspaceId, {
+    action: 'issue',
+    projectId,
+    fields: {
+      title: '\u0001'.repeat(900) + 'Safe title',
+      body: 'Hey @guest@example.org ' + '\u0002'.repeat(900),
+      statusId: todoStatusId,
+      priority: 'None',
+      effort: null,
+      assigneeId: null,
+      labelIds: [],
+    },
+  })
+  const hostileDelivered: ReturnType<typeof decryptPayload>[] = []
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async (_url, _headers, body) => {
+      expect(body.byteLength).toBeLessThanOrEqual(4096)
+      hostileDelivered.push(decryptPayload(body, keys))
+      return { status: 201 }
+    },
+    undefined,
+    localHosts,
+  )
+  expect(hostileDelivered).toHaveLength(1)
+  expect(hostileDelivered[0].title).toContain('Safe title')
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(1)
+
+  // Finding 3 + L-b: A retrying mention (429 with Retry-After) followed by a lower-priority comment
+  // preserves the mention & renotify, and per-subscription Retry-After blocks new events during backoff.
+  const state = pushLanes()
+  const t0 = new Date(Date.now() + 5000)
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId: hostileIssueId,
+    body: 'Urgent ping @guest@example.org',
+  })
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    t0,
+    async () => ({ status: 429, retryAfter: '120' }),
+    state,
+    localHosts,
+  )
+  // A lower-priority comment arrives while the mention is retrying.
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId: hostileIssueId,
+    body: 'Minor follow-up',
+  })
+  const mergedPending = instance.db.select().from(pushDelivery).all()
+  expect(mergedPending).toHaveLength(1)
+  expect(mergedPending[0].kind).toBe('mention')
+  expect(mergedPending[0].renotify).toBe(true)
+  expect(mergedPending[0].attempts).toBe(0)
+
+  // During the 120s Retry-After window, even a newly queued delivery for this subscription is held back (L-b).
+  let duringBackoff = 0
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(t0.getTime() + 30_000),
+    async () => {
+      duringBackoff++
+      return { status: 201 }
+    },
+    state,
+    localHosts,
+  )
+  expect(duringBackoff).toBe(0)
+
+  // Once the 120s Retry-After elapses, the preserved mention delivers cleanly.
+  const afterBackoff: ReturnType<typeof decryptPayload>[] = []
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(t0.getTime() + 125_000),
+    async (_url, _headers, body) => {
+      afterBackoff.push(decryptPayload(body, keys))
+      return { status: 201 }
+    },
+    state,
+    localHosts,
+  )
+  expect(afterBackoff).toHaveLength(1)
+  expect(afterBackoff[0]).toMatchObject({
+    body: expect.stringContaining('mentioned you'),
+    renotify: true,
+  })
+
+  // M5 + Finding 4: Permanent HTTP 403 records lastError without deleting the subscription,
+  // and status exposes lastError so the client keeps open-tab fallback active.
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId,
+    body: 'Triggers 403',
+  })
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(t0.getTime() + 130_000),
+    async () => ({ status: 403 }),
+    state,
+    localHosts,
+  )
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+  const statusAfter403 = await managePush(
+    guest,
+    { action: 'status', workspaceId: sharedWorkspaceId, endpoint },
+    undefined,
+    localHosts,
+  )
+  expect(statusAfter403).toMatchObject({
+    registered: true,
+    lastError: expect.stringContaining('403'),
+  })
 
   // Muting comments for browser prevents push delivery; readAll skips pending delivery; 410 removes sub.
   await notificationPreferences(guest, sharedWorkspaceId, { browser: { comment: false } })

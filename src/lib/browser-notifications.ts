@@ -35,6 +35,7 @@ export type BrowserNotificationState = {
 export const browserNotificationIcon = '/icons/tsumiki-192.png'
 
 const enabledKey = 'tsumiki-browser-notifications-enabled'
+const optInUserKey = 'tsumiki-push-user-id'
 const shownKey = 'tsumiki-browser-notifications-shown'
 const channelName = 'tsumiki-browser-notifications'
 const shownTtlMs = 24 * 60 * 60 * 1000
@@ -43,6 +44,7 @@ const maxShownEntries = 200
 const stateListeners = new Set<() => void>()
 const preferenceListeners = new Set<() => void>()
 let fallbackEnabled: boolean | undefined
+let fallbackOptInUser: string | null = null
 let pushSubscribedState = false
 let broadcastChannel: BroadcastChannel | null = null
 const fallbackShown = new Map<string, number>()
@@ -141,6 +143,31 @@ export function isBrowserNotificationsEnabled(): boolean {
 export function setBrowserNotificationsEnabled(enabled: boolean) {
   writeLocalEnabled(enabled)
   emitState()
+}
+
+export function readPushOptInUser(): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage.getItem(optInUserKey)
+  } catch {
+    return fallbackOptInUser
+  }
+}
+
+export function setPushOptInUser(userId: string) {
+  fallbackOptInUser = userId
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(optInUserKey, userId)
+  } catch {}
+}
+
+export function clearPushOptInUser() {
+  fallbackOptInUser = null
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(optInUserKey)
+  } catch {}
 }
 
 export function setPushDeviceSubscribed(subscribed: boolean) {
@@ -527,9 +554,14 @@ export function browserNotificationPath(
 }
 
 export function browserNotificationHref(
-  entry: Pick<BrowserNotificationEntry, 'projectId' | 'issueId' | 'docId' | 'kind'>,
+  entry: Pick<BrowserNotificationEntry, 'projectId' | 'issueId' | 'docId' | 'kind'> & {
+    workspaceId?: string
+  },
+  includeWorkspace = false,
 ): string {
   const target = browserNotificationPath(entry)
   if (target.to === '/inbox') return '/inbox'
-  return target.to + '?' + new URLSearchParams(target.search)
+  const params = new URLSearchParams(target.search)
+  if (includeWorkspace && entry.workspaceId) params.set('workspace', entry.workspaceId)
+  return target.to + '?' + params
 }

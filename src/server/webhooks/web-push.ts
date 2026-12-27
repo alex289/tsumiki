@@ -49,6 +49,7 @@ export type PushSendOptions = {
 export type PushResult =
   | { status: 'sent' }
   | { status: 'gone' }
+  | { status: 'invalid_subscription'; reason: string }
   | { status: 'permanent'; code?: number; reason: string }
   | { status: 'transient'; retryAfterMs?: number }
 
@@ -69,14 +70,23 @@ function base64url(buffer: Buffer): string {
   return buffer.toString('base64url')
 }
 
+export function sanitizePushText(value: string): string {
+  let out = ''
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code === 0x09 || code === 0x0a || code === 0x0d) out += ' '
+    else if (code < 0x20 || code === 0x7f) continue
+    else out += value[i]
+  }
+  return out.replace(/ {2,}/g, ' ').trim()
+}
+
 export function truncateUtf8(value: string, maxBytes: number): string {
   if (Buffer.byteLength(value, 'utf8') <= maxBytes) return value
-  let end = value.length
   const ellipsis = '…'
   const limit = Math.max(0, maxBytes - Buffer.byteLength(ellipsis, 'utf8'))
-  // Binary search by code unit length, avoiding splitting surrogate pairs.
   let lo = 0
-  let hi = end
+  let hi = value.length
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2)
     let cut = mid
@@ -276,13 +286,32 @@ export async function postPush(
 }
 
 export function boundPushPayload(payload: PushPayload): PushPayload {
-  return {
-    title: truncateUtf8(payload.title, 200),
-    body: truncateUtf8(payload.body, 800),
-    url: payload.url.length <= 1024 ? payload.url : '/inbox',
-    ...(payload.tag ? { tag: truncateUtf8(payload.tag, 128) } : {}),
+  let titleLimit = 200
+  let bodyLimit = 800
+  const cleanTitle = sanitizePushText(payload.title) || 'Tsumiki'
+  const cleanBody = sanitizePushText(payload.body)
+  const url = payload.url.length <= 1024 ? payload.url : '/inbox'
+  const tag = payload.tag ? truncateUtf8(sanitizePushText(payload.tag), 128) : undefined
+
+  const build = (): PushPayload => ({
+    title: truncateUtf8(cleanTitle, titleLimit),
+    body: truncateUtf8(cleanBody, bodyLimit),
+    url,
+    ...(tag ? { tag } : {}),
     ...(payload.renotify ? { renotify: true } : {}),
+  })
+
+  let result = build()
+  // Measure the actual JSON-escaped UTF-8 size so quotes/backslashes/unicode can never exceed 3,993 bytes.
+  while (
+    Buffer.byteLength(JSON.stringify(result), 'utf8') > maxPushPlaintextBytes &&
+    (bodyLimit > 32 || titleLimit > 32)
+  ) {
+    if (bodyLimit > 32) bodyLimit = Math.max(32, Math.floor(bodyLimit / 2))
+    else titleLimit = Math.max(32, Math.floor(titleLimit / 2))
+    result = build()
   }
+  return result
 }
 
 export async function sendWebPush(
@@ -297,13 +326,14 @@ export async function sendWebPush(
   try {
     url = new URL(subscription.endpoint)
   } catch {
-    return { status: 'permanent', reason: 'Invalid push endpoint' }
+    return { status: 'invalid_subscription', reason: 'Invalid push endpoint' }
   }
   let encoded: Buffer
   try {
     encoded = encryptPushPayload(subscription, JSON.stringify(boundPushPayload(payload)))
   } catch (error) {
-    if (error instanceof PushKeyError) return { status: 'permanent', reason: error.message }
+    if (error instanceof PushKeyError)
+      return { status: 'invalid_subscription', reason: error.message }
     if (error instanceof PushPayloadTooLargeError)
       return { status: 'permanent', reason: error.message }
     return { status: 'permanent', reason: 'Push encryption failed' }

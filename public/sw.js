@@ -89,9 +89,35 @@ function safePath(value) {
   try {
     const parsed = new URL(value, self.location.origin)
     if (parsed.origin !== self.location.origin) return '/inbox'
-    return parsed.pathname + parsed.search + parsed.hash
+    const resolved = parsed.pathname + parsed.search + parsed.hash
+    if (!resolved.startsWith('/') || resolved.startsWith('//')) return '/inbox'
+    return resolved
   } catch {
     return '/inbox'
+  }
+}
+
+function normalizedParams(url) {
+  const entries = []
+  for (const [k, v] of url.searchParams.entries()) {
+    // Deep links carry workspace= for switching, which the app strips once loaded.
+    if (k === 'workspace') continue
+    entries.push([k, v])
+  }
+  entries.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])))
+  return JSON.stringify(entries)
+}
+
+function sameTarget(clientUrl, targetUrl) {
+  try {
+    const current = new URL(clientUrl)
+    return (
+      current.origin === targetUrl.origin &&
+      current.pathname === targetUrl.pathname &&
+      normalizedParams(current) === normalizedParams(targetUrl)
+    )
+  } catch {
+    return false
   }
 }
 
@@ -133,18 +159,18 @@ self.addEventListener('notificationclick', (event) => {
           return false
         }
       })
-      // Prefer a tab already showing the target URL so we don't discard unsaved input elsewhere.
-      const exact = sameOrigin.find((client) => {
-        try {
-          const current = new URL(client.url)
-          return current.pathname === target.pathname && current.search === target.search
-        } catch {
-          return false
-        }
-      })
+      // Prefer a tab already showing this target so unsaved drafts elsewhere stay intact.
+      const exact = sameOrigin.find((client) => sameTarget(client.url, target))
       if (exact && 'focus' in exact) {
         try {
           await exact.focus()
+          return
+        } catch {}
+      }
+      // Open a new window instead of navigating an unrelated tab that may hold unsaved input.
+      if (self.clients.openWindow) {
+        try {
+          await self.clients.openWindow(target.href)
           return
         } catch {}
       }
@@ -159,7 +185,6 @@ self.addEventListener('notificationclick', (event) => {
           } catch {}
         }
       }
-      if (self.clients.openWindow) return self.clients.openWindow(target.href)
     }),
   )
 })

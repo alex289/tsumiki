@@ -3,13 +3,16 @@ import { Link } from '@tanstack/react-router'
 import { channels, channelLabels, enabled, groups, groupLabels } from '../lib/notifications'
 import { managePush, preferences } from '../lib/notification-api'
 import {
+  clearPushOptInUser,
   getCurrentPushSubscription,
   notifyBrowserNotificationPreferencesChanged,
+  readPushOptInUser,
   requestBrowserNotificationPermission,
   sendTestBrowserNotification,
   serializePushSubscription,
   setBrowserNotificationsEnabled,
   setPushDeviceSubscribed,
+  setPushOptInUser,
   subscribeToPush,
   unsubscribeFromPush,
   useBrowserNotificationState,
@@ -25,7 +28,13 @@ type PushState = {
   lastError: string | null
 }
 
-export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
+export function NotificationSettings({
+  workspaceId,
+  userId,
+}: {
+  workspaceId: string
+  userId: string
+}) {
   const [view, setView] = useState<Awaited<ReturnType<typeof preferences>>>()
   const [state, setState] = useState<'ready' | 'saving' | 'failed' | 'saved'>('ready')
   const [push, setPush] = useState<PushState | null>(null)
@@ -59,11 +68,18 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
       if (cancelled) return
       if (status && !('error' in status)) {
         setPush(status)
-        if (currentEndpoint && status.registered) {
+        if (currentEndpoint && status.registered && !status.lastError) {
           setEndpoint(currentEndpoint)
           setPushDeviceSubscribed(true)
+        } else if (currentEndpoint && status.registered && status.lastError) {
+          // Subscription is rejected by the push service; keep SSE fallback active until re-enabled.
+          setEndpoint(currentEndpoint)
+          setPushDeviceSubscribed(false)
         } else {
-          // Never auto-register an existing browser subscription; it may belong to another account.
+          // Never auto-register an existing browser subscription for a different account.
+          if (currentEndpoint && readPushOptInUser() !== userId) {
+            await unsubscribeFromPush().catch(() => null)
+          }
           setEndpoint(null)
           setPushDeviceSubscribed(false)
         }
@@ -75,7 +91,7 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
     return () => {
       cancelled = true
     }
-  }, [workspaceId])
+  }, [workspaceId, userId])
 
   async function refreshPreferences() {
     const updated = await preferences({ data: { workspaceId } }).catch(() => null)
@@ -110,9 +126,10 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
                 setPushDeviceSubscribed(false)
                 setPushNotice({ text: saved.error, error: true })
               } else {
+                setPushOptInUser(userId)
                 setPush(saved)
                 setEndpoint(subscription.endpoint)
-                setPushDeviceSubscribed(true)
+                setPushDeviceSubscribed(saved.registered && !saved.lastError)
                 await refreshPreferences()
               }
             }
@@ -134,6 +151,7 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
     setBusy(true)
     setPushNotice(undefined)
     try {
+      clearPushOptInUser()
       const removed = (await unsubscribeFromPush()) ?? endpoint
       setEndpoint(null)
       setBrowserNotificationsEnabled(false)
@@ -164,8 +182,8 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
           }).catch(() => null)
           if (status && !('error' in status)) {
             setPush(status)
-            if (!status.registered) {
-              setEndpoint(null)
+            if (!status.registered || status.lastError) {
+              if (!status.registered) setEndpoint(null)
               setPushDeviceSubscribed(false)
             }
           }
@@ -187,6 +205,11 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
 
   const deviceActive =
     browser.pushSubscribed || (browser.permission === 'granted' && browser.enabled)
+  const canRestorePush =
+    browser.pushSupported &&
+    !browser.pushSubscribed &&
+    !browser.iosNeedsInstall &&
+    browser.permission !== 'denied'
   const otherDevices = Math.max(0, (push?.count ?? 0) - (browser.pushSubscribed ? 1 : 0))
 
   function description() {
@@ -243,6 +266,17 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
             )}
           {deviceActive && (
             <div className="flex flex-wrap items-center gap-2">
+              {canRestorePush && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void enableNotifications()}
+                >
+                  Enable push
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"

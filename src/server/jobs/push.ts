@@ -1,14 +1,7 @@
 import { and, eq, lte, sql } from 'drizzle-orm'
 import { enabled } from '../../lib/notifications'
 import type { Database, Environment } from '../auth/registration'
-import {
-  notification,
-  organization,
-  pushDelivery,
-  pushSubscription,
-  session,
-  user,
-} from '../db/schema'
+import { notification, organization, pushDelivery, pushSubscription, user } from '../db/schema'
 import { getVapidKeys, pushAllowedHosts, unsealSubscription } from '../domain/push'
 import { memberAccess } from '../domain/workspaces'
 import {
@@ -23,7 +16,7 @@ type Row = typeof pushDelivery.$inferSelect
 const due = (workspaceId: string, now: Date) =>
   and(eq(pushDelivery.workspaceId, workspaceId), lte(pushDelivery.dueAt, now))
 
-function prepare(db: Database, row: Row, now: Date) {
+function prepare(db: Database, row: Row) {
   const sub = db
     .select()
     .from(pushSubscription)
@@ -35,22 +28,6 @@ function prepare(db: Database, row: Row, now: Date) {
     )
     .get()
   if (!sub) return
-  // Drop subscriptions whose browser session has ended or expired.
-  if (sub.sessionId) {
-    const activeSession = db
-      .select({ expiresAt: session.expiresAt })
-      .from(session)
-      .where(and(eq(session.id, sub.sessionId), eq(session.userId, sub.userId)))
-      .get()
-    if (!activeSession || activeSession.expiresAt <= now) {
-      db.delete(pushSubscription)
-        .where(
-          and(eq(pushSubscription.workspaceId, sub.workspaceId), eq(pushSubscription.id, sub.id)),
-        )
-        .run()
-      return
-    }
-  }
   try {
     memberAccess(db, sub.userId, row.workspaceId)
     memberAccess(db, sub.userId, sub.workspaceId)
@@ -104,6 +81,7 @@ async function deliver(
   now: Date,
   transport: PushTransport,
   allowedHosts: readonly string[],
+  backoffUntil: Map<string, number>,
 ) {
   const match = and(eq(pushDelivery.workspaceId, workspaceId), eq(pushDelivery.id, id))
   // Claim before performing I/O. A restart releases the lease after one minute.
@@ -114,7 +92,7 @@ async function deliver(
     .returning()
     .get()
   if (!row) return true
-  const sub = prepare(db, row, now)
+  const sub = prepare(db, row)
   if (!sub) {
     db.delete(pushDelivery).where(match).run()
     return true
@@ -147,28 +125,30 @@ async function deliver(
       { urgency: row.urgency, allowedHosts },
       transport,
     )
-    if (result.status === 'gone') {
+    if (result.status === 'gone' || result.status === 'invalid_subscription') {
       db.delete(pushSubscription).where(subMatch).run()
       return false
     }
     if (result.status === 'permanent') {
       db.transaction((tx) => {
-        if (!result.code) {
-          // Permanent key/endpoint error on this subscription — remove it so it cannot keep failing.
-          tx.delete(pushSubscription).where(subMatch).run()
-        } else {
+        // Never delete a healthy subscription on a payload-only failure; record HTTP rejections as lastError.
+        if (result.code)
           tx.update(pushSubscription).set({ lastError: result.reason }).where(subMatch).run()
-          tx.delete(pushDelivery).where(match).run()
-        }
+        tx.delete(pushDelivery).where(match).run()
       })
       return false
     }
     if (result.status === 'sent') {
+      backoffUntil.delete(sub.id)
       db.transaction((tx) => {
         tx.update(pushSubscription).set({ lastSentAt: now, lastError: null }).where(subMatch).run()
         tx.delete(pushDelivery).where(match).run()
       })
       return true
+    }
+    if (result.retryAfterMs) {
+      const until = now.getTime() + result.retryAfterMs
+      backoffUntil.set(sub.id, Math.max(backoffUntil.get(sub.id) ?? 0, until))
     }
     scheduleRetryOrDrop(db, row, now, result.retryAfterMs)
     return false
@@ -182,10 +162,11 @@ export const pushLanes = () => ({
   active: new Set<string>(),
   activeUsers: new Map<string, number>(),
   served: new Map<string, number>(),
+  backoffUntil: new Map<string, number>(),
 })
 const maxLanes = 32
 const maxLanesPerUser = 3
-const maxServedEntries = 1000
+const maxTrackedEntries = 1000
 const turn = 10000
 
 export async function flushPushDeliveries(
@@ -196,7 +177,8 @@ export async function flushPushDeliveries(
   state = pushLanes(),
   allowedHosts: readonly string[] = pushAllowedHosts(),
 ) {
-  const { active, activeUsers, served } = state
+  const { active, activeUsers, served, backoffUntil } = state
+  const nowMs = now.getTime()
   const waiting = new Map<string, { userId: string; workspaces: string[] }>()
   for (const { workspaceId } of db
     .select({ workspaceId: organization.id })
@@ -215,6 +197,9 @@ export async function flushPushDeliveries(
       .where(due(workspaceId, now))
       .all()) {
       if (active.has(id)) continue
+      const until = backoffUntil.get(id)
+      if (until && until > nowMs) continue
+      if (until) backoffUntil.delete(id)
       const entry = waiting.get(id)
       if (entry) entry.workspaces.push(workspaceId)
       else waiting.set(id, { userId, workspaces: [workspaceId] })
@@ -233,7 +218,7 @@ export async function flushPushDeliveries(
         .all()
       for (const row of rows) {
         if (
-          !(await deliver(db, env, row, now, transport, allowedHosts)) ||
+          !(await deliver(db, env, row, now, transport, allowedHosts, backoffUntil)) ||
           Date.now() - started > turn
         )
           return
@@ -265,10 +250,15 @@ export async function flushPushDeliveries(
         if (remaining <= 0) activeUsers.delete(userId)
         else activeUsers.set(userId, remaining)
         served.set(id, Date.now())
-        if (served.size > maxServedEntries) {
+        if (served.size > maxTrackedEntries) {
           const oldest = [...served.entries()].sort((a, b) => a[1] - b[1])
-          for (const [staleId] of oldest.slice(0, served.size - maxServedEntries))
+          for (const [staleId] of oldest.slice(0, served.size - maxTrackedEntries))
             served.delete(staleId)
+        }
+        if (backoffUntil.size > maxTrackedEntries) {
+          const oldest = [...backoffUntil.entries()].sort((a, b) => a[1] - b[1])
+          for (const [staleId] of oldest.slice(0, backoffUntil.size - maxTrackedEntries))
+            backoffUntil.delete(staleId)
         }
       }
     }),

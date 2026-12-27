@@ -22,8 +22,9 @@ import {
   notification,
   type ChangeSet,
   type DeliverySubject,
+  type PushUrgency,
 } from '../db/schema'
-import { truncateUtf8 } from '../webhooks/web-push'
+import { sanitizePushText, truncateUtf8 } from '../webhooks/web-push'
 import type { Tx } from './issues'
 
 const bundleWindow = 3 * 60 * 1000
@@ -276,7 +277,9 @@ function safeRelativePath(value: string): string {
   const origin = 'https://tsumiki.local'
   const parsed = URL.parse(value, origin)
   if (!parsed || parsed.origin !== origin) return '/inbox'
-  return parsed.pathname + parsed.search + parsed.hash
+  const resolved = parsed.pathname + parsed.search + parsed.hash
+  if (!resolved.startsWith('/') || resolved.startsWith('//')) return '/inbox'
+  return resolved
 }
 
 function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Kind[]) {
@@ -294,7 +297,7 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
   // Pick the highest-priority enabled kind from a multi-kind event.
   const kind = [...kinds].sort((a, b) => pushPriority[b] - pushPriority[a])[0]
   const detail = detailOf(n, kind)
-  const body = truncateUtf8(line(tx, { ...n, kind, description: detail }), 800)
+  const body = truncateUtf8(sanitizePushText(line(tx, { ...n, kind, description: detail })), 800)
   const item = n.issueId
     ? tx
         .select({ key: issue.key, title: issue.title, projectId: issue.projectId })
@@ -334,7 +337,7 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
     title = n.subject.title
     url = safeRelativePath(n.subject.path)
   }
-  title = truncateUtf8(title, 200)
+  title = truncateUtf8(sanitizePushText(title) || 'Tsumiki', 200)
 
   // Keep reminders, overdue alerts and invitations separate from general issue update tags
   // so comments or status changes never overwrite them.
@@ -346,23 +349,10 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
   else if (n.docId) tag = 'doc:' + n.docId
   else tag = notificationId
 
-  const urgency = kind === 'reminder' || kind === 'overdue' ? 'high' : 'normal'
+  const urgency: PushUrgency = kind === 'reminder' || kind === 'overdue' ? 'high' : 'normal'
   const renotify = renotifyKinds.has(kind)
   for (const sub of subs) {
-    if (tag) {
-      // Drop older retrying deliveries for the same tag so a stale retry cannot overwrite a newer alert.
-      tx.delete(pushDelivery)
-        .where(
-          and(
-            eq(pushDelivery.workspaceId, n.workspaceId),
-            eq(pushDelivery.subscriptionId, sub.id),
-            eq(pushDelivery.tag, tag),
-            gt(pushDelivery.attempts, 0),
-          ),
-        )
-        .run()
-    }
-    const existing = tag
+    const existingRows = tag
       ? tx
           .select()
           .from(pushDelivery)
@@ -371,25 +361,63 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
               eq(pushDelivery.workspaceId, n.workspaceId),
               eq(pushDelivery.subscriptionId, sub.id),
               eq(pushDelivery.tag, tag),
-              eq(pushDelivery.attempts, 0),
             ),
           )
-          .get()
-      : undefined
-    if (existing) {
-      const keepExisting = pushPriority[existing.kind] > pushPriority[kind]
+          .all()
+      : []
+
+    // Merge priority across BOTH unsent and retrying rows before removing stale retries
+    // so a lower-priority comment never drops a retrying mention or high-urgency alert.
+    let winner = {
+      notificationId,
+      kind,
+      title,
+      body,
+      url,
+      urgency,
+      renotify,
+    }
+    for (const row of existingRows) {
+      const mergedUrgency: PushUrgency =
+        winner.urgency === 'high' || row.urgency === 'high' ? 'high' : 'normal'
+      const mergedRenotify = winner.renotify || row.renotify
+      if (pushPriority[row.kind] > pushPriority[winner.kind]) {
+        winner = {
+          notificationId: row.notificationId,
+          kind: row.kind,
+          title: row.title,
+          body: row.body,
+          url: row.url,
+          urgency: mergedUrgency,
+          renotify: mergedRenotify,
+        }
+      } else {
+        winner = { ...winner, urgency: mergedUrgency, renotify: mergedRenotify }
+      }
+    }
+
+    const retryingIds = existingRows.filter((row) => row.attempts > 0).map((row) => row.id)
+    if (retryingIds.length) {
+      tx.delete(pushDelivery)
+        .where(
+          and(eq(pushDelivery.workspaceId, n.workspaceId), inArray(pushDelivery.id, retryingIds)),
+        )
+        .run()
+    }
+    const pending = existingRows.find((row) => row.attempts === 0)
+    if (pending) {
       tx.update(pushDelivery)
         .set({
-          notificationId: keepExisting ? existing.notificationId : notificationId,
-          kind: keepExisting ? existing.kind : kind,
-          title: keepExisting ? existing.title : title,
-          body: keepExisting ? existing.body : body,
-          url: keepExisting ? existing.url : url,
-          urgency: existing.urgency === 'high' || urgency === 'high' ? 'high' : 'normal',
-          renotify: existing.renotify || renotify,
+          notificationId: winner.notificationId,
+          kind: winner.kind,
+          title: winner.title,
+          body: winner.body,
+          url: winner.url,
+          urgency: winner.urgency,
+          renotify: winner.renotify,
           dueAt: n.createdAt,
         })
-        .where(and(eq(pushDelivery.workspaceId, n.workspaceId), eq(pushDelivery.id, existing.id)))
+        .where(and(eq(pushDelivery.workspaceId, n.workspaceId), eq(pushDelivery.id, pending.id)))
         .run()
     } else {
       tx.insert(pushDelivery)
@@ -397,14 +425,14 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
           id: randomUUID(),
           workspaceId: n.workspaceId,
           subscriptionId: sub.id,
-          notificationId,
-          kind,
-          title,
-          body,
-          url,
+          notificationId: winner.notificationId,
+          kind: winner.kind,
+          title: winner.title,
+          body: winner.body,
+          url: winner.url,
           tag,
-          renotify,
-          urgency,
+          renotify: winner.renotify,
+          urgency: winner.urgency,
           dueAt: n.createdAt,
           createdAt: n.createdAt,
         })
