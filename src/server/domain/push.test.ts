@@ -356,8 +356,56 @@ test('H1: shared browser endpoint transfers cleanly between accounts and expires
   )
   expect(idleDelivered).toBe(1)
   expect(instance.db.select().from(pushSubscription).all()).toHaveLength(1)
-  // Deleting guest's session still cascades immediately.
-  instance.db.delete(session).where(eq(session.id, guestSub.sessionId!)).run()
+
+  // M-1: After an idle session expires and the user signs in with a new session S2,
+  // calling status(endpoint) re-binds the subscription to S2 so signing out of S2 deletes it.
+  const oldSessionId = guestSub.sessionId!
+  instance.db
+    .update(session)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(session.id, oldSessionId))
+    .run()
+  const newSessionId = 'session-s2-' + Date.now()
+  instance.db
+    .insert(session)
+    .values({
+      id: newSessionId,
+      token: 'tok-' + newSessionId,
+      userId: guestId,
+      activeOrganizationId: sharedWorkspaceId,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .run()
+  // Authenticate guest with the renewed session S2.
+  const guestS2 = {
+    ...guest,
+    auth: {
+      ...guest.auth,
+      api: {
+        ...guest.auth.api,
+        getSession: async () => ({
+          session: {
+            id: newSessionId,
+            userId: guestId,
+            activeOrganizationId: sharedWorkspaceId,
+          },
+          user: { id: guestId, name: 'Guest', email: 'guest@example.org' },
+        }),
+      },
+    } as typeof guest.auth,
+  }
+  const renewed = await managePush(
+    guestS2,
+    { action: 'status', workspaceId: sharedWorkspaceId, endpoint: idleEndpoint },
+    undefined,
+    localHosts,
+  )
+  expect(renewed).toMatchObject({ count: 1, registered: true })
+  expect(instance.db.select().from(pushSubscription).all()[0].sessionId).toBe(newSessionId)
+  // Deleting S2 (sign-out) cascades and removes the subscription cleanly even while S1 row remains.
+  instance.db.delete(session).where(eq(session.id, newSessionId)).run()
   expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
 })
 
@@ -642,6 +690,90 @@ test('H3, M3, M5, M6: preserves mentions/reminders, bounds long titles, handles 
     renotify: true,
   })
 
+  // L-1: A retrying mention that is read before a new comment arrives must NOT swallow the unread comment.
+  const t1 = new Date(t0.getTime() + 140_000)
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId: hostileIssueId,
+    body: 'Retry mention @guest@example.org',
+  })
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    t1,
+    async () => ({ status: 503 }),
+    state,
+    localHosts,
+  )
+  await inboxAction(guest, sharedWorkspaceId, { action: 'readAll' })
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId: hostileIssueId,
+    body: 'Fresh unread comment',
+  })
+  const unreadDelivered: ReturnType<typeof decryptPayload>[] = []
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(t1.getTime() + 1000),
+    async (_url, _headers, body) => {
+      unreadDelivered.push(decryptPayload(body, keys))
+      return { status: 201 }
+    },
+    state,
+    localHosts,
+  )
+  expect(unreadDelivered).toHaveLength(1)
+  expect(unreadDelivered[0].body).toContain('Fresh unread comment')
+
+  // L-2: A comment arriving while a mention is actively in-flight does not duplicate the mention or drop the comment.
+  const t2 = new Date(t1.getTime() + 10_000)
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId: hostileIssueId,
+    body: 'In-flight mention @guest@example.org',
+  })
+  const inFlightDelivered: ReturnType<typeof decryptPayload>[] = []
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    t2,
+    async (_url, _headers, body) => {
+      const payload = decryptPayload(body, keys)
+      if (payload.body.includes('In-flight mention')) {
+        // Enqueue a new comment while this HTTP push request is still in-flight.
+        await projectAction(owner, sharedWorkspaceId, {
+          action: 'comment',
+          projectId,
+          issueId: hostileIssueId,
+          body: 'Concurrent comment during send',
+        })
+      }
+      inFlightDelivered.push(payload)
+      return { status: 201 }
+    },
+    state,
+    localHosts,
+  )
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(t2.getTime() + 1000),
+    async (_url, _headers, body) => {
+      inFlightDelivered.push(decryptPayload(body, keys))
+      return { status: 201 }
+    },
+    state,
+    localHosts,
+  )
+  expect(inFlightDelivered.map((p) => p.body)).toEqual([
+    expect.stringContaining('In-flight mention'),
+    expect.stringContaining('Concurrent comment during send'),
+  ])
+
   // M5 + Finding 4: Permanent HTTP 403 records lastError without deleting the subscription,
   // and status exposes lastError so the client keeps open-tab fallback active.
   await projectAction(owner, sharedWorkspaceId, {
@@ -653,7 +785,7 @@ test('H3, M3, M5, M6: preserves mentions/reminders, bounds long titles, handles 
   await flushPushDeliveries(
     instance.db,
     instance.env,
-    new Date(t0.getTime() + 130_000),
+    new Date(t2.getTime() + 5000),
     async () => ({ status: 403 }),
     state,
     localHosts,

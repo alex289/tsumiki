@@ -110,7 +110,10 @@ export function ProjectProvider({ account, children }: { account: Account; child
     latest.current = load
   }, [load])
   const reload = useCallback(() => latest.current(), [])
-  const checkBrowserNotifications = useBrowserNotifications(workspaceId, account.id)
+  const { check: checkBrowserNotifications, syncPush } = useBrowserNotifications(
+    workspaceId,
+    account.id,
+  )
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(load, 250)
@@ -128,6 +131,10 @@ export function ProjectProvider({ account, children }: { account: Account; child
       source = new EventSource('/api/events?' + new URLSearchParams({ workspaceId }))
       source.onmessage = (event) => {
         delay = 2000
+        if (event.data === 'push-changed') {
+          syncPush()
+          return
+        }
         window.clearTimeout(timer)
         timer = window.setTimeout(load, 30)
         if (event.data === 'changed' || (event.data === 'ready' && connected))
@@ -148,7 +155,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
       window.clearTimeout(retry)
       source.close()
     }
-  }, [checkBrowserNotifications, load, workspaceId])
+  }, [checkBrowserNotifications, load, syncPush, workspaceId])
   async function notify(command: InboxCommand) {
     await changeInbox({ data: { workspaceId, command } })
     await reload()
@@ -211,6 +218,7 @@ function useBrowserNotifications(workspaceId: string, userId: string) {
   const navigate = useNavigate()
   const { active, pushSubscribed } = useBrowserNotificationState()
   const triggerRef = useRef<() => void>(() => {})
+  const syncRef = useRef<() => void>(() => {})
 
   // Verify with the server whether this device's push subscription is registered and healthy
   // for this account. Re-register seamlessly only for the same opted-in user; unsubscribe
@@ -287,6 +295,9 @@ function useBrowserNotifications(workspaceId: string, userId: string) {
       await unsubscribeFromPush().catch(() => null)
       if (!cancelled) setPushDeviceSubscribed(false)
     }
+    syncRef.current = () => {
+      void syncPushRegistration()
+    }
     void syncPushRegistration()
     const onSwMessage = (event: MessageEvent) => {
       if ((event.data as { type?: string } | null)?.type === 'tsumiki-push-changed') {
@@ -296,6 +307,7 @@ function useBrowserNotifications(workspaceId: string, userId: string) {
     navigator.serviceWorker?.addEventListener?.('message', onSwMessage)
     return () => {
       cancelled = true
+      syncRef.current = () => {}
       navigator.serviceWorker?.removeEventListener?.('message', onSwMessage)
     }
   }, [workspaceId, userId])
@@ -401,9 +413,13 @@ function useBrowserNotifications(workspaceId: string, userId: string) {
     }
   }, [active, navigate, pushSubscribed, workspaceId])
 
-  return useCallback(() => {
+  const check = useCallback(() => {
     triggerRef.current()
   }, [])
+  const syncPush = useCallback(() => {
+    syncRef.current()
+  }, [])
+  return { check, syncPush }
 }
 // Loads one issue, project or todo next to the current page, with the same actions as the page.
 export function ProjectScope({

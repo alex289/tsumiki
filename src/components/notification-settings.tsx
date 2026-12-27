@@ -91,7 +91,7 @@ export function NotificationSettings({
     return () => {
       cancelled = true
     }
-  }, [workspaceId, userId])
+  }, [workspaceId, userId, browser.pushSubscribed])
 
   async function refreshPreferences() {
     const updated = await preferences({ data: { workspaceId } }).catch(() => null)

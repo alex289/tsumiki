@@ -2,6 +2,7 @@ import { and, eq, lte, sql } from 'drizzle-orm'
 import { enabled } from '../../lib/notifications'
 import type { Database, Environment } from '../auth/registration'
 import { notification, organization, pushDelivery, pushSubscription, user } from '../db/schema'
+import { publishPushChange } from '../domain/events'
 import { getVapidKeys, pushAllowedHosts, unsealSubscription } from '../domain/push'
 import { memberAccess } from '../domain/workspaces'
 import {
@@ -111,22 +112,29 @@ async function deliver(
   }
   try {
     const vapid = getVapidKeys(db, env)
-    const result = await sendWebPush(
-      env,
-      secret,
-      vapid,
-      {
-        title: row.title,
-        body: row.body,
-        url: row.url,
-        tag: row.tag ?? undefined,
-        renotify: row.renotify || undefined,
-      },
-      { urgency: row.urgency, allowedHosts },
-      transport,
-    )
+    inFlightPushIds.add(row.id)
+    let result: Awaited<ReturnType<typeof sendWebPush>>
+    try {
+      result = await sendWebPush(
+        env,
+        secret,
+        vapid,
+        {
+          title: row.title,
+          body: row.body,
+          url: row.url,
+          tag: row.tag ?? undefined,
+          renotify: row.renotify || undefined,
+        },
+        { urgency: row.urgency, allowedHosts },
+        transport,
+      )
+    } finally {
+      inFlightPushIds.delete(row.id)
+    }
     if (result.status === 'gone' || result.status === 'invalid_subscription') {
       db.delete(pushSubscription).where(subMatch).run()
+      publishPushChange(db, sub.workspaceId)
       return false
     }
     if (result.status === 'permanent') {
@@ -136,6 +144,7 @@ async function deliver(
           tx.update(pushSubscription).set({ lastError: result.reason }).where(subMatch).run()
         tx.delete(pushDelivery).where(match).run()
       })
+      if (result.code) publishPushChange(db, sub.workspaceId)
       return false
     }
     if (result.status === 'sent') {
@@ -268,8 +277,14 @@ export async function flushPushDeliveries(
 // The server route, server functions, and Nitro startup plugin can live in separate chunks.
 const runtime = globalThis as typeof globalThis & {
   tsumikiPushKick?: WeakMap<Database, () => void>
+  tsumikiPushInFlight?: Set<string>
 }
 const kicks = (runtime.tsumikiPushKick ??= new WeakMap<Database, () => void>())
+const inFlightPushIds = (runtime.tsumikiPushInFlight ??= new Set<string>())
+
+export function isPushInFlight(deliveryId: string): boolean {
+  return inFlightPushIds.has(deliveryId)
+}
 
 export function wakePushWorker(db: Database) {
   kicks.get(db)?.()

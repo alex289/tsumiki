@@ -7,6 +7,7 @@ import {
   enabled,
   type Channel,
   type Kind,
+  type NotificationSettings,
   type SharedEvent,
 } from '../../lib/notifications'
 import {
@@ -24,6 +25,7 @@ import {
   type DeliverySubject,
   type PushUrgency,
 } from '../db/schema'
+import { isPushInFlight } from '../jobs/push'
 import { sanitizePushText, truncateUtf8 } from '../webhooks/web-push'
 import type { Tx } from './issues'
 
@@ -167,7 +169,7 @@ export function notify(tx: Tx, n: Notice) {
       })
       .run()
   }
-  if (browser.length > 0) enqueuePush(tx, noticeId, n, browser)
+  if (browser.length > 0) enqueuePush(tx, noticeId, n, browser, settings)
   const channels = destinationChannels.filter((c) => selected(c).length)
   if (!channels.length) return true
   const targets = tx
@@ -282,7 +284,13 @@ function safeRelativePath(value: string): string {
   return resolved
 }
 
-function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Kind[]) {
+function enqueuePush(
+  tx: Tx,
+  notificationId: string | null,
+  n: Notice,
+  kinds: Kind[],
+  settings: NotificationSettings | null,
+) {
   const subs = tx
     .select({ id: pushSubscription.id })
     .from(pushSubscription)
@@ -354,8 +362,19 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
   for (const sub of subs) {
     const existingRows = tag
       ? tx
-          .select()
+          .select({
+            row: pushDelivery,
+            readAt: notification.readAt,
+          })
           .from(pushDelivery)
+          .leftJoin(
+            notification,
+            and(
+              eq(notification.workspaceId, pushDelivery.workspaceId),
+              eq(notification.userId, n.userId),
+              eq(notification.id, pushDelivery.notificationId),
+            ),
+          )
           .where(
             and(
               eq(pushDelivery.workspaceId, n.workspaceId),
@@ -364,10 +383,12 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
             ),
           )
           .all()
+          // Leave rows currently in-flight over HTTP alone so they aren't duplicated or dropped (L-2).
+          .filter(({ row }) => !isPushInFlight(row.id))
       : []
 
-    // Merge priority across BOTH unsent and retrying rows before removing stale retries
-    // so a lower-priority comment never drops a retrying mention or high-urgency alert.
+    // Merge priority across unsent and retrying rows before removing stale retries,
+    // ignoring rows whose notification was already read or whose kind is now muted (L-1).
     let winner = {
       notificationId,
       kind,
@@ -377,7 +398,8 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
       urgency,
       renotify,
     }
-    for (const row of existingRows) {
+    for (const { row, readAt } of existingRows) {
+      if (readAt || !enabled(settings, 'browser', row.kind)) continue
       const mergedUrgency: PushUrgency =
         winner.urgency === 'high' || row.urgency === 'high' ? 'high' : 'normal'
       const mergedRenotify = winner.renotify || row.renotify
@@ -396,7 +418,7 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
       }
     }
 
-    const retryingIds = existingRows.filter((row) => row.attempts > 0).map((row) => row.id)
+    const retryingIds = existingRows.filter(({ row }) => row.attempts > 0).map(({ row }) => row.id)
     if (retryingIds.length) {
       tx.delete(pushDelivery)
         .where(
@@ -404,7 +426,7 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
         )
         .run()
     }
-    const pending = existingRows.find((row) => row.attempts === 0)
+    const pending = existingRows.find(({ row }) => row.attempts === 0)?.row
     if (pending) {
       tx.update(pushDelivery)
         .set({

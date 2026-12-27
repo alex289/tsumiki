@@ -8,7 +8,7 @@ import {
   WorkspaceError,
 } from './workspaces'
 
-type Notify = () => void
+type Notify = (event?: string) => void
 // The server route and server functions can live in separate Nitro chunks.
 const runtime = globalThis as typeof globalThis & {
   tsumikiStreams?: WeakMap<Database, Map<string, Set<Notify>>>
@@ -17,7 +17,11 @@ const streams = (runtime.tsumikiStreams ??= new WeakMap<Database, Map<string, Se
 
 export function publishChange(db: Database, workspaceId: string) {
   wakePushWorker(db)
-  for (const notify of streams.get(db)?.get(workspaceId) ?? []) notify()
+  for (const notify of streams.get(db)?.get(workspaceId) ?? []) notify('changed')
+}
+
+export function publishPushChange(db: Database, personalWorkspaceId: string) {
+  for (const notify of streams.get(db)?.get(personalWorkspaceId) ?? []) notify('push-changed')
 }
 
 export async function workspaceStream(
@@ -59,8 +63,8 @@ export async function workspaceStream(
           stop()
         }
       }
-      const notify = () => {
-        void write('data: changed\n\n')
+      const notify: Notify = (event = 'changed') => {
+        void write(`data: ${event}\n\n`)
       }
       const timer = setInterval(() => {
         void write(': keep-alive\n\n')

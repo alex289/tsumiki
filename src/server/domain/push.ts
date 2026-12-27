@@ -165,6 +165,24 @@ export async function managePush(
   const keys = getVapidKeys(db, env)
 
   if (input.action === 'status') {
+    if (input.endpoint) {
+      const activeSession = await currentSession(ctx.auth, ctx.headers)
+      if (activeSession && activeSession.user.id === actor) {
+        const endpointHash = hashEndpoint(input.endpoint)
+        // Re-bind the subscription to the current session so signing out of a renewed session
+        // still cascades and removes the server subscription (M-1).
+        db.update(pushSubscription)
+          .set({ sessionId: activeSession.session.id })
+          .where(
+            and(
+              eq(pushSubscription.workspaceId, personal),
+              eq(pushSubscription.userId, actor),
+              eq(pushSubscription.endpointHash, endpointHash),
+            ),
+          )
+          .run()
+      }
+    }
     return statusFor(db, personal, actor, keys.publicKey, input.endpoint)
   }
 
