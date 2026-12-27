@@ -313,3 +313,57 @@ test('a saved list view reopens from the board with its original filters', async
   await page.getByRole('button', { name: 'Unpin from sidebar' }).click()
   await expect(pin).toHaveCount(0)
 })
+
+test('task checkboxes in issue descriptions toggle directly and persist across reloads', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  await startProject(page)
+  await openIssueForm(page, 'Release checklist')
+  await page
+    .getByLabel('Description')
+    .fill(
+      '```md\n- [ ] ignore fenced\n```\n\n- [ ] Write release notes\n  - [x] Verify staging\n- [ ] Publish package',
+    )
+  await page.getByRole('button', { name: 'Create issue' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await page.getByRole('button', { name: /WEB-1/ }).click()
+  const panelChecks = details(page).locator('.markdown input[type="checkbox"]')
+  await expect(panelChecks).toHaveCount(3)
+  await expect(panelChecks.nth(0)).not.toBeChecked()
+  await expect(panelChecks.nth(1)).toBeChecked()
+  await expect(panelChecks.nth(2)).not.toBeChecked()
+
+  // Toggle two checkboxes rapidly in the side panel without entering edit mode.
+  await panelChecks.nth(0).click()
+  await panelChecks.nth(2).click()
+  await expect(panelChecks.nth(0)).toBeChecked()
+  await expect(panelChecks.nth(1)).toBeChecked()
+  await expect(panelChecks.nth(2)).toBeChecked()
+
+  // Open the full issue detail page, verify persistence, and uncheck the nested item.
+  await details(page).getByRole('link', { name: 'Open full page' }).click()
+  const pageChecks = page.locator('article .markdown input[type="checkbox"]')
+  await expect(pageChecks).toHaveCount(3)
+  await expect(pageChecks.nth(0)).toBeChecked()
+  await expect(pageChecks.nth(1)).toBeChecked()
+  await expect(pageChecks.nth(2)).toBeChecked()
+
+  const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.ok())
+  await pageChecks.nth(1).click()
+  await expect(pageChecks.nth(1)).not.toBeChecked()
+  await saved
+
+  // Reload and verify the toggled state and untouched Markdown persisted.
+  await page.reload()
+  await expect(pageChecks).toHaveCount(3)
+  await expect(pageChecks.nth(0)).toBeChecked()
+  await expect(pageChecks.nth(1)).not.toBeChecked()
+  await expect(pageChecks.nth(2)).toBeChecked()
+
+  await page.getByRole('button', { name: 'Edit description' }).click()
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue(
+    '```md\n- [ ] ignore fenced\n```\n\n- [x] Write release notes\n  - [ ] Verify staging\n- [x] Publish package',
+  )
+})

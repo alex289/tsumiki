@@ -152,6 +152,17 @@
   border: 1px solid color-mix(in srgb, var(--z500) 70%, transparent);
   border-radius: 4px;
 }
+.markdown input[type='checkbox']:not(:disabled) {
+  cursor: pointer;
+  transition: border-color 150ms;
+}
+.markdown input[type='checkbox']:not(:disabled):not(:checked):hover {
+  border-color: var(--z700);
+}
+.markdown input[type='checkbox']:not(:disabled):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
 .markdown input[type='checkbox']:checked {
   border-color: var(--color-brand);
   background: var(--color-brand)

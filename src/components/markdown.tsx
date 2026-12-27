@@ -60,10 +60,41 @@ function Image({ embed }: { embed: string }) {
   )
 }
 
+type HastNode = {
+  type: string
+  tagName?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+}
+
+function rehypeTaskIndex() {
+  return (tree: HastNode) => {
+    let index = 0
+    function visit(node: HastNode) {
+      if (
+        node.type === 'element' &&
+        node.tagName === 'input' &&
+        node.properties?.type === 'checkbox'
+      ) {
+        node.properties['data-task-index'] = index++
+      }
+      node.children?.forEach(visit)
+    }
+    visit(tree)
+  }
+}
+
+const remarkPlugins = [remarkGfm]
+const rehypePlugins = [rehypeTaskIndex]
+
 const Links = createContext<{ embeds: string[]; chips: WikiTarget[] }>({
   embeds: [],
   chips: [],
 })
+const Tasks = createContext<{
+  onToggle?: (index: number) => void
+  disabled?: boolean
+}>({})
 const components: Components = {
   pre({ node, children }) {
     const code = node?.children[0]
@@ -94,6 +125,21 @@ const components: Components = {
       <>{children}</>
     )
   },
+  input({ node, ...props }) {
+    const { onToggle, disabled } = useContext(Tasks)
+    const index = node?.properties['data-task-index']
+    if (props.type === 'checkbox' && onToggle && typeof index === 'number') {
+      return (
+        <input
+          {...props}
+          checked={Boolean(props.checked)}
+          disabled={Boolean(disabled)}
+          onChange={() => onToggle(index)}
+        />
+      )
+    }
+    return <input {...props} />
+  },
 }
 function expand(body: string, targets: WikiTarget[]) {
   const byName = lookup(targets)
@@ -118,13 +164,21 @@ export const MarkdownText = memo(function MarkdownText({
   children,
   targets = none,
   onSketch,
+  onToggleTask,
+  tasksDisabled,
 }: {
   children: string
   targets?: WikiTarget[]
   // Tells whether the dialog of an embedded sketch is open. It closes along with this text.
   onSketch?: (open: boolean) => void
+  onToggleTask?: (index: number) => void
+  tasksDisabled?: boolean
 }) {
   const source = useMemo(() => expand(children, targets), [children, targets])
+  const tasks = useMemo(
+    () => ({ onToggle: onToggleTask, disabled: tasksDisabled }),
+    [onToggleTask, tasksDisabled],
+  )
   const safe = useSafeMarkdown(source.text)
   // Keep the previous version on screen while a longer one is checked.
   const [shown, setShown] = useState<Source | null>(null)
@@ -142,16 +196,19 @@ export const MarkdownText = memo(function MarkdownText({
       }}
     >
       <Links value={{ embeds, chips }}>
-        <div className="markdown">
-          <Markdown
-            skipHtml
-            remarkPlugins={[remarkGfm]}
-            disallowedElements={['img']}
-            components={components}
-          >
-            {text}
-          </Markdown>
-        </div>
+        <Tasks value={tasks}>
+          <div className="markdown">
+            <Markdown
+              skipHtml
+              remarkPlugins={remarkPlugins}
+              rehypePlugins={rehypePlugins}
+              disallowedElements={['img']}
+              components={components}
+            >
+              {text}
+            </Markdown>
+          </div>
+        </Tasks>
       </Links>
     </SketchOpen>
   )

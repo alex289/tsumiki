@@ -23,3 +23,24 @@ export function outline(body: string) {
   visit(parseMarkdown(body))
   return headings
 }
+
+const taskPrefix = /^([-*+]|\d+[.)])(?:[ \t]|\r?\n[ \t>]*)*\[([ \txX])\]/
+
+export function toggleTask(body: string, index: number): string | null {
+  if (!Number.isInteger(index) || index < 0) return null
+  const tasks: Extract<MarkdownNode, { type: 'listItem' }>[] = []
+  function visit(node: MarkdownNode) {
+    if (node.type === 'listItem' && typeof node.checked === 'boolean') tasks.push(node)
+    if ('children' in node) node.children.forEach(visit)
+  }
+  visit(parseMarkdown(body))
+  const item = tasks[index]
+  const start = item?.position?.start.offset
+  const end = item?.position?.end.offset
+  if (!item || start === undefined || end === undefined) return null
+  const match = taskPrefix.exec(body.slice(start, end))
+  if (!match) return null
+  const offset = start + match[0].length - 2
+  const next = item.checked ? ' ' : 'x'
+  return body.slice(0, offset) + next + body.slice(offset + 1)
+}
