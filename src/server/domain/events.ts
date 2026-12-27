@@ -1,4 +1,5 @@
 import type { Database } from '../auth/registration'
+import { wakePushWorker } from '../jobs/push'
 import {
   accessibleIds,
   type Context,
@@ -15,6 +16,7 @@ const runtime = globalThis as typeof globalThis & {
 const streams = (runtime.tsumikiStreams ??= new WeakMap<Database, Map<string, Set<Notify>>>())
 
 export function publishChange(db: Database, workspaceId: string) {
+  wakePushWorker(db)
   for (const notify of streams.get(db)?.get(workspaceId) ?? []) notify()
 }
 

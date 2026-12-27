@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Kind } from './notifications'
+import type { Kind, PushSubscriptionInput } from './notifications'
 
 export type BrowserNotificationEntry = {
   id: string
@@ -24,8 +24,11 @@ export type BrowserNotificationPermission = NotificationPermission | 'unsupporte
 
 export type BrowserNotificationState = {
   supported: boolean
+  pushSupported: boolean
+  iosNeedsInstall: boolean
   permission: BrowserNotificationPermission
   enabled: boolean
+  pushSubscribed: boolean
   active: boolean
 }
 
@@ -39,6 +42,7 @@ const maxShownEntries = 200
 const stateListeners = new Set<() => void>()
 const preferenceListeners = new Set<() => void>()
 let fallbackEnabled: boolean | undefined
+let pushSubscribedState = false
 const fallbackShown = new Map<string, number>()
 
 function emitState() {
@@ -51,6 +55,35 @@ export function browserNotificationsSupported(): boolean {
     'Notification' in window &&
     typeof window.Notification === 'function'
   )
+}
+
+export function pushNotificationsSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    browserNotificationsSupported() &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window
+  )
+}
+
+export function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false
+  const nav = window.navigator as Navigator & { standalone?: boolean }
+  return (
+    nav.standalone === true ||
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches)
+  )
+}
+
+// iOS Safari only exposes Web Push and Notification APIs once installed to the Home Screen.
+export function isIosNonStandalone(): boolean {
+  if (typeof window === 'undefined' || isStandalonePwa()) return false
+  const ua = window.navigator.userAgent
+  const ios =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1)
+  return ios && !pushNotificationsSupported()
 }
 
 export function browserNotificationPermission(): BrowserNotificationPermission {
@@ -87,6 +120,12 @@ export function setBrowserNotificationsEnabled(enabled: boolean) {
   emitState()
 }
 
+export function setPushDeviceSubscribed(subscribed: boolean) {
+  if (pushSubscribedState === subscribed) return
+  pushSubscribedState = subscribed
+  emitState()
+}
+
 export async function requestBrowserNotificationPermission(): Promise<BrowserNotificationPermission> {
   if (!browserNotificationsSupported()) return 'unsupported'
   const result = await window.Notification.requestPermission()
@@ -101,6 +140,93 @@ export function sendTestBrowserNotification(): Notification | null {
     body: 'Browser notifications are working.',
     icon: browserNotificationIcon,
   })
+}
+
+export function urlBase64ToUint8Array(base64url: string): Uint8Array<ArrayBuffer> {
+  const padding = '='.repeat((4 - (base64url.length % 4)) % 4)
+  const base64 = (base64url + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64)
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length))
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+  return bytes
+}
+
+export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+export function serializePushSubscription(
+  subscription: PushSubscription,
+): PushSubscriptionInput | null {
+  const p256dh = subscription.getKey('p256dh')
+  const auth = subscription.getKey('auth')
+  if (!subscription.endpoint || !p256dh || !auth) return null
+  return {
+    endpoint: subscription.endpoint,
+    p256dh: arrayBufferToBase64Url(p256dh),
+    auth: arrayBufferToBase64Url(auth),
+  }
+}
+
+export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null
+  try {
+    return await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  } catch {
+    return null
+  }
+}
+
+async function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('/')
+    if (existing) return existing
+    return await registerServiceWorker()
+  } catch {
+    return null
+  }
+}
+
+export async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
+  if (!pushNotificationsSupported()) return null
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/')
+    if (!registration?.pushManager) return null
+    return await registration.pushManager.getSubscription()
+  } catch {
+    return null
+  }
+}
+
+export async function subscribeToPush(publicKey: string): Promise<PushSubscriptionInput | null> {
+  if (!pushNotificationsSupported()) return null
+  const registration = await serviceWorkerRegistration()
+  if (!registration?.pushManager) return null
+  const existing = await registration.pushManager.getSubscription()
+  if (existing) return serializePushSubscription(existing)
+  const created = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(publicKey),
+  })
+  return serializePushSubscription(created)
+}
+
+export async function unsubscribeFromPush(): Promise<string | null> {
+  const current = await getCurrentPushSubscription()
+  if (!current) {
+    setPushDeviceSubscribed(false)
+    return null
+  }
+  const { endpoint } = current
+  try {
+    await current.unsubscribe()
+  } catch {}
+  setPushDeviceSubscribed(false)
+  return endpoint
 }
 
 function onStorage(event: StorageEvent) {
@@ -130,20 +256,33 @@ function subscribeState(listener: () => void) {
 function getStateSnapshot(): string {
   const permission = browserNotificationPermission()
   const enabled = permission === 'granted' && readLocalEnabled()
-  return `${permission}:${enabled ? '1' : '0'}`
+  const push = pushNotificationsSupported() ? '1' : '0'
+  const ios = isIosNonStandalone() ? '1' : '0'
+  const sub = pushSubscribedState ? '1' : '0'
+  return `${permission}:${enabled ? '1' : '0'}:${push}:${ios}:${sub}`
 }
 
-const serverSnapshot = () => 'unsupported:0'
+const serverSnapshot = () => 'unsupported:0:0:0:0'
 
 export function useBrowserNotificationState(): BrowserNotificationState {
   const raw = useSyncExternalStore(subscribeState, getStateSnapshot, serverSnapshot)
-  const [permission, flag] = raw.split(':') as [BrowserNotificationPermission, '0' | '1']
+  const [permission, flag, push, ios, sub] = raw.split(':') as [
+    BrowserNotificationPermission,
+    '0' | '1',
+    '0' | '1',
+    '0' | '1',
+    '0' | '1',
+  ]
   const enabled = flag === '1'
+  const pushSubscribed = sub === '1'
   return {
     supported: permission !== 'unsupported',
+    pushSupported: push === '1',
+    iosNeedsInstall: ios === '1',
     permission,
     enabled,
-    active: permission === 'granted' && enabled,
+    pushSubscribed,
+    active: (permission === 'granted' && enabled) || pushSubscribed,
   }
 }
 

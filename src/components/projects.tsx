@@ -17,8 +17,10 @@ import {
   browserNotificationIcon,
   browserNotificationPath,
   formatBrowserNotification,
+  getCurrentPushSubscription,
   markNotificationShown,
   onBrowserNotificationPreferencesChanged,
+  setPushDeviceSubscribed,
   useBrowserNotificationState,
   type BrowserNotificationEntry,
 } from '../lib/browser-notifications'
@@ -199,11 +201,23 @@ export function ProjectProvider({ account, children }: { account: Account; child
 
 function useBrowserNotifications(workspaceId: string) {
   const navigate = useNavigate()
-  const { active } = useBrowserNotificationState()
+  const { active, pushSubscribed } = useBrowserNotificationState()
   const triggerRef = useRef<() => void>(() => {})
 
+  // Keep pushSubscribed in sync on load so open tabs do not duplicate Web Push alerts.
   useEffect(() => {
-    if (!active) {
+    let cancelled = false
+    void getCurrentPushSubscription().then((sub) => {
+      if (!cancelled) setPushDeviceSubscribed(!!sub)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    // When Web Push is active on this device, the service worker handles delivery directly.
+    if (!active || pushSubscribed) {
       triggerRef.current = () => {}
       return
     }
@@ -297,7 +311,7 @@ function useBrowserNotifications(workspaceId: string) {
       cancelled = true
       unsubscribe()
     }
-  }, [active, navigate, workspaceId])
+  }, [active, navigate, pushSubscribed, workspaceId])
 
   return useCallback(() => {
     triggerRef.current()

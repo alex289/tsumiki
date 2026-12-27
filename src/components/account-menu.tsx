@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useHydrated, useNavigate } from '@tanstack/react-router'
 import { ChevronUp, Keyboard, LogOut, Settings, SunMoon } from 'lucide-react'
 import { authRequest } from './account-access'
+import { unsubscribeFromPush } from '../lib/browser-notifications'
+import { managePush } from '../lib/notification-api'
 import { useProject } from './projects'
 import { UserAvatar } from './user-avatar'
 import { Kbd } from './ui/kbd'
@@ -40,6 +42,11 @@ export function AccountMenu({
         setBusy(false)
         return
       }
+      const endpoint = await unsubscribeFromPush().catch(() => null)
+      if (endpoint)
+        await managePush({
+          data: { action: 'unsubscribe', workspaceId: account.active.id, endpoint },
+        }).catch(() => {})
       if ((await authRequest('sign-out')).ok) return location.replace('/')
     } catch {
       // A network failure leaves the session open.

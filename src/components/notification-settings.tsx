@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { channels, channelLabels, enabled, groups, groupLabels } from '../lib/notifications'
-import { preferences } from '../lib/notification-api'
+import { managePush, preferences } from '../lib/notification-api'
 import {
+  getCurrentPushSubscription,
   notifyBrowserNotificationPreferencesChanged,
   requestBrowserNotificationPermission,
   sendTestBrowserNotification,
+  serializePushSubscription,
   setBrowserNotificationsEnabled,
+  setPushDeviceSubscribed,
+  subscribeToPush,
+  unsubscribeFromPush,
   useBrowserNotificationState,
 } from '../lib/browser-notifications'
 import { Button } from './ui/button'
@@ -16,11 +21,174 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
   const [view, setView] = useState<Awaited<ReturnType<typeof preferences>>>()
   const [state, setState] = useState<'ready' | 'saving' | 'failed' | 'saved'>('ready')
-  const [requesting, setRequesting] = useState(false)
+  const [push, setPush] = useState<{ publicKey: string; count: number } | null>(null)
+  const [endpoint, setEndpoint] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [pushNotice, setPushNotice] = useState<{ text: string; error?: boolean }>()
   const browser = useBrowserNotificationState()
+
   useEffect(() => {
-    preferences({ data: { workspaceId } }).then(setView, () => setState('failed'))
+    let cancelled = false
+    preferences({ data: { workspaceId } }).then(
+      (result) => {
+        if (!cancelled) setView(result)
+      },
+      () => {
+        if (!cancelled) setState('failed')
+      },
+    )
+    void Promise.all([
+      managePush({ data: { action: 'status', workspaceId } }).catch(() => null),
+      getCurrentPushSubscription(),
+    ]).then(async ([status, current]) => {
+      if (cancelled) return
+      if (status && !('error' in status)) setPush(status)
+      if (current) {
+        const serialized = serializePushSubscription(current)
+        if (serialized) {
+          setEndpoint(serialized.endpoint)
+          setPushDeviceSubscribed(true)
+          // Re-sync if the browser kept a subscription the server no longer has.
+          if (status && !('error' in status) && status.count === 0) {
+            const saved = await managePush({
+              data: { action: 'subscribe', workspaceId, subscription: serialized },
+            }).catch(() => null)
+            if (!cancelled && saved && !('error' in saved)) setPush(saved)
+          }
+        }
+      } else {
+        setEndpoint(null)
+        setPushDeviceSubscribed(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
   }, [workspaceId])
+
+  async function refreshPreferences() {
+    const updated = await preferences({ data: { workspaceId } }).catch(() => null)
+    if (updated) setView(updated)
+  }
+
+  async function enableNotifications() {
+    setBusy(true)
+    setPushNotice(undefined)
+    try {
+      const permission =
+        browser.permission === 'granted' ? 'granted' : await requestBrowserNotificationPermission()
+      if (permission !== 'granted') return
+      setBrowserNotificationsEnabled(true)
+      if (browser.pushSupported) {
+        let key = push?.publicKey
+        if (!key) {
+          const status = await managePush({ data: { action: 'status', workspaceId } })
+          if (!('error' in status)) {
+            setPush(status)
+            key = status.publicKey
+          }
+        }
+        if (key) {
+          try {
+            const subscription = await subscribeToPush(key)
+            if (subscription) {
+              const saved = await managePush({
+                data: { action: 'subscribe', workspaceId, subscription },
+              })
+              if ('error' in saved) {
+                setPushNotice({ text: saved.error, error: true })
+              } else {
+                setPush(saved)
+                setEndpoint(subscription.endpoint)
+                setPushDeviceSubscribed(true)
+                await refreshPreferences()
+              }
+            }
+          } catch {
+            // Fall back cleanly to open-tab notifications when the browser's push service is unavailable.
+            setPushDeviceSubscribed(false)
+          }
+        }
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function disableNotifications() {
+    setBusy(true)
+    setPushNotice(undefined)
+    try {
+      const removed = (await unsubscribeFromPush()) ?? endpoint
+      setEndpoint(null)
+      setBrowserNotificationsEnabled(false)
+      if (removed) {
+        const result = await managePush({
+          data: { action: 'unsubscribe', workspaceId, endpoint: removed },
+        })
+        if (!('error' in result)) {
+          setPush(result)
+          await refreshPreferences()
+        }
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendTest() {
+    setBusy(true)
+    setPushNotice(undefined)
+    try {
+      if (endpoint && browser.pushSubscribed) {
+        const result = await managePush({ data: { action: 'test', workspaceId, endpoint } })
+        if ('error' in result) {
+          setPushNotice({ text: result.error, error: true })
+          const current = await getCurrentPushSubscription()
+          if (!current) {
+            setEndpoint(null)
+            setPushDeviceSubscribed(false)
+          }
+          await refreshPreferences()
+        } else {
+          setPush(result)
+          setPushNotice({ text: 'Test push notification sent.' })
+        }
+      } else {
+        sendTestBrowserNotification()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deviceActive =
+    browser.pushSubscribed || (browser.permission === 'granted' && browser.enabled)
+  const otherDevices = Math.max(0, (push?.count ?? 0) - (browser.pushSubscribed ? 1 : 0))
+
+  function description() {
+    if (browser.iosNeedsInstall)
+      return 'On iPhone and iPad, add Tsumiki to your Home Screen from the Share menu to enable push notifications.'
+    if (!browser.supported) return 'This browser does not support notifications.'
+    if (browser.permission === 'denied')
+      return 'Browser notifications are blocked in your browser settings.'
+    if (browser.pushSubscribed) {
+      const total = push?.count ?? 1
+      return total > 1
+        ? `Push notifications are on for this device, even when Tsumiki is closed · ${total} devices total.`
+        : 'Push notifications are on for this device, even when Tsumiki is closed.'
+    }
+    if (browser.permission === 'granted' && browser.enabled)
+      return 'Desktop notifications are on while Tsumiki is open in this browser.'
+    const suffix =
+      otherDevices > 0
+        ? ` Active on ${otherDevices} other ${otherDevices === 1 ? 'device' : 'devices'}.`
+        : ''
+    if (browser.pushSupported)
+      return 'Receive push notifications on this device, even when Tsumiki is closed.' + suffix
+    return 'Show desktop notifications while Tsumiki is open in this browser.' + suffix
+  }
+
   return (
     <>
       <p className="text-sm text-subtle">
@@ -30,64 +198,58 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
         </Link>{' '}
         to enable external delivery.
       </p>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/50 px-3.5 py-2.5">
-        <div className="min-w-0">
-          <p className="font-medium">Browser notifications</p>
-          <p className="text-xs text-subtle">
-            {browser.permission === 'unsupported'
-              ? 'This browser does not support notifications.'
-              : browser.permission === 'denied'
-                ? 'Browser notifications are blocked in your browser settings.'
-                : browser.permission === 'granted'
-                  ? browser.enabled
-                    ? 'Desktop notifications are on while Tsumiki is open in this browser.'
-                    : 'Desktop notifications are off on this browser.'
-                  : 'Show desktop notifications while Tsumiki is open in this browser.'}
-          </p>
-        </div>
-        {browser.permission === 'default' && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={requesting}
-            onClick={async () => {
-              setRequesting(true)
-              try {
-                await requestBrowserNotificationPermission()
-              } finally {
-                setRequesting(false)
-              }
-            }}
-          >
-            Enable browser notifications
-          </Button>
-        )}
-        {browser.permission === 'granted' && (
-          <div className="flex flex-wrap items-center gap-2">
-            {browser.enabled && (
+      <div className="grid gap-2 rounded-lg border bg-muted/50 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-medium">Browser notifications</p>
+            <p className="text-xs text-subtle">{description()}</p>
+          </div>
+          {!browser.iosNeedsInstall &&
+            browser.supported &&
+            browser.permission !== 'denied' &&
+            !deviceActive && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  sendTestBrowserNotification()
-                }}
+                disabled={busy}
+                onClick={() => void enableNotifications()}
+              >
+                {browser.permission === 'granted' ? 'Turn on' : 'Enable browser notifications'}
+              </Button>
+            )}
+          {deviceActive && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void sendTest()}
               >
                 Send test notification
               </Button>
-            )}
-            <Button
-              type="button"
-              variant={browser.enabled ? 'outline' : 'default'}
-              size="sm"
-              aria-pressed={browser.enabled}
-              onClick={() => setBrowserNotificationsEnabled(!browser.enabled)}
-            >
-              {browser.enabled ? 'Turn off' : 'Turn on'}
-            </Button>
-          </div>
-        )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-pressed={true}
+                disabled={busy}
+                onClick={() => void disableNotifications()}
+              >
+                Turn off
+              </Button>
+            </div>
+          )}
+        </div>
+        {pushNotice &&
+          (pushNotice.error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {pushNotice.text}
+            </p>
+          ) : (
+            <output className="text-xs text-subtle">{pushNotice.text}</output>
+          ))}
       </div>
       {view && (
         <form
@@ -130,7 +292,9 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
                   </TableCell>
                   {channels.map((channel) => {
                     const available =
-                      channel === 'browser' ? browser.active : view.configured.includes(channel)
+                      channel === 'browser'
+                        ? deviceActive || view.configured.includes('browser')
+                        : view.configured.includes(channel)
                     return (
                       <TableCell key={channel} className="py-2 text-center">
                         <div className="inline-flex justify-center">

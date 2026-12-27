@@ -12,7 +12,11 @@ import {
 import {
   delivery,
   destination,
+  doc,
+  issue,
   member,
+  pushDelivery,
+  pushSubscription,
   status,
   user,
   notification,
@@ -111,7 +115,9 @@ export function notify(tx: Tx, n: Notice) {
           )
           .get()
       : undefined
+  let noticeId: string | null = null
   if (open) {
+    noticeId = open.id
     tx.update(notification)
       .set({
         count: open.count + 1,
@@ -125,6 +131,7 @@ export function notify(tx: Tx, n: Notice) {
       .where(and(eq(notification.workspaceId, n.workspaceId), eq(notification.id, open.id)))
       .run()
   } else {
+    noticeId = randomUUID()
     const result = tx
       .insert(notification)
       .values({
@@ -132,7 +139,7 @@ export function notify(tx: Tx, n: Notice) {
         included: inbox ? included : browser,
         kind: headline,
         description: detailOf(n, headline),
-        id: randomUUID(),
+        id: noticeId,
         inbox,
         windowStart: bundles ? n.createdAt : null,
       })
@@ -144,6 +151,7 @@ export function notify(tx: Tx, n: Notice) {
   // for browser delivery without altering the inbox row's kind or included list.
   if (inbox && browser.length > 0 && !enabled(settings, 'browser', headline)) {
     const browserKind = browser[0]
+    noticeId = randomUUID()
     tx.insert(notification)
       .values({
         ...values,
@@ -151,12 +159,13 @@ export function notify(tx: Tx, n: Notice) {
         included: browser,
         kind: browserKind,
         description: detailOf(n, browserKind),
-        id: randomUUID(),
+        id: noticeId,
         inbox: false,
         windowStart: null,
       })
       .run()
   }
+  if (browser.length > 0) enqueuePush(tx, noticeId, n, browser)
   const channels = destinationChannels.filter((c) => selected(c).length)
   if (!channels.length) return true
   const targets = tx
@@ -238,6 +247,104 @@ function enqueue(tx: Tx, item: Queued) {
       createdAt: item.at,
     })
     .run()
+}
+
+function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Kind[]) {
+  const subs = tx
+    .select({ id: pushSubscription.id })
+    .from(pushSubscription)
+    .where(
+      and(
+        eq(pushSubscription.workspaceId, personalId(n.userId)),
+        eq(pushSubscription.userId, n.userId),
+      ),
+    )
+    .all()
+  if (!subs.length) return
+  const kind = kinds[0]
+  const detail = detailOf(n, kind)
+  const body = line(tx, { ...n, kind, description: detail })
+  const item = n.issueId
+    ? tx
+        .select({ key: issue.key, title: issue.title, projectId: issue.projectId })
+        .from(issue)
+        .where(and(eq(issue.workspaceId, n.workspaceId), eq(issue.id, n.issueId)))
+        .get()
+    : undefined
+  const docRow =
+    !item && n.docId
+      ? tx
+          .select({ title: doc.title, projectId: doc.projectId })
+          .from(doc)
+          .where(and(eq(doc.workspaceId, n.workspaceId), eq(doc.id, n.docId)))
+          .get()
+      : undefined
+
+  let title = 'Tsumiki'
+  let url = '/inbox'
+  if (kind === 'invitation') {
+    title = 'Workspace invitation'
+  } else if (item && n.issueId) {
+    title = item.key ? item.key + ' · ' + item.title : item.title
+    url = item.projectId
+      ? '/issues?' +
+        new URLSearchParams({
+          project: item.projectId,
+          issue: n.issueId,
+          workspace: n.workspaceId,
+        })
+      : '/?' + new URLSearchParams({ todo: n.issueId, workspace: n.workspaceId })
+  } else if (docRow && n.docId) {
+    title = docRow.title
+    url =
+      '/docs?' +
+      new URLSearchParams({ project: docRow.projectId, doc: n.docId, workspace: n.workspaceId })
+  } else if (n.subject) {
+    title = n.subject.title
+    if (n.subject.path.startsWith('/') && !n.subject.path.startsWith('//')) url = n.subject.path
+  }
+
+  const tag = n.issueId ? 'issue:' + n.issueId : n.docId ? 'doc:' + n.docId : notificationId
+  const urgency = kind === 'reminder' || kind === 'overdue' ? 'high' : 'normal'
+  for (const sub of subs) {
+    const existing = tag
+      ? tx
+          .select({ id: pushDelivery.id })
+          .from(pushDelivery)
+          .where(
+            and(
+              eq(pushDelivery.workspaceId, n.workspaceId),
+              eq(pushDelivery.subscriptionId, sub.id),
+              eq(pushDelivery.tag, tag),
+              eq(pushDelivery.attempts, 0),
+            ),
+          )
+          .get()
+      : undefined
+    if (existing) {
+      tx.update(pushDelivery)
+        .set({ notificationId, kind, title, body, url, urgency, dueAt: n.createdAt })
+        .where(and(eq(pushDelivery.workspaceId, n.workspaceId), eq(pushDelivery.id, existing.id)))
+        .run()
+    } else {
+      tx.insert(pushDelivery)
+        .values({
+          id: randomUUID(),
+          workspaceId: n.workspaceId,
+          subscriptionId: sub.id,
+          notificationId,
+          kind,
+          title,
+          body,
+          url,
+          tag,
+          urgency,
+          dueAt: n.createdAt,
+          createdAt: n.createdAt,
+        })
+        .run()
+    }
+  }
 }
 
 type Change = {

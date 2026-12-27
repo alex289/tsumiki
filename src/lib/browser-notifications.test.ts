@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import {
+  arrayBufferToBase64Url,
   browserNotificationHref,
   browserNotificationPath,
   formatBrowserNotification,
   markNotificationShown,
   resetShownNotifications,
+  serializePushSubscription,
+  urlBase64ToUint8Array,
   type BrowserNotificationEntry,
 } from './browser-notifications'
 
@@ -176,5 +179,28 @@ describe('markNotificationShown', () => {
 
     // Expired after 24 hours.
     expect(markNotificationShown(first, t0 + 25 * 60 * 60 * 1000)).toBe(true)
+  })
+})
+
+describe('web push key encoding', () => {
+  test('round-trips base64url VAPID and subscription keys', () => {
+    const bytes = new Uint8Array(65)
+    bytes[0] = 0x04
+    for (let i = 1; i < bytes.length; i++) bytes[i] = (i * 13) & 0xff
+    const encoded = arrayBufferToBase64Url(bytes.buffer)
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/)
+    expect([...urlBase64ToUint8Array(encoded)]).toEqual([...bytes])
+
+    const auth = new Uint8Array(16).fill(42)
+    const sub = {
+      endpoint: 'https://push.example.org/sub/1',
+      getKey: (name: PushEncryptionKeyName) =>
+        name === 'p256dh' ? bytes.buffer : name === 'auth' ? auth.buffer : null,
+    } as unknown as PushSubscription
+    expect(serializePushSubscription(sub)).toEqual({
+      endpoint: 'https://push.example.org/sub/1',
+      p256dh: encoded,
+      auth: arrayBufferToBase64Url(auth.buffer),
+    })
   })
 })

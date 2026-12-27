@@ -1,3 +1,4 @@
+import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { test, expect, type Page } from '@playwright/test'
 import { createProject, openAccountPage, openIssueForm } from './helpers'
@@ -341,5 +342,199 @@ test('deliver live browser notifications over SSE and open the target on click',
     await expect(guest.getByRole('textbox', { name: 'Title' })).toHaveValue('Ship browser alerts')
   } finally {
     await guest.close()
+  }
+})
+
+test('deliver encrypted Web Push notifications even after the recipient closes the tab', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000)
+  const client = createECDH('prime256v1')
+  client.generateKeys()
+  const uaPublic = client.getPublicKey()
+  const uaPrivate = client.getPrivateKey()
+  const authSecret = randomBytes(16)
+
+  const received: Array<{
+    authorization?: string
+    encoding?: string
+    payload: { title: string; body: string; url: string; tag?: string }
+  }> = []
+
+  function decryptPush(encrypted: Buffer) {
+    const salt = encrypted.subarray(0, 16)
+    const idlen = encrypted.readUInt8(20)
+    const asPublic = encrypted.subarray(21, 21 + idlen)
+    const body = encrypted.subarray(21 + idlen)
+    const ciphertext = body.subarray(0, body.length - 16)
+    const authTag = body.subarray(body.length - 16)
+    const ecdh = createECDH('prime256v1')
+    ecdh.setPrivateKey(uaPrivate)
+    const shared = ecdh.computeSecret(asPublic)
+    const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic])
+    const ikm = Buffer.from(hkdfSync('sha256', shared, authSecret, keyInfo, 32))
+    const cek = Buffer.from(
+      hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16),
+    )
+    const nonce = Buffer.from(
+      hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12),
+    )
+    const decipher = createDecipheriv('aes-128-gcm', cek, nonce)
+    decipher.setAuthTag(authTag)
+    const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()])
+    return JSON.parse(plain.subarray(0, plain.length - 1).toString('utf8')) as {
+      title: string
+      body: string
+      url: string
+      tag?: string
+    }
+  }
+
+  const pushServer = createServer(async (req, res) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(Buffer.from(chunk))
+    const body = Buffer.concat(chunks)
+    received.push({
+      authorization: req.headers.authorization,
+      encoding: req.headers['content-encoding'],
+      payload: decryptPush(body),
+    })
+    res.writeHead(201).end()
+  })
+  await new Promise<void>((resolve) => pushServer.listen(0, '127.0.0.1', resolve))
+
+  const address = pushServer.address()
+  if (!address || typeof address === 'string') throw Error('Missing push server port')
+  const endpoint = `http://127.0.0.1:${address.port}/push/sub-1`
+
+  const ownerEmail = crypto.randomUUID() + '@example.org'
+  const partner = crypto.randomUUID() + '@example.org'
+  const guestContext = await browser.newContext()
+  try {
+    await register(page, ownerEmail)
+    await page.getByRole('button', { name: 'Switch workspace, Personal' }).click()
+    await page.getByRole('menuitem', { name: 'Create workspace' }).click()
+    await page.getByLabel('Workspace name').fill('Mobile Team')
+    await page.getByRole('button', { name: 'Create workspace' }).click()
+    await expect(page.getByRole('button', { name: 'Switch workspace, Mobile Team' })).toBeVisible()
+    await page.getByRole('button', { name: 'Switch workspace, Mobile Team' }).click()
+    await page.getByRole('menuitem', { name: 'Invite members' }).click()
+    await page.getByLabel('Invite by email address').fill(partner)
+    await page.getByRole('button', { name: 'Create invite link' }).click()
+    const link = await page.getByLabel('Share this link', { exact: false }).inputValue()
+    await createProject(page, 'Website', 'web')
+
+    const guest = await guestContext.newPage()
+    await stubNotifications(guest, 'default')
+    await guest.addInitScript(
+      ({ endpoint, p256dh, auth }: { endpoint: string; p256dh: number[]; auth: number[] }) => {
+        const subKey = '__tsumiki_test_push_sub'
+        const makeSub = () => ({
+          endpoint,
+          getKey: (name: PushEncryptionKeyName) =>
+            name === 'p256dh'
+              ? new Uint8Array(p256dh).buffer
+              : name === 'auth'
+                ? new Uint8Array(auth).buffer
+                : null,
+          unsubscribe: async () => {
+            window.sessionStorage.removeItem(subKey)
+            return true
+          },
+        })
+        const registration = {
+          pushManager: {
+            getSubscription: async () =>
+              window.sessionStorage.getItem(subKey) === '1' ? makeSub() : null,
+            subscribe: async (opts: { applicationServerKey?: Uint8Array }) => {
+              if (!opts.applicationServerKey || opts.applicationServerKey.length !== 65)
+                throw new Error('Missing VAPID key')
+              window.sessionStorage.setItem(subKey, '1')
+              return makeSub()
+            },
+          },
+        }
+        Object.defineProperty(navigator, 'serviceWorker', {
+          configurable: true,
+          value: {
+            register: async () => registration,
+            getRegistration: async () => registration,
+          },
+        })
+        if (!('PushManager' in window)) {
+          Object.defineProperty(window, 'PushManager', {
+            configurable: true,
+            value: function () {},
+          })
+        }
+      },
+      { endpoint, p256dh: [...uaPublic], auth: [...authSecret] },
+    )
+
+    await register(guest, partner, link)
+    await guest.getByRole('button', { name: 'Accept invitation' }).click()
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Mobile Team' })).toBeVisible()
+
+    await openAccountPage(guest, 'Settings')
+    await guest.getByRole('link', { name: 'Notifications' }).click()
+    await guest.getByRole('button', { name: 'Enable browser notifications' }).click()
+    await expect(
+      guest.getByText('Push notifications are on for this device, even when Tsumiki is closed.'),
+    ).toBeVisible()
+
+    // Send a real server-side Web Push test notification.
+    await guest.getByRole('button', { name: 'Send test notification' }).click()
+    await expect(guest.getByText('Test push notification sent.')).toBeVisible()
+    expect(received).toEqual([
+      expect.objectContaining({
+        encoding: 'aes128gcm',
+        authorization: expect.stringMatching(/^vapid t=.+, k=/),
+        payload: expect.objectContaining({
+          title: 'Tsumiki',
+          body: 'Push notifications are working on this device.',
+          url: '/settings#notifications',
+          tag: 'tsumiki-test',
+        }),
+      }),
+    ])
+
+    // Switch back to Personal workspace and close the tab completely.
+    await guest.getByRole('button', { name: 'Switch workspace, Mobile Team' }).click()
+    await guest.getByRole('menuitem', { name: /Personal/ }).click()
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Personal' })).toBeVisible()
+    await guest.close()
+
+    // Owner mentions guest while guest has zero open tabs.
+    await openIssueForm(page, 'Ship closed-tab push')
+    await page.getByLabel('Description').fill('Please review @' + partner)
+    await page.getByRole('button', { name: 'Create issue' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    await expect.poll(() => received.length, { timeout: 15_000 }).toBe(2)
+    expect(received[1]).toMatchObject({
+      encoding: 'aes128gcm',
+      authorization: expect.stringMatching(/^vapid t=.+, k=/),
+      payload: {
+        title: 'WEB-1 · Ship closed-tab push',
+        body: expect.stringContaining('mentioned you'),
+        url: expect.stringMatching(/^\/issues\?project=.*&issue=.*&workspace=/),
+      },
+    })
+
+    // Opening the push notification deep link in a new tab switches workspaces automatically.
+    const reopened = await guestContext.newPage()
+    await reopened.goto(received[1].payload.url)
+    await expect(
+      reopened.getByRole('button', { name: 'Switch workspace, Mobile Team' }),
+    ).toBeVisible()
+    await expect(reopened.getByRole('textbox', { name: 'Title' })).toHaveValue(
+      'Ship closed-tab push',
+    )
+    await reopened.close()
+  } finally {
+    await guestContext.close()
+    pushServer.closeAllConnections()
+    pushServer.close()
   }
 })
