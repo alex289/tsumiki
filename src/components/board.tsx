@@ -160,6 +160,14 @@ function Column({
           {items.map((i) => (
             <DraggableCard key={i.id} issue={i} open={() => open(i)} />
           ))}
+          <button
+            type="button"
+            onClick={create}
+            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-subtle transition-colors hover:bg-foreground/5 hover:text-foreground"
+          >
+            <Plus size={14} aria-hidden />
+            New issue
+          </button>
         </div>
       )}
     </section>
