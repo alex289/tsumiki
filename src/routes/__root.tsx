@@ -66,17 +66,22 @@ function App() {
     let cancelled = false
     async function switchWorkspace() {
       if (!account || !workspace) return
-      if (account.active.id !== workspace && account.workspaces.some((w) => w.id === workspace)) {
-        const result = await updateAccount({ data: { action: 'switch', workspaceId: workspace } })
-        if (cancelled || result.error) return
-        await router.invalidate()
+      try {
+        if (account.active.id !== workspace && account.workspaces.some((w) => w.id === workspace)) {
+          const result = await updateAccount({ data: { action: 'switch', workspaceId: workspace } })
+          if (cancelled || result.error) return
+          await router.invalidate()
+        }
+      } catch {
+        // Leave the active workspace unchanged if switching fails.
+      } finally {
+        if (!cancelled)
+          await navigate({
+            to: '.',
+            search: (old) => ({ ...old, workspace: undefined }),
+            replace: true,
+          }).catch(() => {})
       }
-      if (!cancelled)
-        await navigate({
-          to: '.',
-          search: (old) => ({ ...old, workspace: undefined }),
-          replace: true,
-        })
     }
     void switchWorkspace()
     return () => {

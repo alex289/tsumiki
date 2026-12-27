@@ -36,6 +36,7 @@ export const browserNotificationIcon = '/icons/tsumiki-192.png'
 
 const enabledKey = 'tsumiki-browser-notifications-enabled'
 const shownKey = 'tsumiki-browser-notifications-shown'
+const channelName = 'tsumiki-browser-notifications'
 const shownTtlMs = 24 * 60 * 60 * 1000
 const maxShownEntries = 200
 
@@ -43,10 +44,32 @@ const stateListeners = new Set<() => void>()
 const preferenceListeners = new Set<() => void>()
 let fallbackEnabled: boolean | undefined
 let pushSubscribedState = false
+let broadcastChannel: BroadcastChannel | null = null
 const fallbackShown = new Map<string, number>()
 
 function emitState() {
   for (const listener of stateListeners) listener()
+}
+
+function getChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return null
+  if (!broadcastChannel) {
+    try {
+      broadcastChannel = new BroadcastChannel(channelName)
+      broadcastChannel.onmessage = (event) => {
+        const data = event.data as { type?: string; subscribed?: boolean } | null
+        if (data?.type === 'push-state' && typeof data.subscribed === 'boolean') {
+          if (pushSubscribedState !== data.subscribed) {
+            pushSubscribedState = data.subscribed
+            emitState()
+          }
+        }
+      }
+    } catch {
+      return null
+    }
+  }
+  return broadcastChannel
 }
 
 export function browserNotificationsSupported(): boolean {
@@ -123,6 +146,9 @@ export function setBrowserNotificationsEnabled(enabled: boolean) {
 export function setPushDeviceSubscribed(subscribed: boolean) {
   if (pushSubscribedState === subscribed) return
   pushSubscribedState = subscribed
+  try {
+    getChannel()?.postMessage({ type: 'push-state', subscribed })
+  } catch {}
   emitState()
 }
 
@@ -134,12 +160,53 @@ export async function requestBrowserNotificationPermission(): Promise<BrowserNot
   return result
 }
 
-export function sendTestBrowserNotification(): Notification | null {
-  if (!isBrowserNotificationsEnabled()) return null
-  return new window.Notification('Tsumiki', {
+// Displays a local notification using window.Notification, falling back to the service worker
+// on platforms like Chrome for Android where `new Notification()` throws.
+export async function showLocalNotification(
+  title: string,
+  options: NotificationOptions & { data?: { url?: string } },
+  onClick?: () => void,
+): Promise<boolean> {
+  if (!isBrowserNotificationsEnabled()) return false
+  try {
+    const item = new window.Notification(title, options)
+    if (onClick) {
+      item.onclick = () => {
+        window.focus()
+        item.close()
+        onClick()
+      }
+    }
+    return true
+  } catch {
+    // Chrome for Android requires ServiceWorkerRegistration.showNotification().
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration('/')
+      if (!registration?.showNotification) return false
+      await registration.showNotification(title, options)
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+
+export async function sendTestBrowserNotification(): Promise<boolean> {
+  return showLocalNotification('Tsumiki', {
     body: 'Browser notifications are working.',
     icon: browserNotificationIcon,
+    data: { url: '/settings#notifications' },
   })
+}
+
+export async function closeDisplayedNotifications(): Promise<void> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/')
+    if (!registration?.getNotifications) return
+    const items = await registration.getNotifications()
+    for (const item of items) item.close()
+  } catch {}
 }
 
 export function urlBase64ToUint8Array(base64url: string): Uint8Array<ArrayBuffer> {
@@ -156,6 +223,20 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   let binary = ''
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+
+export function keysMatch(
+  existing: ArrayBuffer | null | undefined,
+  expectedBase64Url: string,
+): boolean {
+  if (!existing) return false
+  const a = new Uint8Array(existing)
+  const b = urlBase64ToUint8Array(expectedBase64Url)
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
 }
 
 export function serializePushSubscription(
@@ -180,12 +261,21 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   }
 }
 
-async function serviceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+async function readyServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return null
   try {
-    const existing = await navigator.serviceWorker.getRegistration('/')
-    if (existing) return existing
-    return await registerServiceWorker()
+    const reg =
+      (await navigator.serviceWorker.getRegistration('/')) ?? (await registerServiceWorker())
+    if (!reg) return null
+    if (!navigator.serviceWorker.ready) return reg
+    // Wait briefly for activation without hanging indefinitely if a test or browser mocks SW.
+    const ready = await Promise.race([
+      navigator.serviceWorker.ready.catch(() => reg),
+      new Promise<ServiceWorkerRegistration>((resolve) =>
+        window.setTimeout(() => resolve(reg), 3000),
+      ),
+    ])
+    return ready ?? reg
   } catch {
     return null
   }
@@ -204,10 +294,18 @@ export async function getCurrentPushSubscription(): Promise<PushSubscription | n
 
 export async function subscribeToPush(publicKey: string): Promise<PushSubscriptionInput | null> {
   if (!pushNotificationsSupported()) return null
-  const registration = await serviceWorkerRegistration()
+  const registration = await readyServiceWorker()
   if (!registration?.pushManager) return null
   const existing = await registration.pushManager.getSubscription()
-  if (existing) return serializePushSubscription(existing)
+  if (existing) {
+    if (keysMatch(existing.options?.applicationServerKey, publicKey)) {
+      return serializePushSubscription(existing)
+    }
+    // Resubscribe when the instance VAPID key has rotated or does not match.
+    try {
+      await existing.unsubscribe()
+    } catch {}
+  }
   const created = await registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: urlBase64ToUint8Array(publicKey),
@@ -241,6 +339,7 @@ function subscribeState(listener: () => void) {
   const first = stateListeners.size === 0
   stateListeners.add(listener)
   if (first && typeof window !== 'undefined') {
+    getChannel()
     window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', onVisibilityChange)
   }
@@ -328,6 +427,14 @@ function saveShown(entries: Map<string, number>) {
   try {
     window.localStorage.setItem(shownKey, JSON.stringify(sorted))
   } catch {}
+}
+
+export function isNotificationShown(
+  entry: Pick<BrowserNotificationEntry, 'id' | 'createdAt' | 'count'>,
+  now = Date.now(),
+): boolean {
+  const key = `${entry.id}:${entry.createdAt}:${entry.count}`
+  return loadShown(now).has(key)
 }
 
 // Records an entry as shown across tabs. Returns false if this version was already shown.

@@ -116,7 +116,11 @@ export const pushSubscriptionInput = z.strictObject({
 })
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInput>
 export const pushCommand = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('status'), workspaceId: id }),
+  z.strictObject({
+    action: z.literal('status'),
+    workspaceId: id,
+    endpoint: z.url().max(2048).optional(),
+  }),
   z.strictObject({
     action: z.literal('subscribe'),
     workspaceId: id,

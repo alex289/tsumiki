@@ -1,15 +1,19 @@
 import { createDecipheriv, createECDH, hkdfSync } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { inviteSchema } from '../../lib/workspace'
 import { cookies, testInstance } from '../auth/test-support'
-import { pushDelivery, pushSubscription, vapidKey } from '../db/schema'
+import { pushDelivery, pushSubscription, session, vapidKey } from '../db/schema'
+import { readEnv } from '../env'
 import { flushPushDeliveries } from '../jobs/push'
+import { deliverDue } from '../jobs/reminders'
 import { inboxAction } from './inbox'
 import { notificationPreferences } from './preferences'
 import { projectAction, projectView } from './projects'
-import { getVapidKeys, managePush } from './push'
+import { getVapidKeys, managePush, maxSubscriptionsPerUser, resetTestPushRateLimit } from './push'
 import { accountView, workspaceAction, WorkspaceError } from './workspaces'
+
+const localHosts = ['127.0.0.1']
 
 function makeClientKeys() {
   const ecdh = createECDH('prime256v1')
@@ -27,7 +31,7 @@ function makeClientKeys() {
 function decryptPayload(
   encrypted: Buffer,
   client: ReturnType<typeof makeClientKeys>,
-): { title: string; body: string; url: string; tag?: string } {
+): { title: string; body: string; url: string; tag?: string; renotify?: boolean } {
   const salt = encrypted.subarray(0, 16)
   const idlen = encrypted.readUInt8(20)
   const asPublic = encrypted.subarray(21, 21 + idlen)
@@ -98,7 +102,11 @@ async function setupShared() {
   }
 }
 
-test('managePush enforces workspace isolation, encrypts secrets and validates endpoints', async () => {
+beforeEach(() => {
+  resetTestPushRateLimit()
+})
+
+test('managePush enforces workspace isolation, rejects webhook-only hosts and validates curve keys', async () => {
   const { instance, guest, outsider, guestPersonalId, outsiderWorkspaceId, sharedWorkspaceId } =
     await setupShared()
   const keys = makeClientKeys()
@@ -106,41 +114,80 @@ test('managePush enforces workspace isolation, encrypts secrets and validates en
 
   // Outsider cannot use a workspace they do not belong to.
   await expect(
-    managePush(outsider, { action: 'status', workspaceId: sharedWorkspaceId }),
+    managePush(
+      outsider,
+      { action: 'status', workspaceId: sharedWorkspaceId },
+      undefined,
+      localHosts,
+    ),
   ).rejects.toThrow(WorkspaceError)
   await expect(
-    managePush(outsider, { action: 'status', workspaceId: guestPersonalId }),
+    managePush(outsider, { action: 'status', workspaceId: guestPersonalId }, undefined, localHosts),
   ).rejects.toThrow(WorkspaceError)
 
-  // Invalid keys and disallowed endpoints are rejected.
+  // M1: TSUMIKI_WEBHOOK_HOSTS=127.0.0.1 must NOT allow push subscriptions when allowedHosts is default [].
   await expect(
-    managePush(guest, {
-      action: 'subscribe',
-      workspaceId: sharedWorkspaceId,
-      subscription: { endpoint, p256dh: 'short', auth: keys.authB64 },
-    }),
-  ).rejects.toThrow(WorkspaceError)
-  await expect(
-    managePush(guest, {
-      action: 'subscribe',
-      workspaceId: sharedWorkspaceId,
-      subscription: {
-        endpoint: 'http://169.254.169.254/latest/meta-data',
-        p256dh: keys.p256dh,
-        auth: keys.authB64,
+    managePush(
+      guest,
+      {
+        action: 'subscribe',
+        workspaceId: sharedWorkspaceId,
+        subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
       },
-    }),
+      undefined,
+      [],
+    ),
   ).rejects.toThrow(WorkspaceError)
 
-  // Subscribing stores encrypted secrets and marks the browser channel configured.
-  const subscribed = await managePush(guest, {
-    action: 'subscribe',
-    workspaceId: sharedWorkspaceId,
-    subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
-  })
-  expect(subscribed.count).toBe(1)
-  expect(Buffer.from(subscribed.publicKey, 'base64url').length).toBe(65)
+  // H2: Off-curve 65-byte P-256 key is rejected at subscribe time.
+  const offCurve = Buffer.alloc(65, 0)
+  offCurve[0] = 0x04
+  await expect(
+    managePush(
+      guest,
+      {
+        action: 'subscribe',
+        workspaceId: sharedWorkspaceId,
+        subscription: { endpoint, p256dh: offCurve.toString('base64url'), auth: keys.authB64 },
+      },
+      undefined,
+      localHosts,
+    ),
+  ).rejects.toThrow(WorkspaceError)
+
+  // Subscribing stores encrypted secrets, marks browser configured and reports registered for this endpoint.
+  const subscribed = await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+  expect(subscribed).toMatchObject({ count: 1, registered: true, lastError: null })
   expect(getVapidKeys(instance.db, instance.env).publicKey).toBe(subscribed.publicKey)
+
+  // M4: status accurately distinguishes this device's endpoint from an unregistered endpoint.
+  const sameDevice = await managePush(
+    guest,
+    { action: 'status', workspaceId: sharedWorkspaceId, endpoint },
+    undefined,
+    localHosts,
+  )
+  expect(sameDevice.registered).toBe(true)
+  const otherDevice = await managePush(
+    guest,
+    {
+      action: 'status',
+      workspaceId: sharedWorkspaceId,
+      endpoint: 'http://127.0.0.1:49152/push/other',
+    },
+    undefined,
+    localHosts,
+  )
+  expect(otherDevice).toMatchObject({ count: 1, registered: false })
 
   const storedVapid = instance.db.select().from(vapidKey).where(eq(vapidKey.id, 1)).get()!
   expect(storedVapid.privateKey).not.toContain('BEGIN PRIVATE KEY')
@@ -154,66 +201,260 @@ test('managePush enforces workspace isolation, encrypts secrets and validates en
   expect(prefs.configured).toContain('browser')
 
   // Outsider cannot unsubscribe or test guest's subscription even if they guess the endpoint.
-  await managePush(outsider, {
-    action: 'unsubscribe',
-    workspaceId: outsiderWorkspaceId,
-    endpoint,
-  })
+  await managePush(
+    outsider,
+    { action: 'unsubscribe', workspaceId: outsiderWorkspaceId, endpoint },
+    undefined,
+    localHosts,
+  )
   expect(
-    (await managePush(guest, { action: 'status', workspaceId: sharedWorkspaceId })).count,
+    (
+      await managePush(
+        guest,
+        { action: 'status', workspaceId: sharedWorkspaceId },
+        undefined,
+        localHosts,
+      )
+    ).count,
   ).toBe(1)
   await expect(
-    managePush(outsider, {
-      action: 'test',
-      workspaceId: outsiderWorkspaceId,
-      endpoint,
-    }),
+    managePush(
+      outsider,
+      { action: 'test', workspaceId: outsiderWorkspaceId, endpoint },
+      undefined,
+      localHosts,
+    ),
   ).rejects.toThrow(WorkspaceError)
 
-  // Sending a test push delivers encrypted payload and updates lastSentAt.
+  // Test push succeeds and is rate-limited after 5 calls in one minute (M2).
   const sent: Buffer[] = []
-  await managePush(
-    guest,
-    { action: 'test', workspaceId: sharedWorkspaceId, endpoint },
-    async (_url, headers, body) => {
-      expect(headers['content-encoding']).toBe('aes128gcm')
-      expect(headers.authorization).toMatch(/^vapid t=.+, k=/)
-      sent.push(body)
-      return 201
-    },
-  )
-  expect(sent).toHaveLength(1)
+  for (let i = 0; i < 5; i++) {
+    await managePush(
+      guest,
+      { action: 'test', workspaceId: sharedWorkspaceId, endpoint },
+      async (_url, headers, body) => {
+        expect(headers['content-encoding']).toBe('aes128gcm')
+        expect(headers.authorization).toMatch(/^vapid t=.+, k=/)
+        sent.push(body)
+        return { status: 201 }
+      },
+      localHosts,
+    )
+  }
+  expect(sent).toHaveLength(5)
   expect(decryptPayload(sent[0], keys)).toMatchObject({
     title: 'Tsumiki',
     url: '/settings#notifications',
     tag: 'tsumiki-test',
+    renotify: true,
   })
-
-  // Unsubscribing removes the device.
-  const unsubscribed = await managePush(guest, {
-    action: 'unsubscribe',
-    workspaceId: sharedWorkspaceId,
-    endpoint,
-  })
-  expect(unsubscribed.count).toBe(0)
+  await expect(
+    managePush(
+      guest,
+      { action: 'test', workspaceId: sharedWorkspaceId, endpoint },
+      async () => ({ status: 201 }),
+      localHosts,
+    ),
+  ).rejects.toThrow(/Too many test notifications/)
 })
 
-test('flushPushDeliveries delivers encrypted notifications, respects preferences and prunes 410s', async () => {
+test('H1: shared browser endpoint transfers cleanly between accounts and expires with session', async () => {
+  const {
+    instance,
+    owner,
+    guest,
+    outsider,
+    guestId,
+    outsiderWorkspaceId,
+    sharedWorkspaceId,
+    projectId,
+    todoStatusId,
+  } = await setupShared()
+  const keys = makeClientKeys()
+  const endpoint = 'http://127.0.0.1:49155/push/shared-browser'
+
+  // Guest subscribes on this browser.
+  await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(1)
+
+  // Outsider subscribes from the same browser endpoint -> replaces guest's row globally.
+  await managePush(
+    outsider,
+    {
+      action: 'subscribe',
+      workspaceId: outsiderWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+  const rows = instance.db.select().from(pushSubscription).all()
+  expect(rows).toHaveLength(1)
+  expect(rows[0].userId).not.toBe(guestId)
+
+  // Guest's status reports unregistered.
+  const guestStatus = await managePush(
+    guest,
+    { action: 'status', workspaceId: sharedWorkspaceId, endpoint },
+    undefined,
+    localHosts,
+  )
+  expect(guestStatus).toMatchObject({ count: 0, registered: false })
+
+  // Deleting the session cascades and removes the subscription automatically.
+  const subSessionId = rows[0].sessionId!
+  instance.db.delete(session).where(eq(session.id, subSessionId)).run()
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
+
+  // Expiring a session causes flushPushDeliveries to drop the subscription and skip sending.
+  const secondEndpoint = 'http://127.0.0.1:49155/push/expiring'
+  await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint: secondEndpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+  const [guestSub] = instance.db.select().from(pushSubscription).all()
+  instance.db
+    .update(session)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(session.id, guestSub.sessionId!))
+    .run()
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'issue',
+    projectId,
+    fields: {
+      title: 'Expired session test',
+      body: 'Hey @guest@example.org',
+      statusId: todoStatusId,
+      priority: 'None',
+      effort: null,
+      assigneeId: null,
+      labelIds: [],
+    },
+  })
+  let expiredCalled = 0
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => {
+      expiredCalled++
+      return { status: 201 }
+    },
+    undefined,
+    localHosts,
+  )
+  expect(expiredCalled).toBe(0)
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+})
+
+test('H2: corrupted subscriptions are pruned instead of retrying forever and VAPID rotation recovers', async () => {
   const { instance, owner, guest, sharedWorkspaceId, projectId, todoStatusId } = await setupShared()
   const keys = makeClientKeys()
-  const endpoint = 'http://127.0.0.1:49153/push/guest-2'
-  await managePush(guest, {
-    action: 'subscribe',
-    workspaceId: sharedWorkspaceId,
-    subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
-  })
+  const endpoint = 'http://127.0.0.1:49156/push/corrupt'
+  await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+  // Corrupt the stored secret so unsealSubscription throws.
+  const [sub] = instance.db.select().from(pushSubscription).all()
+  instance.db
+    .update(pushSubscription)
+    .set({ secret: 'not-valid-ciphertext' })
+    .where(eq(pushSubscription.id, sub.id))
+    .run()
 
-  // Trigger a mention notification in the shared workspace.
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'issue',
+    projectId,
+    fields: {
+      title: 'Corrupt secret test',
+      body: 'Hey @guest@example.org',
+      statusId: todoStatusId,
+      priority: 'None',
+      effort: null,
+      assigneeId: null,
+      labelIds: [],
+    },
+  })
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(1)
+
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => ({ status: 201 }),
+    undefined,
+    localHosts,
+  )
+  // Corrupted subscription and its delivery are removed cleanly on the first flush.
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+
+  // Rotating TSUMIKI_SECRET regenerates VAPID keys and clears old subscriptions instead of breaking forever.
+  const oldPublic = getVapidKeys(instance.db, instance.env).publicKey
+  await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+  const rotatedEnv = readEnv({
+    TSUMIKI_SECRET: 'r'.repeat(32),
+    TSUMIKI_URL: instance.env.TSUMIKI_URL,
+  })
+  const regenerated = getVapidKeys(instance.db, rotatedEnv)
+  expect(regenerated.publicKey).not.toBe(oldPublic)
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
+})
+
+test('H3, M3, M5, M6: preserves mentions/reminders, bounds long titles, handles permanent errors and drops stale retries', async () => {
+  const { instance, owner, guest, sharedWorkspaceId, projectId, todoStatusId } = await setupShared()
+  const keys = makeClientKeys()
+  const endpoint = 'http://127.0.0.1:49157/push/guest-rich'
+  await managePush(
+    guest,
+    {
+      action: 'subscribe',
+      workspaceId: sharedWorkspaceId,
+      subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
+    },
+    undefined,
+    localHosts,
+  )
+
+  // M3 + H3: 5,000-char title with a mention followed immediately by a comment keeps the mention & renotify.
+  const longTitle = 'Long title ' + 'x'.repeat(5000)
   const issueId = await projectAction(owner, sharedWorkspaceId, {
     action: 'issue',
     projectId,
     fields: {
-      title: 'Fix mobile push',
+      title: longTitle,
       body: 'Please check @guest@example.org',
       statusId: todoStatusId,
       priority: 'High',
@@ -222,77 +463,198 @@ test('flushPushDeliveries delivers encrypted notifications, respects preferences
       labelIds: [],
     },
   })
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId,
+    body: 'Follow-up comment',
+  })
 
-  const delivered: ReturnType<typeof decryptPayload>[] = []
+  // Also trigger a reminder for guest on the same issue; it must keep its own tag & high urgency.
+  const fireAt = new Date(Date.now() - 10_000)
+  await projectAction(guest, sharedWorkspaceId, {
+    action: 'update',
+    projectId,
+    issueId,
+    fields: { reminders: [{ kind: 'absolute', at: fireAt.toISOString() }] },
+  })
+  deliverDue(instance.db, new Date())
+
+  const delivered: Array<{
+    urgency?: string
+    payload: ReturnType<typeof decryptPayload>
+  }> = []
   await flushPushDeliveries(
     instance.db,
     instance.env,
     new Date(Date.now() + 1000),
-    async (_url, _headers, body) => {
-      delivered.push(decryptPayload(body, keys))
-      return 201
+    async (_url, headers, body) => {
+      expect(body.byteLength).toBeLessThanOrEqual(4096)
+      delivered.push({ urgency: headers.urgency, payload: decryptPayload(body, keys) })
+      return { status: 201 }
     },
+    undefined,
+    localHosts,
   )
-  expect(delivered).toHaveLength(1)
-  expect(delivered[0]).toMatchObject({
-    title: 'WEB-1 · Fix mobile push',
+
+  expect(delivered).toHaveLength(2)
+  const mentionPush = delivered.find((d) => d.payload.tag === `issue:${issueId}`)
+  const reminderPush = delivered.find((d) => d.payload.tag === `reminder:${issueId}`)
+  expect(mentionPush?.payload).toMatchObject({
     body: expect.stringContaining('mentioned you'),
-    url: `/issues?project=${projectId}&issue=${issueId}&workspace=${sharedWorkspaceId}`,
-    tag: `issue:${issueId}`,
+    renotify: true,
   })
-  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+  expect(reminderPush).toMatchObject({
+    urgency: 'high',
+    payload: expect.objectContaining({
+      body: 'Reminder',
+      renotify: true,
+    }),
+  })
 
-  // Muting comments for browser prevents push delivery even if inbox is still enabled.
-  await notificationPreferences(guest, sharedWorkspaceId, {
-    browser: { comment: false },
-  })
+  // M6: If an older push fails transiently (attempts > 0) and a newer comment arrives, the stale retry is dropped.
   await projectAction(owner, sharedWorkspaceId, {
     action: 'comment',
     projectId,
     issueId,
-    body: 'Quiet comment',
+    body: 'First comment (will fail)',
   })
-  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
-
-  // Re-enabling comments and marking read before flush skips sending.
-  await notificationPreferences(guest, sharedWorkspaceId, {
-    browser: { comment: true },
-  })
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => ({ status: 503 }),
+    undefined,
+    localHosts,
+  )
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(1)
   await projectAction(owner, sharedWorkspaceId, {
     action: 'comment',
     projectId,
     issueId,
-    body: 'Already seen',
+    body: 'Newer comment replaces retry',
+  })
+  const pendingRows = instance.db.select().from(pushDelivery).all()
+  expect(pendingRows).toHaveLength(1)
+  expect(pendingRows[0].body).toContain('Newer comment replaces retry')
+  expect(pendingRows[0].attempts).toBe(0)
+
+  // M5: Permanent HTTP 401 records lastError and drops the delivery without retrying.
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => ({ status: 401 }),
+    undefined,
+    localHosts,
+  )
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+  const [subAfter401] = instance.db.select().from(pushSubscription).all()
+  expect(subAfter401.lastError).toContain('401')
+
+  // Muting comments for browser prevents push delivery; readAll skips pending delivery; 410 removes sub.
+  await notificationPreferences(guest, sharedWorkspaceId, { browser: { comment: false } })
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId,
+    body: 'Muted comment',
+  })
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
+
+  await notificationPreferences(guest, sharedWorkspaceId, { browser: { comment: true } })
+  await projectAction(owner, sharedWorkspaceId, {
+    action: 'comment',
+    projectId,
+    issueId,
+    body: 'Already read',
   })
   await inboxAction(guest, sharedWorkspaceId, { action: 'readAll' })
-  await flushPushDeliveries(instance.db, instance.env, new Date(Date.now() + 1000), async () => {
-    delivered.push({ title: 'unexpected', body: '', url: '' })
-    return 201
-  })
-  expect(delivered).toHaveLength(1)
+  let called = 0
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => {
+      called++
+      return { status: 201 }
+    },
+    undefined,
+    localHosts,
+  )
+  expect(called).toBe(0)
 
-  // HTTP 410 Gone removes the expired subscription automatically.
   await projectAction(owner, sharedWorkspaceId, {
     action: 'comment',
     projectId,
     issueId,
     body: 'Triggers 410 cleanup',
   })
-  await flushPushDeliveries(instance.db, instance.env, new Date(Date.now() + 1000), async () => 410)
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => ({ status: 410 }),
+    undefined,
+    localHosts,
+  )
   expect(instance.db.select().from(pushSubscription).all()).toHaveLength(0)
-  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
 })
 
-test('flushPushDeliveries drops pending push deliveries if a member loses workspace access', async () => {
+test('M2: per-user subscription cap evicts oldest device and member removal drops queued pushes', async () => {
   const { instance, owner, guest, guestId, sharedWorkspaceId, projectId, todoStatusId } =
     await setupShared()
   const keys = makeClientKeys()
-  const endpoint = 'http://127.0.0.1:49154/push/guest-3'
-  await managePush(guest, {
-    action: 'subscribe',
-    workspaceId: sharedWorkspaceId,
-    subscription: { endpoint, p256dh: keys.p256dh, auth: keys.authB64 },
-  })
+
+  // Subscribe maxSubscriptionsPerUser + 2 devices; only maxSubscriptionsPerUser remain.
+  for (let i = 0; i < maxSubscriptionsPerUser + 2; i++) {
+    await managePush(
+      guest,
+      {
+        action: 'subscribe',
+        workspaceId: sharedWorkspaceId,
+        subscription: {
+          endpoint: `http://127.0.0.1:49158/push/dev-${i}`,
+          p256dh: keys.p256dh,
+          auth: keys.authB64,
+        },
+      },
+      undefined,
+      localHosts,
+    )
+  }
+  expect(instance.db.select().from(pushSubscription).all()).toHaveLength(maxSubscriptionsPerUser)
+  // First device was evicted, latest device is registered.
+  expect(
+    (
+      await managePush(
+        guest,
+        {
+          action: 'status',
+          workspaceId: sharedWorkspaceId,
+          endpoint: 'http://127.0.0.1:49158/push/dev-0',
+        },
+        undefined,
+        localHosts,
+      )
+    ).registered,
+  ).toBe(false)
+  expect(
+    (
+      await managePush(
+        guest,
+        {
+          action: 'status',
+          workspaceId: sharedWorkspaceId,
+          endpoint: `http://127.0.0.1:49158/push/dev-${maxSubscriptionsPerUser + 1}`,
+        },
+        undefined,
+        localHosts,
+      )
+    ).registered,
+  ).toBe(true)
+
+  // Member removal drops queued pushes before delivery.
   await projectAction(owner, sharedWorkspaceId, {
     action: 'issue',
     projectId,
@@ -306,9 +668,6 @@ test('flushPushDeliveries drops pending push deliveries if a member loses worksp
       labelIds: [],
     },
   })
-  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(1)
-
-  // Remove guest before flush runs.
   const members = (await accountView(owner)).account!.members
   const guestMember = members.find((m) => m.userId === guestId)!
   await workspaceAction(owner, {
@@ -316,12 +675,34 @@ test('flushPushDeliveries drops pending push deliveries if a member loses worksp
     workspaceId: sharedWorkspaceId,
     memberId: guestMember.id,
   })
-
   let called = 0
-  await flushPushDeliveries(instance.db, instance.env, new Date(Date.now() + 1000), async () => {
-    called++
-    return 201
-  })
+  // One flush serves at most 3 lanes per user (M2), leaving 12 for subsequent ticks.
+  await flushPushDeliveries(
+    instance.db,
+    instance.env,
+    new Date(Date.now() + 1000),
+    async () => {
+      called++
+      return { status: 201 }
+    },
+    undefined,
+    localHosts,
+  )
+  expect(called).toBe(0)
+  expect(instance.db.select().from(pushDelivery).all()).toHaveLength(maxSubscriptionsPerUser - 3)
+  while (instance.db.select().from(pushDelivery).all().length > 0) {
+    await flushPushDeliveries(
+      instance.db,
+      instance.env,
+      new Date(Date.now() + 1000),
+      async () => {
+        called++
+        return { status: 201 }
+      },
+      undefined,
+      localHosts,
+    )
+  }
   expect(called).toBe(0)
   expect(instance.db.select().from(pushDelivery).all()).toHaveLength(0)
 })

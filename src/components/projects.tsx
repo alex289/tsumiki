@@ -18,13 +18,16 @@ import {
   browserNotificationPath,
   formatBrowserNotification,
   getCurrentPushSubscription,
+  isNotificationShown,
   markNotificationShown,
   onBrowserNotificationPreferencesChanged,
+  serializePushSubscription,
   setPushDeviceSubscribed,
+  showLocalNotification,
   useBrowserNotificationState,
   type BrowserNotificationEntry,
 } from '../lib/browser-notifications'
-import { fetchBrowserNotifications } from '../lib/notification-api'
+import { fetchBrowserNotifications, managePush } from '../lib/notification-api'
 import { changeInbox, changeItems, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command, type ItemCommand } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
@@ -204,16 +207,36 @@ function useBrowserNotifications(workspaceId: string) {
   const { active, pushSubscribed } = useBrowserNotificationState()
   const triggerRef = useRef<() => void>(() => {})
 
-  // Keep pushSubscribed in sync on load so open tabs do not duplicate Web Push alerts.
+  // Verify with the server whether this device's push subscription is registered for this account.
+  // Only suppress open-tab SSE alerts when the server confirms this device will receive Web Push.
   useEffect(() => {
     let cancelled = false
-    void getCurrentPushSubscription().then((sub) => {
-      if (!cancelled) setPushDeviceSubscribed(!!sub)
-    })
+    async function syncPushRegistration() {
+      const sub = await getCurrentPushSubscription()
+      if (cancelled) return
+      const serialized = sub ? serializePushSubscription(sub) : null
+      if (!serialized) {
+        setPushDeviceSubscribed(false)
+        return
+      }
+      const status = await managePush({
+        data: { action: 'status', workspaceId, endpoint: serialized.endpoint },
+      }).catch(() => null)
+      if (cancelled) return
+      setPushDeviceSubscribed(!!(status && !('error' in status) && status.registered))
+    }
+    void syncPushRegistration()
+    const onSwMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === 'tsumiki-push-changed') {
+        void syncPushRegistration()
+      }
+    }
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage)
     return () => {
       cancelled = true
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage)
     }
-  }, [])
+  }, [workspaceId])
 
   useEffect(() => {
     // When Web Push is active on this device, the service worker handles delivery directly.
@@ -276,18 +299,21 @@ function useBrowserNotifications(workspaceId: string) {
         const nextMs = Math.max(Date.parse(since), Date.parse(result.now) - 1)
         cursor = new Date(nextMs).toISOString()
         for (const entry of result.entries) {
-          if (!markNotificationShown(entry)) continue
+          if (isNotificationShown(entry)) continue
           const { title, body } = formatBrowserNotification(entry)
-          const item = new window.Notification(title, {
-            body,
-            icon: browserNotificationIcon,
-            tag: entry.id,
-          })
-          item.onclick = () => {
-            window.focus()
-            item.close()
-            void openEntry(entry)
-          }
+          const shown = await showLocalNotification(
+            title,
+            {
+              body,
+              icon: browserNotificationIcon,
+              tag: entry.id,
+              data: { url: browserNotificationHref(entry) },
+            },
+            () => {
+              void openEntry(entry)
+            },
+          )
+          if (shown) markNotificationShown(entry)
         }
       } catch {
         // Keep the cursor and try again on the next event.

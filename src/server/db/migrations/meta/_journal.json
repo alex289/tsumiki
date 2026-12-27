@@ -239,6 +239,13 @@
       "when": 1798395086631,
       "tag": "0033_web_push",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798398500206,
+      "tag": "0034_web_push_hardening",
+      "breakpoints": true
     }
   ]
 }

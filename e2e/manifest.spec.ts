@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-test('the public manifest, service worker and home screen icons load without a session', async ({
+test('the public manifest, service worker and home screen icons load without a session @build', async ({
   request,
 }) => {
   const page = await request.get('/')
@@ -34,6 +34,7 @@ test('the public manifest, service worker and home screen icons load without a s
   expect(sw.ok()).toBe(true)
   expect(sw.headers()['content-type']).toContain('javascript')
   expect(sw.headers()['cache-control']).toContain('no-cache')
+  expect(sw.headers()['x-content-type-options']).toBe('nosniff')
   const script = await sw.text()
   expect(script).toContain("addEventListener('push'")
   expect(script).toContain("addEventListener('notificationclick'")

@@ -501,19 +501,22 @@ export const vapidKey = sqliteTable(
 
 // Browser Web Push subscriptions live in the owner's personal workspace.
 // The push endpoint and encryption keys are stored encrypted at rest.
+// Endpoint hashes are globally unique so one browser never stays subscribed to two accounts.
 export const pushSubscription = sqliteTable(
   'push_subscription',
   {
     id: text('id').primaryKey(),
     workspaceId: workspaceId(),
     userId: userId(),
+    sessionId: text('session_id').references(() => session.id, { onDelete: 'cascade' }),
     endpointHash: text('endpoint_hash').notNull(),
     secret: text('secret').notNull(),
     createdAt: createdAt(),
     lastSentAt: timestamp('last_sent_at'),
+    lastError: text('last_error'),
   },
   (t) => [
-    uniqueIndex('push_subscription_endpoint').on(t.workspaceId, t.userId, t.endpointHash),
+    uniqueIndex('push_subscription_endpoint').on(t.endpointHash),
     index('push_subscription_user').on(t.workspaceId, t.userId),
   ],
 )
@@ -536,6 +539,7 @@ export const pushDelivery = sqliteTable(
     body: text('body').notNull(),
     url: text('url').notNull(),
     tag: text('tag'),
+    renotify: integer('renotify', { mode: 'boolean' }).notNull().default(false),
     urgency: text('urgency', { enum: ['normal', 'high'] })
       .$type<PushUrgency>()
       .notNull()

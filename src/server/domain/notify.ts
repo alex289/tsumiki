@@ -23,6 +23,7 @@ import {
   type ChangeSet,
   type DeliverySubject,
 } from '../db/schema'
+import { truncateUtf8 } from '../webhooks/web-push'
 import type { Tx } from './issues'
 
 const bundleWindow = 3 * 60 * 1000
@@ -249,6 +250,35 @@ function enqueue(tx: Tx, item: Queued) {
     .run()
 }
 
+const pushPriority: Record<Kind, number> = {
+  status: 0,
+  comment: 1,
+  agent: 2,
+  assigned: 3,
+  mention: 4,
+  invitation: 5,
+  overdue: 6,
+  reminder: 7,
+}
+
+const renotifyKinds = new Set<Kind>(['reminder', 'overdue', 'invitation', 'mention', 'assigned'])
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
+function safeRelativePath(value: string): string {
+  if (!value.startsWith('/') || value.includes('\\') || hasControlChar(value)) return '/inbox'
+  const origin = 'https://tsumiki.local'
+  const parsed = URL.parse(value, origin)
+  if (!parsed || parsed.origin !== origin) return '/inbox'
+  return parsed.pathname + parsed.search + parsed.hash
+}
+
 function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Kind[]) {
   const subs = tx
     .select({ id: pushSubscription.id })
@@ -261,9 +291,10 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
     )
     .all()
   if (!subs.length) return
-  const kind = kinds[0]
+  // Pick the highest-priority enabled kind from a multi-kind event.
+  const kind = [...kinds].sort((a, b) => pushPriority[b] - pushPriority[a])[0]
   const detail = detailOf(n, kind)
-  const body = line(tx, { ...n, kind, description: detail })
+  const body = truncateUtf8(line(tx, { ...n, kind, description: detail }), 800)
   const item = n.issueId
     ? tx
         .select({ key: issue.key, title: issue.title, projectId: issue.projectId })
@@ -301,15 +332,39 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
       new URLSearchParams({ project: docRow.projectId, doc: n.docId, workspace: n.workspaceId })
   } else if (n.subject) {
     title = n.subject.title
-    if (n.subject.path.startsWith('/') && !n.subject.path.startsWith('//')) url = n.subject.path
+    url = safeRelativePath(n.subject.path)
   }
+  title = truncateUtf8(title, 200)
 
-  const tag = n.issueId ? 'issue:' + n.issueId : n.docId ? 'doc:' + n.docId : notificationId
+  // Keep reminders, overdue alerts and invitations separate from general issue update tags
+  // so comments or status changes never overwrite them.
+  let tag: string | null
+  if (kind === 'reminder') tag = 'reminder:' + (n.issueId ?? notificationId ?? randomUUID())
+  else if (kind === 'overdue') tag = 'overdue:' + (n.issueId ?? notificationId ?? randomUUID())
+  else if (kind === 'invitation') tag = 'invitation:' + (notificationId ?? randomUUID())
+  else if (n.issueId) tag = 'issue:' + n.issueId
+  else if (n.docId) tag = 'doc:' + n.docId
+  else tag = notificationId
+
   const urgency = kind === 'reminder' || kind === 'overdue' ? 'high' : 'normal'
+  const renotify = renotifyKinds.has(kind)
   for (const sub of subs) {
+    if (tag) {
+      // Drop older retrying deliveries for the same tag so a stale retry cannot overwrite a newer alert.
+      tx.delete(pushDelivery)
+        .where(
+          and(
+            eq(pushDelivery.workspaceId, n.workspaceId),
+            eq(pushDelivery.subscriptionId, sub.id),
+            eq(pushDelivery.tag, tag),
+            gt(pushDelivery.attempts, 0),
+          ),
+        )
+        .run()
+    }
     const existing = tag
       ? tx
-          .select({ id: pushDelivery.id })
+          .select()
           .from(pushDelivery)
           .where(
             and(
@@ -322,8 +377,18 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
           .get()
       : undefined
     if (existing) {
+      const keepExisting = pushPriority[existing.kind] > pushPriority[kind]
       tx.update(pushDelivery)
-        .set({ notificationId, kind, title, body, url, urgency, dueAt: n.createdAt })
+        .set({
+          notificationId: keepExisting ? existing.notificationId : notificationId,
+          kind: keepExisting ? existing.kind : kind,
+          title: keepExisting ? existing.title : title,
+          body: keepExisting ? existing.body : body,
+          url: keepExisting ? existing.url : url,
+          urgency: existing.urgency === 'high' || urgency === 'high' ? 'high' : 'normal',
+          renotify: existing.renotify || renotify,
+          dueAt: n.createdAt,
+        })
         .where(and(eq(pushDelivery.workspaceId, n.workspaceId), eq(pushDelivery.id, existing.id)))
         .run()
     } else {
@@ -338,6 +403,7 @@ function enqueuePush(tx: Tx, notificationId: string | null, n: Notice, kinds: Ki
           body,
           url,
           tag,
+          renotify,
           urgency,
           dueAt: n.createdAt,
           createdAt: n.createdAt,

@@ -15,6 +15,7 @@ import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { authClient } from '../lib/auth-client'
+import { closeDisplayedNotifications, unsubscribeFromPush } from '../lib/browser-notifications'
 import { inviteSchema, type Invite } from '../lib/workspace'
 import { updateAccount, type loadAccount } from '../lib/account'
 import icon from '../../docs/brand/tsumiki-app-icon.svg'
@@ -27,6 +28,18 @@ export async function authRequest(path: string, body: object = {}) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
+
+// Signs out on the server first (cascading any session-bound push subscriptions),
+// then clears the local browser subscription and displayed notifications.
+export async function signOutAccount(): Promise<boolean> {
+  const res = await authRequest('sign-out')
+  if (!res.ok) return false
+  await Promise.all([
+    unsubscribeFromPush().catch(() => null),
+    closeDisplayedNotifications().catch(() => {}),
+  ])
+  return true
 }
 
 export function AccountAccess({ view, children }: { view: View; children: React.ReactNode }) {
@@ -95,7 +108,7 @@ function AcceptInvite({ email, invite }: { email: string; invite: Invite }) {
       <Button
         variant="outline"
         onClick={async () => {
-          if ((await authRequest('sign-out')).ok) location.reload()
+          if (await signOutAccount()) location.reload()
         }}
       >
         Use another account

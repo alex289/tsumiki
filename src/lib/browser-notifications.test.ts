@@ -4,6 +4,8 @@ import {
   browserNotificationHref,
   browserNotificationPath,
   formatBrowserNotification,
+  isNotificationShown,
+  keysMatch,
   markNotificationShown,
   resetShownNotifications,
   serializePushSubscription,
@@ -169,7 +171,9 @@ describe('markNotificationShown', () => {
   test('deduplicates identical versions and allows updated counts or expired records', () => {
     const t0 = 1_700_000_000_000
     const first = { id: 'n-1', createdAt: '2026-01-01T10:00:00.000Z', count: 1 }
+    expect(isNotificationShown(first, t0)).toBe(false)
     expect(markNotificationShown(first, t0)).toBe(true)
+    expect(isNotificationShown(first, t0 + 500)).toBe(true)
     expect(markNotificationShown(first, t0 + 1000)).toBe(false)
 
     // Bundled update increments count and updates createdAt.
@@ -202,5 +206,9 @@ describe('web push key encoding', () => {
       p256dh: encoded,
       auth: arrayBufferToBase64Url(auth.buffer),
     })
+
+    expect(keysMatch(bytes.buffer, encoded)).toBe(true)
+    expect(keysMatch(auth.buffer, encoded)).toBe(false)
+    expect(keysMatch(null, encoded)).toBe(false)
   })
 })

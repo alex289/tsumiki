@@ -18,10 +18,17 @@ import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table'
 
+type PushState = {
+  publicKey: string
+  count: number
+  registered: boolean
+  lastError: string | null
+}
+
 export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
   const [view, setView] = useState<Awaited<ReturnType<typeof preferences>>>()
   const [state, setState] = useState<'ready' | 'saving' | 'failed' | 'saved'>('ready')
-  const [push, setPush] = useState<{ publicKey: string; count: number } | null>(null)
+  const [push, setPush] = useState<PushState | null>(null)
   const [endpoint, setEndpoint] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [pushNotice, setPushNotice] = useState<{ text: string; error?: boolean }>()
@@ -37,30 +44,34 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
         if (!cancelled) setState('failed')
       },
     )
-    void Promise.all([
-      managePush({ data: { action: 'status', workspaceId } }).catch(() => null),
-      getCurrentPushSubscription(),
-    ]).then(async ([status, current]) => {
+    void (async () => {
+      const current = await getCurrentPushSubscription()
+      const currentEndpoint = current
+        ? (serializePushSubscription(current)?.endpoint ?? null)
+        : null
+      const status = await managePush({
+        data: {
+          action: 'status',
+          workspaceId,
+          ...(currentEndpoint ? { endpoint: currentEndpoint } : {}),
+        },
+      }).catch(() => null)
       if (cancelled) return
-      if (status && !('error' in status)) setPush(status)
-      if (current) {
-        const serialized = serializePushSubscription(current)
-        if (serialized) {
-          setEndpoint(serialized.endpoint)
+      if (status && !('error' in status)) {
+        setPush(status)
+        if (currentEndpoint && status.registered) {
+          setEndpoint(currentEndpoint)
           setPushDeviceSubscribed(true)
-          // Re-sync if the browser kept a subscription the server no longer has.
-          if (status && !('error' in status) && status.count === 0) {
-            const saved = await managePush({
-              data: { action: 'subscribe', workspaceId, subscription: serialized },
-            }).catch(() => null)
-            if (!cancelled && saved && !('error' in saved)) setPush(saved)
-          }
+        } else {
+          // Never auto-register an existing browser subscription; it may belong to another account.
+          setEndpoint(null)
+          setPushDeviceSubscribed(false)
         }
       } else {
         setEndpoint(null)
         setPushDeviceSubscribed(false)
       }
-    })
+    })()
     return () => {
       cancelled = true
     }
@@ -96,6 +107,7 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
                 data: { action: 'subscribe', workspaceId, subscription },
               })
               if ('error' in saved) {
+                setPushDeviceSubscribed(false)
                 setPushNotice({ text: saved.error, error: true })
               } else {
                 setPush(saved)
@@ -107,6 +119,9 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
           } catch {
             // Fall back cleanly to open-tab notifications when the browser's push service is unavailable.
             setPushDeviceSubscribed(false)
+            setPushNotice({
+              text: 'Push service unavailable in this browser; using open-tab notifications instead.',
+            })
           }
         }
       }
@@ -144,10 +159,15 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
         const result = await managePush({ data: { action: 'test', workspaceId, endpoint } })
         if ('error' in result) {
           setPushNotice({ text: result.error, error: true })
-          const current = await getCurrentPushSubscription()
-          if (!current) {
-            setEndpoint(null)
-            setPushDeviceSubscribed(false)
+          const status = await managePush({
+            data: { action: 'status', workspaceId, endpoint },
+          }).catch(() => null)
+          if (status && !('error' in status)) {
+            setPush(status)
+            if (!status.registered) {
+              setEndpoint(null)
+              setPushDeviceSubscribed(false)
+            }
           }
           await refreshPreferences()
         } else {
@@ -155,7 +175,10 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
           setPushNotice({ text: 'Test push notification sent.' })
         }
       } else {
-        sendTestBrowserNotification()
+        const shown = await sendTestBrowserNotification()
+        if (!shown) {
+          setPushNotice({ text: 'Could not display a browser notification.', error: true })
+        }
       }
     } finally {
       setBusy(false)
@@ -242,6 +265,11 @@ export function NotificationSettings({ workspaceId }: { workspaceId: string }) {
             </div>
           )}
         </div>
+        {push?.lastError && !pushNotice && (
+          <p role="alert" className="text-xs text-destructive">
+            {push.lastError}
+          </p>
+        )}
         {pushNotice &&
           (pushNotice.error ? (
             <p role="alert" className="text-xs text-destructive">

@@ -69,10 +69,30 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
+function hasControlChar(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
 function safePath(value) {
-  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
-    ? value
-    : '/inbox'
+  if (
+    typeof value !== 'string' ||
+    !value.startsWith('/') ||
+    value.includes('\\') ||
+    hasControlChar(value)
+  ) {
+    return '/inbox'
+  }
+  try {
+    const parsed = new URL(value, self.location.origin)
+    if (parsed.origin !== self.location.origin) return '/inbox'
+    return parsed.pathname + parsed.search + parsed.hash
+  } catch {
+    return '/inbox'
+  }
 }
 
 self.addEventListener('push', (event) => {
@@ -87,35 +107,84 @@ self.addEventListener('push', (event) => {
   const body = typeof data.body === 'string' ? data.body : ''
   const url = safePath(data.url)
   const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body,
-      icon: '/icons/tsumiki-192.png',
-      badge: '/icons/tsumiki-192.png',
-      tag,
-      data: { url },
-    }),
-  )
+  const options = {
+    body,
+    icon: '/icons/tsumiki-192.png',
+    badge: '/icons/tsumiki-192.png',
+    data: { url },
+  }
+  if (tag) {
+    options.tag = tag
+    if (data.renotify === true) options.renotify = true
+  }
+  event.waitUntil(self.registration.showNotification(title, options))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const path = safePath(event.notification.data && event.notification.data.url)
-  const target = new URL(path, self.location.origin).href
+  const target = new URL(path, self.location.origin)
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
-      for (const client of list) {
-        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          await client.focus()
-          if ('navigate' in client) {
-            try {
-              await client.navigate(target)
-            } catch {}
-          }
+      const sameOrigin = list.filter((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin
+        } catch {
+          return false
+        }
+      })
+      // Prefer a tab already showing the target URL so we don't discard unsaved input elsewhere.
+      const exact = sameOrigin.find((client) => {
+        try {
+          const current = new URL(client.url)
+          return current.pathname === target.pathname && current.search === target.search
+        } catch {
+          return false
+        }
+      })
+      if (exact && 'focus' in exact) {
+        try {
+          await exact.focus()
           return
+        } catch {}
+      }
+      for (const client of sameOrigin) {
+        if ('focus' in client) {
+          try {
+            await client.focus()
+            if ('navigate' in client) {
+              await client.navigate(target.href)
+              return
+            }
+          } catch {}
         }
       }
-      if (self.clients.openWindow) return self.clients.openWindow(target)
+      if (self.clients.openWindow) return self.clients.openWindow(target.href)
     }),
+  )
+})
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const key =
+        event.oldSubscription &&
+        event.oldSubscription.options &&
+        event.oldSubscription.options.applicationServerKey
+      if (key && self.registration.pushManager) {
+        try {
+          await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: key,
+          })
+        } catch {}
+      }
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of list) {
+        try {
+          client.postMessage({ type: 'tsumiki-push-changed' })
+        } catch {}
+      }
+    })(),
   )
 })

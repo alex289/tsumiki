@@ -430,19 +430,28 @@ test('deliver encrypted Web Push notifications even after the recipient closes t
     await guest.addInitScript(
       ({ endpoint, p256dh, auth }: { endpoint: string; p256dh: number[]; auth: number[] }) => {
         const subKey = '__tsumiki_test_push_sub'
-        const makeSub = () => ({
-          endpoint,
-          getKey: (name: PushEncryptionKeyName) =>
-            name === 'p256dh'
-              ? new Uint8Array(p256dh).buffer
-              : name === 'auth'
-                ? new Uint8Array(auth).buffer
-                : null,
-          unsubscribe: async () => {
-            window.sessionStorage.removeItem(subKey)
-            return true
-          },
-        })
+        const vapidKeyStore = '__tsumiki_test_push_vapid'
+        const makeSub = () => {
+          const savedVapid = window.sessionStorage.getItem(vapidKeyStore)
+          const appKey = savedVapid
+            ? new Uint8Array(JSON.parse(savedVapid) as number[]).buffer
+            : null
+          return {
+            endpoint,
+            options: { userVisibleOnly: true, applicationServerKey: appKey },
+            getKey: (name: PushEncryptionKeyName) =>
+              name === 'p256dh'
+                ? new Uint8Array(p256dh).buffer
+                : name === 'auth'
+                  ? new Uint8Array(auth).buffer
+                  : null,
+            unsubscribe: async () => {
+              window.sessionStorage.removeItem(subKey)
+              window.sessionStorage.removeItem(vapidKeyStore)
+              return true
+            },
+          }
+        }
         const registration = {
           pushManager: {
             getSubscription: async () =>
@@ -451,15 +460,23 @@ test('deliver encrypted Web Push notifications even after the recipient closes t
               if (!opts.applicationServerKey || opts.applicationServerKey.length !== 65)
                 throw new Error('Missing VAPID key')
               window.sessionStorage.setItem(subKey, '1')
+              window.sessionStorage.setItem(
+                vapidKeyStore,
+                JSON.stringify([...opts.applicationServerKey]),
+              )
               return makeSub()
             },
           },
+          getNotifications: async () => [],
         }
         Object.defineProperty(navigator, 'serviceWorker', {
           configurable: true,
           value: {
             register: async () => registration,
             getRegistration: async () => registration,
+            ready: Promise.resolve(registration),
+            addEventListener: () => {},
+            removeEventListener: () => {},
           },
         })
         if (!('PushManager' in window)) {

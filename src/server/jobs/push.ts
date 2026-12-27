@@ -1,25 +1,56 @@
 import { and, eq, lte, sql } from 'drizzle-orm'
 import { enabled } from '../../lib/notifications'
 import type { Database, Environment } from '../auth/registration'
-import { notification, organization, pushDelivery, pushSubscription, user } from '../db/schema'
-import { personalId } from '../domain/personal'
-import { getVapidKeys, unsealSubscription } from '../domain/push'
+import {
+  notification,
+  organization,
+  pushDelivery,
+  pushSubscription,
+  session,
+  user,
+} from '../db/schema'
+import { getVapidKeys, pushAllowedHosts, unsealSubscription } from '../domain/push'
 import { memberAccess } from '../domain/workspaces'
-import { postPush, sendWebPush, type PushTransport } from '../webhooks/web-push'
+import {
+  postPush,
+  sendWebPush,
+  type PushSubscriptionSecret,
+  type PushTransport,
+} from '../webhooks/web-push'
 
 type Row = typeof pushDelivery.$inferSelect
 
 const due = (workspaceId: string, now: Date) =>
   and(eq(pushDelivery.workspaceId, workspaceId), lte(pushDelivery.dueAt, now))
 
-function prepare(db: Database, row: Row) {
+function prepare(db: Database, row: Row, now: Date) {
   const sub = db
     .select()
     .from(pushSubscription)
-    .where(eq(pushSubscription.id, row.subscriptionId))
+    .where(
+      and(
+        eq(pushSubscription.id, row.subscriptionId),
+        eq(pushSubscription.workspaceId, sql<string>`'personal-' || ${pushSubscription.userId}`),
+      ),
+    )
     .get()
   if (!sub) return
-  if (sub.workspaceId !== personalId(sub.userId)) return
+  // Drop subscriptions whose browser session has ended or expired.
+  if (sub.sessionId) {
+    const activeSession = db
+      .select({ expiresAt: session.expiresAt })
+      .from(session)
+      .where(and(eq(session.id, sub.sessionId), eq(session.userId, sub.userId)))
+      .get()
+    if (!activeSession || activeSession.expiresAt <= now) {
+      db.delete(pushSubscription)
+        .where(
+          and(eq(pushSubscription.workspaceId, sub.workspaceId), eq(pushSubscription.id, sub.id)),
+        )
+        .run()
+      return
+    }
+  }
   try {
     memberAccess(db, sub.userId, row.workspaceId)
     memberAccess(db, sub.userId, sub.workspaceId)
@@ -47,12 +78,32 @@ function prepare(db: Database, row: Row) {
   return sub
 }
 
+function scheduleRetryOrDrop(
+  db: Database,
+  row: Pick<Row, 'workspaceId' | 'id' | 'attempts'>,
+  now: Date,
+  retryAfterMs?: number,
+) {
+  const match = and(eq(pushDelivery.workspaceId, row.workspaceId), eq(pushDelivery.id, row.id))
+  if (row.attempts < 4) {
+    const backoff = 60000 * 2 ** (row.attempts - 1)
+    const delay = retryAfterMs ? Math.max(backoff, retryAfterMs) : backoff
+    db.update(pushDelivery)
+      .set({ dueAt: new Date(now.getTime() + delay) })
+      .where(match)
+      .run()
+  } else {
+    db.delete(pushDelivery).where(match).run()
+  }
+}
+
 async function deliver(
   db: Database,
   env: Environment,
   { workspaceId, id }: Pick<Row, 'workspaceId' | 'id'>,
   now: Date,
   transport: PushTransport,
+  allowedHosts: readonly string[],
 ) {
   const match = and(eq(pushDelivery.workspaceId, workspaceId), eq(pushDelivery.id, id))
   // Claim before performing I/O. A restart releases the lease after one minute.
@@ -63,59 +114,78 @@ async function deliver(
     .returning()
     .get()
   if (!row) return true
-  const sub = prepare(db, row)
+  const sub = prepare(db, row, now)
   if (!sub) {
     db.delete(pushDelivery).where(match).run()
     return true
   }
-  const vapid = getVapidKeys(db, env)
-  const secret = unsealSubscription(env, sub)
-  const result = await sendWebPush(
-    env,
-    secret,
-    vapid,
-    {
-      title: row.title,
-      body: row.body,
-      url: row.url,
-      tag: row.tag ?? undefined,
-    },
-    { urgency: row.urgency },
-    transport,
+  const subMatch = and(
+    eq(pushSubscription.workspaceId, sub.workspaceId),
+    eq(pushSubscription.id, sub.id),
   )
-  if (result === 'gone') {
-    db.delete(pushSubscription)
-      .where(
-        and(eq(pushSubscription.workspaceId, sub.workspaceId), eq(pushSubscription.id, sub.id)),
-      )
-      .run()
+  let secret: PushSubscriptionSecret
+  try {
+    secret = unsealSubscription(env, sub)
+  } catch {
+    // Corrupted or undecryptable subscription secret cannot ever succeed; remove it.
+    db.delete(pushSubscription).where(subMatch).run()
     return false
   }
-  if (result === 'sent') {
-    db.transaction((tx) => {
-      tx.update(pushSubscription)
-        .set({ lastSentAt: now })
-        .where(
-          and(eq(pushSubscription.workspaceId, sub.workspaceId), eq(pushSubscription.id, sub.id)),
-        )
-        .run()
-      tx.delete(pushDelivery).where(match).run()
-    })
-    return true
+  try {
+    const vapid = getVapidKeys(db, env)
+    const result = await sendWebPush(
+      env,
+      secret,
+      vapid,
+      {
+        title: row.title,
+        body: row.body,
+        url: row.url,
+        tag: row.tag ?? undefined,
+        renotify: row.renotify || undefined,
+      },
+      { urgency: row.urgency, allowedHosts },
+      transport,
+    )
+    if (result.status === 'gone') {
+      db.delete(pushSubscription).where(subMatch).run()
+      return false
+    }
+    if (result.status === 'permanent') {
+      db.transaction((tx) => {
+        if (!result.code) {
+          // Permanent key/endpoint error on this subscription — remove it so it cannot keep failing.
+          tx.delete(pushSubscription).where(subMatch).run()
+        } else {
+          tx.update(pushSubscription).set({ lastError: result.reason }).where(subMatch).run()
+          tx.delete(pushDelivery).where(match).run()
+        }
+      })
+      return false
+    }
+    if (result.status === 'sent') {
+      db.transaction((tx) => {
+        tx.update(pushSubscription).set({ lastSentAt: now, lastError: null }).where(subMatch).run()
+        tx.delete(pushDelivery).where(match).run()
+      })
+      return true
+    }
+    scheduleRetryOrDrop(db, row, now, result.retryAfterMs)
+    return false
+  } catch {
+    scheduleRetryOrDrop(db, row, now)
+    return false
   }
-  if (row.attempts < 4) {
-    db.update(pushDelivery)
-      .set({ dueAt: new Date(now.getTime() + 60000 * 2 ** (row.attempts - 1)) })
-      .where(match)
-      .run()
-  } else {
-    db.delete(pushDelivery).where(match).run()
-  }
-  return false
 }
 
-export const pushLanes = () => ({ active: new Set<string>(), served: new Map<string, number>() })
+export const pushLanes = () => ({
+  active: new Set<string>(),
+  activeUsers: new Map<string, number>(),
+  served: new Map<string, number>(),
+})
 const maxLanes = 32
+const maxLanesPerUser = 3
+const maxServedEntries = 1000
 const turn = 10000
 
 export async function flushPushDeliveries(
@@ -123,19 +193,31 @@ export async function flushPushDeliveries(
   env: Environment,
   now = new Date(),
   transport: PushTransport = postPush,
-  { active, served } = pushLanes(),
+  state = pushLanes(),
+  allowedHosts: readonly string[] = pushAllowedHosts(),
 ) {
-  const waiting = new Map<string, string[]>()
+  const { active, activeUsers, served } = state
+  const waiting = new Map<string, { userId: string; workspaces: string[] }>()
   for (const { workspaceId } of db
     .select({ workspaceId: organization.id })
     .from(organization)
     .all()) {
-    for (const { id } of db
-      .selectDistinct({ id: pushDelivery.subscriptionId })
+    for (const { id, userId } of db
+      .selectDistinct({ id: pushDelivery.subscriptionId, userId: pushSubscription.userId })
       .from(pushDelivery)
+      .innerJoin(
+        pushSubscription,
+        and(
+          eq(pushSubscription.id, pushDelivery.subscriptionId),
+          eq(pushSubscription.workspaceId, sql<string>`'personal-' || ${pushSubscription.userId}`),
+        ),
+      )
       .where(due(workspaceId, now))
       .all()) {
-      if (!active.has(id)) waiting.set(id, [...(waiting.get(id) ?? []), workspaceId])
+      if (active.has(id)) continue
+      const entry = waiting.get(id)
+      if (entry) entry.workspaces.push(workspaceId)
+      else waiting.set(id, { userId, workspaces: [workspaceId] })
     }
   }
 
@@ -150,22 +232,44 @@ export async function flushPushDeliveries(
         .limit(50)
         .all()
       for (const row of rows) {
-        if (!(await deliver(db, env, row, now, transport)) || Date.now() - started > turn) return
+        if (
+          !(await deliver(db, env, row, now, transport, allowedHosts)) ||
+          Date.now() - started > turn
+        )
+          return
       }
     }
   }
 
-  const next = [...waiting]
-    .sort(([a], [b]) => (served.get(a) ?? 0) - (served.get(b) ?? 0))
-    .slice(0, Math.max(0, maxLanes - active.size))
+  const ordered = [...waiting].sort(([a], [b]) => (served.get(a) ?? 0) - (served.get(b) ?? 0))
+  const chosen: Array<[string, { userId: string; workspaces: string[] }]> = []
+  const plannedUsers = new Map<string, number>()
+  for (const item of ordered) {
+    if (active.size + chosen.length >= maxLanes) break
+    const userId = item[1].userId
+    const used = (activeUsers.get(userId) ?? 0) + (plannedUsers.get(userId) ?? 0)
+    if (used >= maxLanesPerUser) continue
+    plannedUsers.set(userId, (plannedUsers.get(userId) ?? 0) + 1)
+    chosen.push(item)
+  }
+
   await Promise.all(
-    next.map(async ([id, workspaces]) => {
+    chosen.map(async ([id, { userId, workspaces }]) => {
       active.add(id)
+      activeUsers.set(userId, (activeUsers.get(userId) ?? 0) + 1)
       try {
         await serve(id, workspaces)
       } finally {
         active.delete(id)
+        const remaining = (activeUsers.get(userId) ?? 1) - 1
+        if (remaining <= 0) activeUsers.delete(userId)
+        else activeUsers.set(userId, remaining)
         served.set(id, Date.now())
+        if (served.size > maxServedEntries) {
+          const oldest = [...served.entries()].sort((a, b) => a[1] - b[1])
+          for (const [staleId] of oldest.slice(0, served.size - maxServedEntries))
+            served.delete(staleId)
+        }
       }
     }),
   )
