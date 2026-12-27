@@ -62,6 +62,22 @@ test('dragging a card updates a second board without reload and persists its sta
   ).toBeVisible()
 })
 
+test('the button at the end of a board column creates an issue in that status', async ({
+  page,
+}) => {
+  await startProject(page)
+  const inProgress = page.getByRole('region', { name: 'In Progress' })
+  const done = page.getByRole('region', { name: 'Done' })
+  await expect(done.getByRole('button', { name: 'New issue', exact: true })).toHaveCount(0)
+  await inProgress.getByRole('button', { name: 'New issue', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'New issue' })
+  await expect(dialog.getByRole('combobox', { name: 'Status' })).toHaveText('In Progress')
+  await dialog.getByLabel('Issue title').fill('Wire column button')
+  await dialog.getByRole('button', { name: 'Create issue' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(inProgress.getByRole('button', { name: /Wire column button/ })).toBeVisible()
+})
+
 test('the issue list combines status, label, priority and assignee filters', async ({ page }) => {
   test.setTimeout(60_000)
   await startProject(page)
