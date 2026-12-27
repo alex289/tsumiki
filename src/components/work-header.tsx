@@ -26,10 +26,15 @@ export function WorkHeader({ date, stats }: { date: string; stats: Stat[] }) {
           {stats.map(({ label, value, dot, group }) => (
             <div
               key={label}
-              className="relative flex min-w-0 flex-col-reverse gap-x-2 px-3 py-1.5 first:pl-4 has-[button]:hover:bg-foreground/5 @2xl:flex-row-reverse @2xl:items-baseline @2xl:rounded-md @2xl:px-2.5"
+              className="relative flex min-w-0 flex-col-reverse gap-x-2 px-3 py-1.5 first:pl-4 has-[button]:hover:bg-foreground/5 @2xl:flex-row-reverse @2xl:items-baseline @2xl:rounded-md @2xl:px-2.5 @2xl:first:pl-2.5"
             >
-              <dt className="flex items-center gap-1.5 text-xs whitespace-nowrap text-subtle">
-                {dot && <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} />}
+              <dt className="flex items-baseline gap-1.5 text-xs whitespace-nowrap text-subtle">
+                {dot && (
+                  <span
+                    aria-hidden
+                    className={cn('size-1.5 shrink-0 self-center rounded-full', dot)}
+                  />
+                )}
                 {label}
               </dt>
               <dd className="text-lg leading-tight font-medium tabular-nums">

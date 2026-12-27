@@ -22,6 +22,28 @@ test('one line creates issues and todos that share the same list', async ({ page
   await expect(page.getByRole('link', { name: 'WEB-1 Fix login' })).toBeVisible()
   await expect(page.getByRole('definition')).toHaveText(['2', '1', '1', '0'])
   await expect(page.getByRole('link', { name: 'My work' })).toHaveAccessibleDescription('2 due')
+  const aligned = await page.evaluate(() => {
+    const labels = [...document.querySelectorAll('main dl dt')].map((dt) => {
+      const node = [...dt.childNodes].find(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+      )
+      const range = document.createRange()
+      range.selectNodeContents(node!)
+      const text = range.getBoundingClientRect()
+      const dot = dt.querySelector('span')?.getBoundingClientRect()
+      return {
+        bottom: text.bottom,
+        mid: (text.top + text.bottom) / 2,
+        dotMid: dot ? (dot.top + dot.bottom) / 2 : null,
+      }
+    })
+    return labels.every(
+      (l) =>
+        Math.abs(l.bottom - labels[0].bottom) < 1 &&
+        (l.dotMid === null || Math.abs(l.dotMid - l.mid) < 1),
+    )
+  })
+  expect(aligned).toBe(true)
 })
 
 test('keyboard changes an item, undoes it and keeps the list in place', async ({ page }) => {
