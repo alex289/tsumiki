@@ -1,8 +1,88 @@
 import { createServer } from 'node:http'
-import { test, expect } from '@playwright/test'
-import { openAccountPage } from './helpers'
+import { test, expect, type Page } from '@playwright/test'
+import { createProject, openAccountPage, openIssueForm } from './helpers'
 import { register } from './passkey'
 import { choose } from './select'
+
+type StubbedNotification = {
+  title: string
+  options?: NotificationOptions
+  closed: boolean
+}
+
+async function stubNotifications(page: Page, initial: NotificationPermission = 'default') {
+  await page.addInitScript((initialPermission: NotificationPermission) => {
+    const key = '__tsumiki_test_notification_permission'
+    const stored = window.sessionStorage.getItem(key) as NotificationPermission | null
+    let permission: NotificationPermission = stored ?? initialPermission
+    const records: Array<{
+      title: string
+      options?: NotificationOptions
+      closed: boolean
+      instance: { onclick: ((this: Notification, ev: Event) => unknown) | null }
+    }> = []
+
+    class MockNotification {
+      static get permission() {
+        return permission
+      }
+      static async requestPermission() {
+        permission = 'granted'
+        window.sessionStorage.setItem(key, permission)
+        return permission
+      }
+      title: string
+      options?: NotificationOptions
+      onclick: ((this: Notification, ev: Event) => unknown) | null = null
+      private record: (typeof records)[number]
+      constructor(title: string, options?: NotificationOptions) {
+        this.title = title
+        this.options = options
+        this.record = { title, options, closed: false, instance: this }
+        records.push(this.record)
+      }
+      close() {
+        this.record.closed = true
+      }
+    }
+
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      writable: true,
+      value: MockNotification,
+    })
+    Object.defineProperty(window, '__mockNotifications', {
+      configurable: true,
+      value: {
+        list: () => records.map((r) => ({ title: r.title, options: r.options, closed: r.closed })),
+        click: (index: number) => {
+          const item = records[index]
+          item?.instance.onclick?.call(item.instance as unknown as Notification, new Event('click'))
+        },
+      },
+    })
+  }, initial)
+}
+
+async function listNotifications(page: Page): Promise<StubbedNotification[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as {
+        __mockNotifications: { list: () => StubbedNotification[] }
+      }
+    ).__mockNotifications.list(),
+  )
+}
+
+async function clickNotification(page: Page, index: number) {
+  await page.evaluate((i) => {
+    ;(
+      window as unknown as {
+        __mockNotifications: { click: (index: number) => void }
+      }
+    ).__mockNotifications.click(i)
+  }, index)
+}
 
 test('create an API key, use it at the advertised endpoint and revoke access', async ({
   page,
@@ -143,4 +223,123 @@ test('private calendar works without a browser session until revoked', async ({
   await page.getByRole('button', { name: 'Revoke calendar link' }).click()
   await expect(page.getByRole('button', { name: 'Create calendar link' })).toBeVisible()
   expect((await request.get(url)).status()).toBe(404)
+})
+
+test('enable browser notifications, send a test notification and persist event preferences', async ({
+  page,
+}) => {
+  await stubNotifications(page, 'default')
+  await register(page, crypto.randomUUID() + '@example.org')
+  await openAccountPage(page, 'Settings')
+  await page.getByRole('link', { name: 'Notifications' }).click()
+
+  const mentionsBrowser = page.getByLabel('Mentions · Browser')
+  const remindersBrowser = page.getByLabel('Reminders · Browser')
+  await expect(mentionsBrowser).toBeDisabled()
+  await expect(mentionsBrowser).not.toBeChecked()
+
+  await page.getByRole('button', { name: 'Enable browser notifications' }).click()
+  await expect(mentionsBrowser).toBeEnabled()
+  await expect(mentionsBrowser).toBeChecked()
+  await expect(remindersBrowser).toBeChecked()
+
+  await page.getByRole('button', { name: 'Send test notification' }).click()
+  await expect
+    .poll(() => listNotifications(page))
+    .toEqual([
+      expect.objectContaining({
+        title: 'Tsumiki',
+        options: expect.objectContaining({
+          body: 'Browser notifications are working.',
+          icon: '/icons/tsumiki-192.png',
+        }),
+      }),
+    ])
+
+  await mentionsBrowser.uncheck()
+  await page.getByRole('button', { name: 'Save notifications' }).click()
+  await expect(page.getByText('Notifications saved')).toBeVisible()
+
+  await page.reload()
+  await expect(mentionsBrowser).toBeEnabled()
+  await expect(mentionsBrowser).not.toBeChecked()
+  await expect(remindersBrowser).toBeChecked()
+
+  await page.getByRole('button', { name: 'Turn off' }).click()
+  await expect(remindersBrowser).toBeDisabled()
+  await expect(remindersBrowser).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Send test notification' })).toHaveCount(0)
+})
+
+test('deliver live browser notifications over SSE and open the target on click', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000)
+  const ownerEmail = crypto.randomUUID() + '@example.org'
+  const partner = crypto.randomUUID() + '@example.org'
+  await register(page, ownerEmail)
+  await page.getByRole('button', { name: 'Switch workspace, Personal' }).click()
+  await page.getByRole('menuitem', { name: 'Create workspace' }).click()
+  await page.getByLabel('Workspace name').fill('Open Source')
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await expect(page.getByRole('button', { name: 'Switch workspace, Open Source' })).toBeVisible()
+  await page.getByRole('button', { name: 'Switch workspace, Open Source' }).click()
+  await page.getByRole('menuitem', { name: 'Invite members' }).click()
+  await page.getByLabel('Invite by email address').fill(partner)
+  await page.getByRole('button', { name: 'Create invite link' }).click()
+  const link = await page.getByLabel('Share this link', { exact: false }).inputValue()
+  await createProject(page, 'Website', 'web')
+
+  const guest = await browser.newPage()
+  try {
+    await stubNotifications(guest, 'default')
+    await register(guest, partner, link)
+    await guest.getByRole('button', { name: 'Accept invitation' }).click()
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Open Source' })).toBeVisible()
+
+    // Enable browser notifications in Settings, then switch back to Personal to verify
+    // cross-workspace live delivery and click navigation.
+    await openAccountPage(guest, 'Settings')
+    await guest.getByRole('link', { name: 'Notifications' }).click()
+    await guest.getByRole('button', { name: 'Enable browser notifications' }).click()
+    await expect(guest.getByRole('button', { name: 'Send test notification' })).toBeVisible()
+
+    await guest.getByRole('button', { name: 'Switch workspace, Open Source' }).click()
+    await guest.getByRole('menuitem', { name: /Personal/ }).click()
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Personal' })).toBeVisible()
+    // Ensure the baseline cursor has initialized on the new workspace mount.
+    await expect(guest.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible()
+
+    // Owner mentions guest in a Website project issue.
+    await openIssueForm(page, 'Ship browser alerts')
+    await page.getByLabel('Description').fill('Please review @' + partner)
+    await page.getByRole('button', { name: 'Create issue' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // Guest receives the live browser notification over SSE.
+    await expect
+      .poll(() => listNotifications(guest))
+      .toEqual([
+        expect.objectContaining({
+          title: 'WEB-1 · Ship browser alerts',
+          options: expect.objectContaining({
+            body: expect.stringContaining(
+              'mentioned you: Ship browser alerts Please review @' + partner,
+            ),
+            icon: '/icons/tsumiki-192.png',
+            tag: expect.any(String),
+          }),
+          closed: false,
+        }),
+      ])
+
+    // Clicking the notification closes it, switches workspace and opens the issue.
+    await clickNotification(guest, 0)
+    await expect(guest).toHaveURL(/\/issues\?project=.*&issue=/)
+    await expect(guest.getByRole('button', { name: 'Switch workspace, Open Source' })).toBeVisible()
+    await expect(guest.getByRole('textbox', { name: 'Title' })).toHaveValue('Ship browser alerts')
+  } finally {
+    await guest.close()
+  }
 })

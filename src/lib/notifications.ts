@@ -28,10 +28,11 @@ export const groupLabels: Record<Group, string> = {
 // Updates to one issue within the bundling window become one notification.
 export const bundled: readonly Kind[] = ['assigned', 'mention', 'comment', 'status', 'agent']
 
-export const channels = ['inbox', 'discord', 'signal', 'webhook'] as const
+export const channels = ['inbox', 'browser', 'discord', 'signal', 'webhook'] as const
 export type Channel = (typeof channels)[number]
 export const channelLabels: Record<Channel, string> = {
   inbox: 'Inbox',
+  browser: 'Browser',
   discord: 'Discord',
   signal: 'Signal',
   webhook: 'Webhook',

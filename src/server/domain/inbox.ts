@@ -1,6 +1,17 @@
 import { snoozeTime } from '../../lib/dates'
-import { and, eq, inArray, desc, isNull, count, sql, getTableColumns } from 'drizzle-orm'
-import { doc, issue, project, user, notification, reminder, status } from '../db/schema'
+import { enabled } from '../../lib/notifications'
+import type { BrowserNotificationEntry } from '../../lib/browser-notifications'
+import { and, asc, eq, gt, inArray, desc, isNull, count, sql, getTableColumns } from 'drizzle-orm'
+import {
+  doc,
+  issue,
+  organization,
+  project,
+  user,
+  notification,
+  reminder,
+  status,
+} from '../db/schema'
 import type { Database } from '../auth/registration'
 import { accessibleIds, WorkspaceError, type Context } from './workspaces'
 import { access, type ProjectAccess } from './workspaces'
@@ -148,4 +159,73 @@ export async function inboxAction(ctx: Context, workspaceId: string, command: In
   if (command.action === 'read' && !updated.length)
     throw new WorkspaceError('Notification not found.')
   for (const id of new Set(updated.map((r) => r.id))) publishChange(db, id)
+}
+
+export async function browserNotifications(
+  ctx: Context,
+  workspaceId: string,
+  since?: Date,
+): Promise<{ now: string; entries: BrowserNotificationEntry[] }> {
+  const grant = await access(ctx, workspaceId)
+  const now = new Date().toISOString()
+  if (!since) return { now, entries: [] }
+  const { db } = ctx
+  const workspaces = accessibleIds(db, grant.actor)
+  if (!workspaces.length) return { now, entries: [] }
+  const settings =
+    db
+      .select({ settings: user.notificationSettings })
+      .from(user)
+      .where(eq(user.id, grant.actor))
+      .get()?.settings ?? null
+  const projectId = sql<string | null>`coalesce(${issue.projectId},${doc.projectId})`
+  // The emailed invitation link is the proof of possession. Never select invitationId or deliveryKey.
+  const rows = db
+    .select({
+      id: notification.id,
+      workspaceId: notification.workspaceId,
+      workspaceName: organization.name,
+      projectId,
+      project: project.name,
+      issueId: notification.issueId,
+      docId: notification.docId,
+      kind: notification.kind,
+      included: notification.included,
+      count: notification.count,
+      description: notification.description,
+      actor: user.name,
+      clientName: notification.clientName,
+      title: sql<string>`coalesce(${issue.title},${doc.title},${notification.description},'Invitation')`,
+      key: issue.key,
+      createdAt: notification.createdAt,
+    })
+    .from(notification)
+    .innerJoin(organization, eq(organization.id, notification.workspaceId))
+    .leftJoin(
+      issue,
+      and(eq(issue.id, notification.issueId), eq(issue.workspaceId, notification.workspaceId)),
+    )
+    .leftJoin(
+      doc,
+      and(eq(doc.workspaceId, notification.workspaceId), eq(doc.id, notification.docId)),
+    )
+    .leftJoin(
+      project,
+      and(eq(project.id, projectId), eq(project.workspaceId, notification.workspaceId)),
+    )
+    .leftJoin(user, eq(user.id, notification.actorId))
+    .where(
+      and(
+        eq(notification.userId, grant.actor),
+        inArray(notification.workspaceId, workspaces),
+        isNull(notification.readAt),
+        gt(notification.createdAt, since),
+      ),
+    )
+    .orderBy(asc(notification.createdAt), notification.id)
+    .all()
+  const entries: BrowserNotificationEntry[] = rows
+    .filter((row) => enabled(settings, 'browser', row.kind))
+    .map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }))
+  return { now, entries }
 }

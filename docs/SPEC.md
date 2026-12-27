@@ -28,7 +28,7 @@ The name comes from the Japanese 積み木 (building blocks): projects are built
 | Diagrams | Mermaid code blocks in Markdown |
 | Sketches | Excalidraw, stored as `.excalidraw` JSON |
 | Theme | Light, dark or system, stored per user |
-| Notifications | In-app inbox, Discord, Signal and generic webhooks |
+| Notifications | In-app inbox, browser notifications, Discord, Signal and generic webhooks |
 | Connectors | One-way sync from GitHub and Azure DevOps into Tsumiki, never back |
 | Status | Custom statuses per project, each in a fixed category |
 | Desktop app | Not for now, the PWA is enough |
@@ -140,6 +140,7 @@ Each user chooses what they receive per channel.
 
 - **Automatic watchers:** creator, assignee, commenters and mentioned people.
 - **Inbox:** Unread entries come first. "Needs you" contains assignments, mentions, reminders, overdue entries and invitations. Everything else is under "Updates".
+- **Browser:** Desktop notifications via the browser Notifications API while Tsumiki is open in a tab, enabled per browser and filtered by the user's event preferences.
 - **Bundling:** Several changes to the same issue within three minutes become one notification. Reminders are delivered immediately.
 - **Defaults:** The inbox is on, external channels only after setup.
 - **Destinations:** Owners and admins manage shared destinations, members their personal ones. Only public HTTPS is allowed by default. Self-hosted services need an explicit host allowance (`TSUMIKI_WEBHOOK_HOSTS`). Destination details are encrypted at rest.

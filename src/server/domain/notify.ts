@@ -88,10 +88,11 @@ export function notify(tx: Tx, n: Notice) {
   const events = [n.kind, ...(n.related ?? [])]
   const selected = (channel: Channel) => events.filter((kind) => enabled(settings, channel, kind))
   const included = selected('inbox')
+  const browser = selected('browser')
   const inbox = included.length > 0
   const bundles = !!n.issueId && bundled.includes(n.kind)
   const { subject, related: _related, describe: _describe, ...values } = n
-  const headline = included[0] ?? n.kind
+  const headline = included[0] ?? browser[0] ?? n.kind
   const open =
     inbox && bundles
       ? tx
@@ -128,7 +129,7 @@ export function notify(tx: Tx, n: Notice) {
       .insert(notification)
       .values({
         ...values,
-        included,
+        included: inbox ? included : browser,
         kind: headline,
         description: detailOf(n, headline),
         id: randomUUID(),
@@ -138,6 +139,23 @@ export function notify(tx: Tx, n: Notice) {
       .onConflictDoNothing()
       .run()
     if (!result.changes) return false
+  }
+  // When inbox and browser select disjoint kinds from one multi-kind event, store a hidden row
+  // for browser delivery without altering the inbox row's kind or included list.
+  if (inbox && browser.length > 0 && !enabled(settings, 'browser', headline)) {
+    const browserKind = browser[0]
+    tx.insert(notification)
+      .values({
+        ...values,
+        deliveryKey: null,
+        included: browser,
+        kind: browserKind,
+        description: detailOf(n, browserKind),
+        id: randomUUID(),
+        inbox: false,
+        windowStart: null,
+      })
+      .run()
   }
   const channels = destinationChannels.filter((c) => selected(c).length)
   if (!channels.length) return true

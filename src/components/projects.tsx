@@ -11,7 +11,18 @@ import {
 } from 'react'
 import { useNavigate, useSearch, useRouterState } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
-import { loadAccount } from '../lib/account'
+import { loadAccount, updateAccount } from '../lib/account'
+import {
+  browserNotificationHref,
+  browserNotificationIcon,
+  browserNotificationPath,
+  formatBrowserNotification,
+  markNotificationShown,
+  onBrowserNotificationPreferencesChanged,
+  useBrowserNotificationState,
+  type BrowserNotificationEntry,
+} from '../lib/browser-notifications'
+import { fetchBrowserNotifications } from '../lib/notification-api'
 import { changeInbox, changeItems, changeProject, getProject } from '../lib/project-api'
 import { projectCommand, type InboxCommand, type Command, type ItemCommand } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
@@ -89,11 +100,13 @@ export function ProjectProvider({ account, children }: { account: Account; child
     latest.current = load
   }, [load])
   const reload = useCallback(() => latest.current(), [])
+  const checkBrowserNotifications = useBrowserNotifications(workspaceId)
   useEffect(() => {
     // Refetch on connect and reconnect to cover changes made while disconnected.
     let timer = window.setTimeout(load, 250)
     let retry: number | undefined
     let delay = 2000
+    let connected = false
     let source: EventSource
     // Someone who lost access continues in their personal workspace.
     async function leaveIfRemoved() {
@@ -103,10 +116,13 @@ export function ProjectProvider({ account, children }: { account: Account; child
     }
     function connect() {
       source = new EventSource('/api/events?' + new URLSearchParams({ workspaceId }))
-      source.onmessage = () => {
+      source.onmessage = (event) => {
         delay = 2000
         window.clearTimeout(timer)
         timer = window.setTimeout(load, 30)
+        if (event.data === 'changed' || (event.data === 'ready' && connected))
+          checkBrowserNotifications()
+        if (event.data === 'ready') connected = true
       }
       // The browser only reconnects by itself after network errors, not after an error response.
       source.onerror = () => {
@@ -122,7 +138,7 @@ export function ProjectProvider({ account, children }: { account: Account; child
       window.clearTimeout(retry)
       source.close()
     }
-  }, [load, workspaceId])
+  }, [checkBrowserNotifications, load, workspaceId])
   async function notify(command: InboxCommand) {
     await changeInbox({ data: { workspaceId, command } })
     await reload()
@@ -179,6 +195,113 @@ export function ProjectProvider({ account, children }: { account: Account; child
       {create && <NewProject close={() => setCreate(false)} />}
     </ProjectContext>
   )
+}
+
+function useBrowserNotifications(workspaceId: string) {
+  const navigate = useNavigate()
+  const { active } = useBrowserNotificationState()
+  const triggerRef = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    if (!active) {
+      triggerRef.current = () => {}
+      return
+    }
+    let cancelled = false
+    let cursor: string | null = null
+    let inFlight = false
+    let pending = false
+
+    async function openEntry(entry: BrowserNotificationEntry) {
+      const target = browserNotificationPath(entry)
+      if (entry.workspaceId === workspaceId || target.to === '/inbox') {
+        await navigate(target)
+        return
+      }
+      const result = await updateAccount({
+        data: { action: 'switch', workspaceId: entry.workspaceId },
+      })
+      if (result.error) return
+      location.assign(browserNotificationHref(entry))
+    }
+
+    async function initBaseline() {
+      if (inFlight || cancelled) return
+      inFlight = true
+      try {
+        const result = await fetchBrowserNotifications({ data: { workspaceId } })
+        if (cancelled) return
+        cursor = result.now
+      } catch {
+        // Retry on the next live event.
+      } finally {
+        inFlight = false
+        if (pending && !cancelled) {
+          pending = false
+          void poll()
+        }
+      }
+    }
+
+    async function poll() {
+      if (cancelled) return
+      if (inFlight) {
+        pending = true
+        return
+      }
+      if (!cursor) {
+        await initBaseline()
+        return
+      }
+      inFlight = true
+      pending = false
+      const since = cursor
+      try {
+        const result = await fetchBrowserNotifications({ data: { workspaceId, since } })
+        if (cancelled) return
+        const nextMs = Math.max(Date.parse(since), Date.parse(result.now) - 1)
+        cursor = new Date(nextMs).toISOString()
+        for (const entry of result.entries) {
+          if (!markNotificationShown(entry)) continue
+          const { title, body } = formatBrowserNotification(entry)
+          const item = new window.Notification(title, {
+            body,
+            icon: browserNotificationIcon,
+            tag: entry.id,
+          })
+          item.onclick = () => {
+            window.focus()
+            item.close()
+            void openEntry(entry)
+          }
+        }
+      } catch {
+        // Keep the cursor and try again on the next event.
+      } finally {
+        inFlight = false
+        if (pending && !cancelled) {
+          pending = false
+          void poll()
+        }
+      }
+    }
+
+    triggerRef.current = () => {
+      void poll()
+    }
+    void initBaseline()
+    const unsubscribe = onBrowserNotificationPreferencesChanged(() => {
+      if (!cursor) void initBaseline()
+    })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [active, navigate, workspaceId])
+
+  return useCallback(() => {
+    triggerRef.current()
+  }, [])
 }
 // Loads one issue, project or todo next to the current page, with the same actions as the page.
 export function ProjectScope({
