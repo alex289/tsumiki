@@ -19,7 +19,7 @@ Tsumiki is a workspace, not a website. Two rules come before any single componen
 - On a wide panel the fields stand in two columns.
 - The comment box is above the activity, because the newest entry comes first.
 - Details list their fields as rows: icon and name on the left, the value on the right. The value is a button that opens a menu for a single choice, or a popover for labels, effort, dates and reminders. Labels are saved when the popover closes, the others with "Set" or "Save". Fields owned by a source are disabled and show a lock. `src/components/properties.tsx` does this for the panel and the full page.
-- Titles are edited by clicking them, descriptions with "Edit" next to the text. Do not add edit dialogs for issues or todos. The dialog with all fields is only for creating an issue.
+- Titles are edited by clicking them, descriptions with "Edit" next to the text. Task checkboxes in non-synced issue descriptions can be toggled directly while reading. Do not add edit dialogs for issues or todos. The dialog with all fields is only for creating an issue.
 - Lists use one card per group: the group title with its count on top, then rows separated by 1 px lines. `ItemGroup` in `src/components/item-row.tsx` does this.
 - From 1216 px, a page shows its groups in two columns (`Columns` in `item-row.tsx`). "My work" has what is due and started on the left and the rest on the right. The issue list has Backlog and Todo on the left and everything that has started on the right. The inbox has "Needs you" on the left and "Updates" on the right.
 - The full page of an issue has its fields at the right edge. From about 1600 px the activity stands next to the text.

@@ -1,5 +1,6 @@
 import { Pencil } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toggleTask } from '../lib/markdown'
 import { MarkdownTextarea } from './image-upload'
 import type { Issue } from './issue-form'
 import { MarkdownText } from './markdown'
@@ -17,18 +18,105 @@ export function Description({ issue }: { issue: Issue }) {
   const [restored, setRestored] = useState(initial !== null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
-  if (issue.external && !issue.body) return null
+  const [optimistic, setOptimistic] = useState<string | null>(null)
+
+  const mountedRef = useRef(true)
+  const savingRef = useRef(false)
+  const pendingBodyRef = useRef<string | null>(null)
+  const optimisticRef = useRef<string | null>(null)
+  const issueRef = useRef(issue)
+  const sendRef = useRef(send)
+
+  useEffect(() => {
+    issueRef.current = issue
+    sendRef.current = send
+  }, [issue, send])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // Clear optimistic state once fresh server data arrives and no save is pending.
+  useEffect(() => {
+    if (!savingRef.current && pendingBodyRef.current === null && optimisticRef.current !== null) {
+      optimisticRef.current = null
+      setOptimistic(null)
+    }
+  }, [issue.body])
+
+  const flushTasks = useCallback(async () => {
+    if (savingRef.current) return
+    savingRef.current = true
+    const issueId = issueRef.current.id
+    const projectId = issueRef.current.projectId
+    try {
+      while (pendingBodyRef.current !== null && projectId) {
+        const target = pendingBodyRef.current
+        await sendRef.current({
+          action: 'update',
+          projectId,
+          issueId,
+          fields: { body: target },
+        })
+        if (pendingBodyRef.current === target) {
+          pendingBodyRef.current = null
+          if (
+            mountedRef.current &&
+            issueRef.current.id === issueId &&
+            issueRef.current.body === target
+          ) {
+            optimisticRef.current = null
+            setOptimistic(null)
+          }
+        }
+      }
+    } catch (err) {
+      pendingBodyRef.current = null
+      optimisticRef.current = null
+      if (mountedRef.current && issueRef.current.id === issueId) {
+        setOptimistic(null)
+        setError(err instanceof Error ? err.message : 'Could not save the description.')
+      }
+    } finally {
+      savingRef.current = false
+    }
+  }, [])
+
+  const onToggleTask = useCallback(
+    (index: number) => {
+      const current = issueRef.current
+      if (current.external || !current.projectId) return
+      const base = pendingBodyRef.current ?? optimisticRef.current ?? current.body
+      const next = toggleTask(base, index)
+      if (next === null) return
+      pendingBodyRef.current = next
+      optimisticRef.current = next
+      setOptimistic(next)
+      setError('')
+      void flushTasks()
+    },
+    [flushTasks],
+  )
+
+  const body = optimistic ?? issue.body
+  if (issue.external && !body) return null
   function stop() {
     drafts.delete(issue.id)
     setInitial(null)
     setRestored(false)
     setError('')
   }
-  const edit = () => setInitial(issue.body)
+  const edit = () => {
+    setError('')
+    setInitial(body)
+  }
   if (initial === null)
     return (
       <section>
-        {issue.body ? (
+        {body ? (
           <>
             <div className="mb-1.5 flex h-7 items-center justify-between">
               <h2 className="text-[13px] font-medium text-subtle">Description</h2>
@@ -45,7 +133,17 @@ export function Description({ issue }: { issue: Issue }) {
                 </Button>
               )}
             </div>
-            <MarkdownText targets={view?.targets}>{issue.body}</MarkdownText>
+            <MarkdownText
+              targets={view?.targets}
+              onToggleTask={!issue.external && issue.projectId ? onToggleTask : undefined}
+            >
+              {body}
+            </MarkdownText>
+            {error && (
+              <p role="alert" className="mt-2 text-destructive">
+                {error}
+              </p>
+            )}
           </>
         ) : (
           <button
