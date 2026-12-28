@@ -2,7 +2,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { context } from '../server/context'
 import { WorkspaceError } from '../server/domain/workspaces'
 import { docAction } from '../server/domain/docs'
-import { docRequest } from './docs'
+import { docRequest, targetRequest } from './docs'
+import { linkTargets } from '../server/domain/wiki'
 export const changeDoc = createServerFn({ method: 'POST' })
   .validator(docRequest)
   .handler(async ({ data }) => {
@@ -15,6 +16,10 @@ export const changeDoc = createServerFn({ method: 'POST' })
       }
     }
   })
+
+export const getTargets = createServerFn({ method: 'GET' })
+  .validator(targetRequest)
+  .handler(({ data }) => linkTargets(context(), data.workspaceId, data.projectId))
 
 import { sketchRequest } from './sketch'
 import { sketches } from '../server/domain/sketches'

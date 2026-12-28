@@ -48,7 +48,8 @@ A workspace contains projects, and each project contains issues and docs. The fu
 
 ## Docs and Markdown
 
-- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. Typing `[[` suggests targets. In the editor, Ctrl or ⌘ and a click opens the target, an issue next to the text.
+- **Wikilinks:** `[[Doc title]]` links a doc, `[[ABC-42]]` an issue. In the editor, Ctrl or ⌘ and a click opens the target, an issue next to the text.
+- **Suggestions:** In docs, issue descriptions and comments, typing `[[` suggests docs and issues, `@` members and `#` issues. Choosing an issue after `#` writes the same `[[ABC-42]]` link. A member is written as `@Name`, or with the email address if several members share the name. A lone `#` at the start of a line suggests nothing, because it usually begins a heading. Code has no suggestions.
 - **Link targets:** Doc titles are unique per project. Doc links refer to the current project, issue keys to the active workspace. Renaming a doc updates matching wikilinks in docs, issue descriptions and comments.
 - **Backlinks:** Every doc and issue shows where it is mentioned. Links are parsed on save and stored in the link table.
 - **Preview:** Issue links render as a chip with status and title. Wide pages show the editor and the preview side by side, and the preview follows the editor while scrolling. "Edit" and "Preview" show one of them. The browser remembers whether someone prefers the editor alone.

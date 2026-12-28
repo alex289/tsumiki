@@ -5,6 +5,7 @@ import { imageLimit, imageTypes } from '../lib/files'
 import { changedPart } from '../lib/changed-part'
 import { movePlaces, type Place } from '../lib/places'
 import { useProject } from './projects'
+import { useSuggestions } from './suggestions'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
@@ -104,7 +105,7 @@ export function ImageButton({
 }
 
 // The cursor and the focus may have moved since the upload began.
-function insertText(field: HTMLTextAreaElement, text: string, { from, to }: Place) {
+function insertText(field: HTMLTextAreaElement, text: string, { from, to }: Omit<Place, 'id'>) {
   const { selectionStart: start, selectionEnd: end } = field
   const waiting = end === to && (start === end || start === from)
   const focused = document.activeElement
@@ -125,7 +126,8 @@ function insertText(field: HTMLTextAreaElement, text: string, { from, to }: Plac
   if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
 }
 
-// A text field for Markdown that takes images from the clipboard, by drag and drop or as files.
+// A text field for Markdown that suggests people, issues and docs. It takes images from the
+// clipboard, by drag and drop or as files.
 // The actions of the form share one row with the image button.
 export function MarkdownTextarea({
   actions,
@@ -133,6 +135,10 @@ export function MarkdownTextarea({
 }: ComponentProps<typeof Textarea> & { actions?: ReactNode }) {
   const field = useRef<HTMLTextAreaElement>(null)
   const { upload, uploading, error } = useImageUpload()
+  const suggestions = useSuggestions(field, (text, from, to) => {
+    field.current!.setSelectionRange(from, to)
+    insertText(field.current!, text, { from, to })
+  })
   // While a form is being sent, the field has to stay mounted, or a failure would lose the text.
   const { readOnly, disabled } = props
   useEffect(() => {
@@ -171,8 +177,10 @@ export function MarkdownTextarea({
     <div className="grid gap-1.5">
       <Textarea
         {...props}
+        {...suggestions.fieldProps}
         ref={field}
         onKeyDown={(event) => {
+          if (suggestions.onKeyDown(event)) return
           props.onKeyDown?.(event)
           if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
           event.preventDefault()
@@ -180,6 +188,7 @@ export function MarkdownTextarea({
         }}
         onInput={(event) => {
           if (places.current.length) follow(event.currentTarget)
+          suggestions.onInput(event.currentTarget, event.nativeEvent)
         }}
         onPaste={(event) => {
           const files = pastedImages(event.clipboardData)
@@ -197,6 +206,7 @@ export function MarkdownTextarea({
           void insert(files)
         }}
       />
+      {suggestions.popup}
       <div hidden={readOnly} className="flex items-center gap-2 text-xs text-subtle">
         <ImageButton size="icon-sm" choose={(files) => void insert(files)} disabled={disabled} />
         {uploading && <output>Uploading image…</output>}

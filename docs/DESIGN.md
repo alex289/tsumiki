@@ -96,7 +96,7 @@ Use the semantic Tailwind names mapped to these in `src/styles.css` (`bg-backgro
 
 ## Components
 
-Use what exists in `src/components/ui` before adding anything, then shadcn components based on Base UI. Icon-only buttons get a tooltip. The command palette uses Base UI Autocomplete, wikilink suggestions use the CodeMirror one.
+Use what exists in `src/components/ui` before adding anything, then shadcn components based on Base UI. Icon-only buttons get a tooltip. The command palette uses Base UI Autocomplete. Suggestions while writing use the CodeMirror one in docs and `src/components/suggestions.tsx` in text fields. Both open at the text, take their entries from `src/lib/suggest.ts`, and leave the focus where it is. Enter chooses, in text fields also Tab. Esc closes only the list.
 
 ## Illustration
 

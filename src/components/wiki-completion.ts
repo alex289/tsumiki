@@ -4,30 +4,32 @@ import {
   type CompletionSource,
 } from '@codemirror/autocomplete'
 import { EditorView } from '@codemirror/view'
-import { targetKey, wikiSpans, type WikiTarget } from '../lib/wiki'
-import { titleKey } from '../lib/docs'
+import { suggest, type Suggestion } from '../lib/suggest'
+import { wikiSpans } from '../lib/wiki'
 
-export function wikiCompletion(targets: () => WikiTarget[]) {
-  const source: CompletionSource = (context) => {
-    const match = context.matchBefore(/\[\[[^\]\n[]*$/)
-    if (!match) return null
-    const query = titleKey(match.text.slice(2))
-    const options = targets().filter((t) => titleKey(targetKey(t) + ' ' + t.title).includes(query))
+function describe(option: Suggestion) {
+  if (option.kind === 'person') return { displayLabel: option.name, detail: option.email }
+  const { target } = option
+  return target.kind === 'doc'
+    ? { displayLabel: target.title, detail: 'Doc' }
+    : { displayLabel: target.key + '  ' + target.title, detail: target.status }
+}
+
+export function textCompletion(sources: () => Parameters<typeof suggest>[2]) {
+  const source: CompletionSource = ({ state, pos }) => {
+    const list = suggest(state.doc.toString(), pos, sources())
+    if (!list) return null
+    const behind = list.to - pos
     return {
-      from: match.from + 2,
+      from: list.from,
       filter: false,
-      options: options.map((target) => {
-        const label = targetKey(target)
-        return {
-          label,
-          displayLabel: target.kind === 'issue' ? label + '  ' + target.title : label,
-          detail: target.kind === 'issue' ? target.status : 'Doc',
-          apply(view, _option, from, to) {
-            const close = view.state.sliceDoc(to, to + 2).match(/^\]{1,2}/)?.[0].length ?? 0
-            view.dispatch(insertCompletionText(view.state, label + ']]', from, to + close))
-          },
-        }
-      }),
+      options: list.options.map((option) => ({
+        ...describe(option),
+        label: option.insert,
+        apply(view, _option, from, to) {
+          view.dispatch(insertCompletionText(view.state, option.insert, from, to + behind))
+        },
+      })),
     }
   }
   return autocompletion({

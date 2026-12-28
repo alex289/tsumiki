@@ -15,9 +15,13 @@ import {
   organization,
 } from '../db/schema'
 import type { Database } from '../auth/registration'
-import type { ProjectAccess } from './workspaces'
+import { access, type Context, type ProjectAccess } from './workspaces'
 import type { WikiTarget } from '../../lib/wiki'
 
+// For forms on pages that do not load the targets along with their content.
+export async function linkTargets(ctx: Context, workspaceId: string, projectId: string) {
+  return wikiTargets(ctx.db, await access(ctx, workspaceId), projectId)
+}
 export function wikiTargets(
   db: Database,
   { workspaceId }: ProjectAccess,

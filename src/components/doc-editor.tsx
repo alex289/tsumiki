@@ -1,7 +1,7 @@
 import { Graph } from './graph'
 import { Vault } from './vault'
 import { Backlinks } from './backlinks'
-import { wikiCompletion, wikiNavigation } from './wiki-completion'
+import { textCompletion, wikiNavigation } from './wiki-completion'
 import { Transaction } from '@codemirror/state'
 import { imageInput, insertImages } from './image-insert'
 import { ImageButton, useImageUpload } from './image-upload'
@@ -158,11 +158,16 @@ function MarkdownEditor({
   editorRef: RefObject<EditorView | null>
   insert: (view: EditorView, files: File[], position?: number) => void
 }) {
-  const { view: project } = useProject()
-  const targets = useRef(project?.targets ?? [])
+  const { view: project, account } = useProject()
+  const sources = {
+    targets: project?.targets ?? [],
+    members: account.members,
+    projectId: project?.current?.id,
+  }
+  const latestSources = useRef(sources)
   useEffect(() => {
-    targets.current = project?.targets ?? []
-  }, [project])
+    latestSources.current = sources
+  })
   const latestInsert = useRef(insert)
   useEffect(() => {
     latestInsert.current = insert
@@ -170,7 +175,7 @@ function MarkdownEditor({
   const navigate = useNavigate()
   const { peek, todo } = useSearch({ from: '__root__' })
   const follow = (name: string) => {
-    const target = lookup(targets.current).get(titleKey(name))
+    const target = lookup(sources.targets).get(titleKey(name))
     if (target)
       void navigate({
         to: '/docs',
@@ -199,7 +204,7 @@ function MarkdownEditor({
         highlightActiveLine(),
         history(),
         markdown(),
-        wikiCompletion(() => targets.current),
+        textCompletion(() => latestSources.current),
         wikiNavigation((name) => latestFollow.current(name)),
         imageInput((...args) => latestInsert.current(...args)),
         syntaxHighlighting(classHighlighter),

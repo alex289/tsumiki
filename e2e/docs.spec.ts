@@ -103,6 +103,28 @@ test('autocomplete inserts Markdown and preview opens the issue with its status'
     'Coordinate announcements',
   )
 })
+test('the editor suggests issues after # and people after @, but not for headings', async ({
+  page,
+}) => {
+  await startProject(page)
+  await add(page, 'Publish launch notes')
+  await page.getByRole('link', { name: 'Docs', exact: true }).click()
+  const editor = await createDoc(page, 'Launch plan')
+  await editor.click()
+  await page.keyboard.type('#')
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('option')).toHaveCount(0)
+  await page.keyboard.type(' Plan #publish')
+  await expect(page.getByRole('option', { name: /Publish launch notes/ })).toBeVisible()
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Enter')
+  await page.keyboard.type(' @tes')
+  await expect(page.getByRole('option', { name: /Tester/ })).toBeVisible()
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('done')
+  await expect(editor).toContainText('# Plan [[WEB-1]] @Tester done')
+})
 test('a renamed doc updates its referring Markdown and backlink', async ({ page }) => {
   await startProject(page)
   await page.getByRole('link', { name: 'Docs', exact: true }).click()
