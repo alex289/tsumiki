@@ -7,6 +7,7 @@ import { and, eq, gte, or, isNull, desc, inArray, lt, ne } from 'drizzle-orm'
 import { generateKeyBetween } from 'fractional-indexing'
 import { z } from 'zod'
 import { sizes, type Command } from '../../lib/project'
+import type { SnoozeValue } from '../../lib/snooze'
 import type { Database } from '../auth/registration'
 import {
   externalReference,
@@ -146,7 +147,7 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
           .get()
       : undefined
   if (command.action === 'update' && !previous) throw new WorkspaceError('Issue not found.')
-  const { labelIds, reminders, ...values } = command.fields
+  const { labelIds, reminders, snooze, ...values } = command.fields
   if (previous) {
     const ref = tx
       .select()
@@ -172,25 +173,38 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
   normalizeDue(values)
   if (command.action === 'issue') values.statusId ??= todoStatus(tx, workspaceId, projectId).id
   const { effort, statusId, assigneeId } = values
-  if (
-    statusId &&
-    !tx
-      .select()
-      .from(status)
-      .where(
-        and(
-          eq(status.workspaceId, workspaceId),
-          eq(status.projectId, projectId),
-          eq(status.id, statusId),
-        ),
-      )
-      .get()
-  )
-    throw new WorkspaceError('Status not found.')
+  const targetStatus = statusId
+    ? tx
+        .select()
+        .from(status)
+        .where(
+          and(
+            eq(status.workspaceId, workspaceId),
+            eq(status.projectId, projectId),
+            eq(status.id, statusId),
+          ),
+        )
+        .get()
+    : previous?.statusId
+      ? tx
+          .select()
+          .from(status)
+          .where(
+            and(
+              eq(status.workspaceId, workspaceId),
+              eq(status.projectId, projectId),
+              eq(status.id, previous.statusId),
+            ),
+          )
+          .get()
+      : undefined
+  if (statusId && !targetStatus) throw new WorkspaceError('Status not found.')
   validateAssignment(tx, workspaceId, projectId, assigneeId, labelIds)
   validateEffort(current, effort)
   const id = previous?.id ?? randomUUID()
   const now = new Date()
+  const closed = targetStatus?.category === 'Done' || targetStatus?.category === 'Cancelled'
+  const snoozeColumns = resolveSnooze(snooze, closed, actor, now, 'issue')
   let rank = previous?.rank
   // Read neighbors in the same transaction, excluding the moving card itself.
   const beforeId = command.action === 'update' ? command.beforeId : undefined
@@ -238,6 +252,7 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
         key: allocateKey(tx, current),
         dueAt: values.dueAt,
         dueDate: values.dueDate,
+        ...snoozeColumns,
         title,
         body,
         statusId,
@@ -252,7 +267,7 @@ export function issueAction(tx: Tx, grant: ProjectAccess, command: IssueCommand,
       .run()
   } else {
     tx.update(issue)
-      .set({ ...values, rank, updatedAt: now })
+      .set({ ...values, ...snoozeColumns, rank, updatedAt: now })
       .where(and(scope, eq(issue.id, id)))
       .run()
   }
@@ -341,7 +356,7 @@ function replaceLabels(tx: Tx, workspaceId: string, id: string, labelIds?: strin
 type TodoCommand = Extract<Command, { action: 'todo' | 'editTodo' }>
 export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand, original?: Anchor) {
   const { workspaceId, actor } = grant
-  const { done, labelIds, reminders, ...changes } = command.fields
+  const { done, labelIds, reminders, snooze, ...changes } = command.fields
   const values: { repeatAnchor?: Anchor | null } & typeof changes = { ...changes }
   normalizeDue(values)
   validateAssignment(tx, workspaceId, null, values.assigneeId, labelIds)
@@ -357,6 +372,8 @@ export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand, o
           .get()
       : undefined
   if (command.action === 'editTodo' && !current) throw new WorkspaceError('Todo not found.')
+  const closed = done !== undefined ? done : !!current?.completedAt
+  const snoozeColumns = resolveSnooze(snooze, closed, actor, now, 'todo')
   const repeat = values.recurrence === undefined ? current?.recurrence : values.recurrence
   if (repeat) {
     const dueAt = values.dueAt === undefined ? (current?.dueAt ?? null) : values.dueAt
@@ -377,6 +394,7 @@ export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand, o
     tx.insert(issue)
       .values({
         ...values,
+        ...snoozeColumns,
         id,
         workspaceId,
         title: command.fields.title,
@@ -392,7 +410,7 @@ export function todoAction(tx: Tx, grant: ProjectAccess, command: TodoCommand, o
   } else {
     const result = tx
       .update(issue)
-      .set({ ...values, completedAt, updatedAt: now })
+      .set({ ...values, ...snoozeColumns, completedAt, updatedAt: now })
       .where(and(eq(issue.workspaceId, workspaceId), isNull(issue.projectId), eq(issue.id, id)))
       .run()
     if (!result.changes) throw new WorkspaceError('Todo not found.')
@@ -475,4 +493,24 @@ function normalizeDue(values: { dueDate?: string | null; dueAt?: Date | null }) 
   if (values.dueAt && values.dueDate) throw new WorkspaceError('Choose one deadline.')
   if (values.dueAt) values.dueDate = null
   if (values.dueDate) values.dueAt = null
+}
+
+function resolveSnooze(
+  snooze: SnoozeValue | undefined,
+  closed: boolean,
+  actor: string,
+  now: Date,
+  kind: 'issue' | 'todo',
+) {
+  if (snooze === undefined)
+    return closed ? { snoozedAt: null, snoozedUntil: null, snoozedBy: null } : {}
+  if (snooze === null) return { snoozedAt: null, snoozedUntil: null, snoozedBy: null }
+  if (closed)
+    throw new WorkspaceError(
+      kind === 'issue' ? 'Closed issues cannot be snoozed.' : 'Completed todos cannot be snoozed.',
+    )
+  if (snooze === 'indefinite') return { snoozedAt: now, snoozedUntil: null, snoozedBy: actor }
+  if (Number.isNaN(snooze.getTime()) || snooze <= now)
+    throw new WorkspaceError('Choose a future time to snooze until.')
+  return { snoozedAt: now, snoozedUntil: snooze, snoozedBy: actor }
 }

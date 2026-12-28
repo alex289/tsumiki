@@ -4,6 +4,7 @@ import { id } from './project.ts'
 export const kinds = [
   'reminder',
   'overdue',
+  'snooze',
   'assigned',
   'mention',
   'comment',
@@ -23,6 +24,7 @@ export const groupLabels: Record<Group, string> = {
   agent: 'Changes by agents',
   reminder: 'Reminders',
   overdue: 'Overdue issues and todos',
+  snooze: 'Snooze ended',
   invitation: 'Workspace invitations',
 }
 // Updates to one issue within the bundling window become one notification.

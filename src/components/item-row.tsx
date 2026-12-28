@@ -1,7 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { Bell, ListChecks, Repeat2 } from 'lucide-react'
+import { Bell, ListChecks, Moon, Repeat2 } from 'lucide-react'
 import { useHydrated, useSearch } from '@tanstack/react-router'
 import { dueLabel } from '../lib/dates'
+import { isSnoozed, snoozeLabel } from '../lib/snooze'
 import { cn } from '../lib/utils'
 import { Avatar, Priority, StatusIcon } from './issue-badges'
 import { useItemActions, type Field, type Item } from './item-actions'
@@ -11,6 +12,7 @@ import type { Status } from './issue-badges'
 import { useSelection } from './selection'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
+import { useNow } from './use-now'
 
 // A value in a row that opens the menu of its field.
 function Cell({
@@ -89,7 +91,10 @@ export function ItemRow({
   const { active, has, toggle, extend } = useSelection()
   const selected = active && !open && has(item.id)
   const hydrated = useHydrated()
+  const now = useNow()
   const due = dueLabel(item, account.timeZone, today)
+  const snoozed = isSnoozed(item, now)
+  const snoozeText = snoozeLabel(item, account.timeZone, now, today)
   const tile = !!item.projectId && item.workspaceId === account.active.id
   // Labels follow the title, so everything to their right can line up in columns.
   const title = (
@@ -197,6 +202,18 @@ export function ItemRow({
         </TodoLink>
       )}
       <span className="flex min-w-0 shrink-0 items-center gap-2.5 text-xs text-subtle">
+        {snoozed && (
+          <Cell
+            item={item}
+            field="snooze"
+            label="Snooze"
+            value={item.snoozedUntil ? 'Until ' + snoozeText : snoozeText}
+            className="-mx-1 inline-flex items-center gap-1 whitespace-nowrap text-subtle tabular-nums"
+          >
+            <Moon size={13} aria-hidden />
+            <span className="max-sm:sr-only">{snoozeText}</span>
+          </Cell>
+        )}
         {recurrence && (
           <span className="flex items-center gap-1">
             <Repeat2 size={13} aria-hidden />
@@ -227,7 +244,7 @@ export function ItemRow({
           value={due || 'None'}
           className={cn(
             '-mx-1 text-right whitespace-nowrap tabular-nums empty:max-md:hidden @xl:min-w-22',
-            overdue && 'font-medium text-destructive',
+            overdue && !snoozed && 'font-medium text-destructive',
           )}
         >
           {due}

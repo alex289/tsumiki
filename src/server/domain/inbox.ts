@@ -110,7 +110,7 @@ export async function inboxAction(ctx: Context, workspaceId: string, command: In
           and(
             scope,
             eq(notification.id, command.id),
-            inArray(notification.kind, ['reminder', 'overdue']),
+            inArray(notification.kind, ['reminder', 'overdue', 'snooze']),
           ),
         )
         .get()

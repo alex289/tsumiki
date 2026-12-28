@@ -12,6 +12,7 @@ import { useSelectable } from '../components/selection'
 import { ProjectSettings } from '../components/project-settings'
 import { useNow } from '../components/use-now'
 import { local, todoGroup } from '../lib/dates'
+import { isSnoozed } from '../lib/snooze'
 
 export const Route = createFileRoute('/issues')({ component: Issues })
 function Issues() {
@@ -52,7 +53,7 @@ function IssueList() {
             item={i}
             status={status}
             today={today}
-            overdue={!closed && todoGroup(i, now, zone) === 'Overdue'}
+            overdue={!closed && !isSnoozed(i, now) && todoGroup(i, now, zone) === 'Overdue'}
             effort={i.effort}
             everyone
             reminders={!!i.reminders.length}

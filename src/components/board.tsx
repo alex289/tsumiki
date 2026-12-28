@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { CalendarDays, Plus } from 'lucide-react'
+import { CalendarDays, Moon, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import {
   DndContext,
@@ -23,15 +23,19 @@ import { Avatar, Labels, Priority, StatusIcon, type Status } from './issue-badge
 import { isClosed } from './item-actions'
 import { useNow } from './use-now'
 import { dueLabel, local, todoGroup } from '../lib/dates'
+import { isSnoozed, snoozeLabel } from '../lib/snooze'
 import { cn } from '../lib/utils'
 
 export function Card({ issue }: { issue: Issue }) {
   const { account, view } = useProject()
   const now = useNow()
   const zone = account.timeZone
-  const due = dueLabel(issue, zone, local(now, zone).toPlainDate().toString())
+  const today = local(now, zone).toPlainDate().toString()
+  const due = dueLabel(issue, zone, today)
+  const snoozed = isSnoozed(issue, now)
+  const snooze = snoozeLabel(issue, zone, now, today)
   const overdue =
-    !isClosed(issue, view?.statuses ?? []) && todoGroup(issue, now, zone) === 'Overdue'
+    !isClosed(issue, view?.statuses ?? []) && !snoozed && todoGroup(issue, now, zone) === 'Overdue'
   return (
     <span className="block">
       <span className="flex min-h-[22px] items-center gap-2 text-xs text-subtle">
@@ -45,6 +49,12 @@ export function Card({ issue }: { issue: Issue }) {
       </span>
       <span className="flex flex-wrap gap-1.5 items-center not-has-[>:not(:empty)]:hidden">
         <Labels issue={issue} />
+        {snooze && (
+          <span className="inline-flex items-center gap-1 text-xs text-subtle">
+            <Moon size={13} aria-hidden />
+            {snooze}
+          </span>
+        )}
         {due && (
           <span
             className={cn(

@@ -12,6 +12,7 @@ import { useProject } from '../components/projects'
 import { useNow } from '../components/use-now'
 import { updateAccount } from '../lib/account'
 import { local, todoGroup } from '../lib/dates'
+import { isSnoozed } from '../lib/snooze'
 import { byDue, workGroup, workGroups } from '../lib/work'
 
 export const Route = createFileRoute('/')({
@@ -60,15 +61,22 @@ function MyWork() {
   function list(name: (typeof workGroups)[number]) {
     const rows = groups.get(name)
     if (!rows || !work) return null
+    const sorted =
+      name === 'Snoozed'
+        ? [...rows].sort(
+            (a, b) =>
+              (a.snoozedUntil?.getTime() ?? Infinity) - (b.snoozedUntil?.getTime() ?? Infinity),
+          )
+        : [...rows].sort(byDue)
     return (
       <ItemGroup
         key={name}
         title={name}
         items={rows}
         tone={name === 'Overdue' ? 'text-destructive' : undefined}
-        collapsed={name === 'Completed' || name === 'Assigned to others'}
+        collapsed={name === 'Completed' || name === 'Assigned to others' || name === 'Snoozed'}
       >
-        {rows.sort(byDue).map((item) => {
+        {sorted.map((item) => {
           const workspace = account.workspaces.find((w) => w.id === item.workspaceId)?.name
           const foreign = item.workspaceId !== account.active.id
           return (
@@ -77,7 +85,7 @@ function MyWork() {
               item={item}
               today={today}
               status={work.statuses.find((s) => s.id === item.statusId)}
-              overdue={todoGroup(item, now, zone) === 'Overdue'}
+              overdue={!isSnoozed(item, now) && todoGroup(item, now, zone) === 'Overdue'}
               recurrence={item.recurrence}
               reminders={!!item.reminders.length}
               place={
