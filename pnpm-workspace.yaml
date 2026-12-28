@@ -10,3 +10,6 @@ overrides:
   nanoid@>=4.0.0 <5.1.16: ^5.1.16
   lodash-es@<4.18.1: ^4.18.1
   katex@<0.18.2: ^0.18.2
+permissions:
+  drizzle-kit:
+    skills: true
