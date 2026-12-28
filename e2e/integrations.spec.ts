@@ -112,6 +112,7 @@ test('create an API key, use it at the advertised endpoint and revoke access', a
   const reply = await tools()
   expect(reply.status()).toBe(200)
   expect(await reply.text()).toContain('list_projects')
+  await page.getByRole('button', { name: /CI.*API key/ }).click()
   await page.getByRole('button', { name: 'Revoke CI' }).click()
   await page.getByRole('button', { name: 'Revoke access' }).click()
   await expect(page.getByText('No connections in this workspace.')).toBeVisible()
@@ -122,24 +123,27 @@ test('manage a filtered Discord destination without revealing its URL', async ({
   await register(page, crypto.randomUUID() + '@example.org')
   await page.goto('/settings/integrations')
   await page.getByRole('button', { name: 'Add destination' }).click()
-  await page.getByLabel('Destination name').fill('Releases')
+  const inspector = page.getByRole('complementary', { name: 'Integration inspector' })
+  await inspector.getByRole('button', { name: /Discord/ }).click()
+  await inspector.getByLabel('Destination name').fill('Releases')
   await choose(
     page,
-    page.getByRole('combobox', { name: 'Send notifications for' }),
+    inspector.getByRole('combobox', { name: 'Send notifications for' }),
     'Entire workspace',
   )
-  await page
+  await inspector
     .getByLabel('Discord webhook URL')
     .fill('https://discord.com/api/webhooks/1234/fake-token')
-  await page.getByRole('checkbox', { name: 'Comments', exact: true }).check()
-  await page.getByRole('button', { name: 'Save destination' }).click()
-  await expect(page.getByText('Releases')).toBeVisible()
-  await expect(page.getByText('Comments', { exact: true })).toBeVisible()
+  await inspector.getByRole('checkbox', { name: 'Comments', exact: true }).check()
+  await inspector.getByRole('button', { name: 'Save destination' }).click()
+  await expect(page.getByRole('button', { name: /Releases/ })).toBeVisible()
+  await expect(inspector.getByText('Comments', { exact: true })).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(page.getByLabel('Discord webhook URL')).toHaveCount(0)
+  await page.getByRole('button', { name: /Releases/ }).click()
+  await inspector.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(inspector.getByLabel('Discord webhook URL')).toHaveCount(0)
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await inspector.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByText('Destination removed.')).toBeVisible()
 })
 
@@ -158,18 +162,19 @@ test('add a Signal destination and send a test message through the gateway', asy
     await register(page, crypto.randomUUID() + '@example.org')
     await page.goto('/settings/integrations')
     await page.getByRole('button', { name: 'Add destination' }).click()
-    await page.getByLabel('Destination name').fill('Phone')
-    await choose(page, page.getByRole('combobox', { name: 'Channel' }), 'Signal')
-    await page.getByLabel('Signal gateway URL').fill('http://127.0.0.1:' + address.port)
-    await page.getByLabel('Sender number').fill('0202 555 0100')
-    await page.getByLabel('Recipient').fill('+1 202 555 0101')
-    await page.getByRole('button', { name: 'Save destination' }).click()
-    await expect(page.getByRole('alert')).toContainText('sender and recipient')
-    await page.getByLabel('Sender number').fill('+1 202 555 0100')
-    await page.getByRole('button', { name: 'Save destination' }).click()
+    const inspector = page.getByRole('complementary', { name: 'Integration inspector' })
+    await inspector.getByRole('button', { name: /Signal/ }).click()
+    await inspector.getByLabel('Destination name').fill('Phone')
+    await inspector.getByLabel('Signal gateway URL').fill('http://127.0.0.1:' + address.port)
+    await inspector.getByLabel('Sender number').fill('0202 555 0100')
+    await inspector.getByLabel('Recipient').fill('+1 202 555 0101')
+    await inspector.getByRole('button', { name: 'Save destination' }).click()
+    await expect(inspector.getByRole('alert')).toContainText('sender and recipient')
+    await inspector.getByLabel('Sender number').fill('+1 202 555 0100')
+    await inspector.getByRole('button', { name: 'Save destination' }).click()
     await expect(page.getByText('Personal · Signal · 127.0.0.1')).toBeVisible()
-    await page.getByRole('button', { name: 'Send test' }).click()
-    await expect(page.getByText('Test message sent.')).toBeVisible()
+    await inspector.getByRole('button', { name: 'Send test' }).click()
+    await expect(inspector.getByText('Test message sent.')).toBeVisible()
     expect(received).toEqual([
       expect.objectContaining({
         path: '/v2/send',
@@ -183,6 +188,51 @@ test('add a Signal destination and send a test message through the gateway', asy
   } finally {
     gateway.closeAllConnections()
     gateway.close()
+  }
+})
+
+test('integrations inspector closes on Escape and hides admin-only sections from members', async ({
+  page,
+  browser,
+}) => {
+  const ownerEmail = crypto.randomUUID() + '@example.org'
+  const memberEmail = crypto.randomUUID() + '@example.org'
+  await register(page, ownerEmail)
+  await page.getByRole('button', { name: 'Switch workspace, Personal' }).click()
+  await page.getByRole('menuitem', { name: 'Create workspace' }).click()
+  await page.getByLabel('Workspace name').fill('Team Hub')
+  await page.getByRole('button', { name: 'Create workspace' }).click()
+  await expect(page.getByRole('button', { name: 'Switch workspace, Team Hub' })).toBeVisible()
+
+  await page.goto('/settings/integrations')
+  await expect(page.getByRole('region', { name: 'Issue sync' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Notification channels' })).toBeVisible()
+  const inspector = page.getByRole('complementary', { name: 'Integration inspector' })
+  await page.getByRole('button', { name: 'Add destination' }).click()
+  await expect(inspector).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(inspector).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Switch workspace, Team Hub' }).click()
+  await page.getByRole('menuitem', { name: 'Invite members' }).click()
+  await page.getByLabel('Invite by email address').fill(memberEmail)
+  await page.getByRole('button', { name: 'Create invite link' }).click()
+  const inviteLink = await page.getByLabel('Share this link', { exact: false }).inputValue()
+
+  const member = await browser.newPage()
+  try {
+    await register(member, memberEmail, inviteLink)
+    await member.getByRole('button', { name: 'Accept invitation' }).click()
+    await expect(member.getByRole('button', { name: 'Switch workspace, Team Hub' })).toBeVisible()
+    await member.goto('/settings/integrations')
+    await expect(member.getByRole('region', { name: 'Notification channels' })).toBeVisible()
+    await expect(member.getByRole('region', { name: 'Issue sync' })).toHaveCount(0)
+    await member.getByRole('button', { name: 'Add integration' }).click()
+    const memberInspector = member.getByRole('complementary', { name: 'Integration inspector' })
+    await expect(memberInspector).toBeVisible()
+    await expect(memberInspector.getByText('Issue sync')).toHaveCount(0)
+  } finally {
+    await member.close()
   }
 })
 
