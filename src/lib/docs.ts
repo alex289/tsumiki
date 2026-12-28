@@ -14,6 +14,7 @@ export const docCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('organize'), id, revision: z.int().positive(), ...fields }),
 ])
 export const docRequest = z.strictObject({ workspaceId: id, projectId: id, command: docCommand })
+export const targetRequest = docRequest.omit({ command: true })
 export type DocRequest = z.infer<typeof docRequest>
 export function titleKey(title: string) {
   return title.trim().normalize('NFC').toLowerCase()

@@ -1,7 +1,7 @@
 import { searchWorkspace } from './search'
 import { eq } from 'drizzle-orm'
 import { wikiLink } from '../db/schema'
-import { backfillLinks } from './wiki'
+import { backfillLinks, linkTargets } from './wiki'
 import { test, expect } from 'vitest'
 import { cookies, testInstance } from '../auth/test-support'
 import { inviteSchema } from '../../lib/workspace'
@@ -145,6 +145,9 @@ test('completion includes current project documents and keyed issues from this w
     { kind: 'issue', key: 'API-1', status: 'Todo', id: issueId },
   ])
   expect((await b.view()).targets).toMatchObject([{ title: 'Secret' }])
+  expect(await linkTargets(a.ctx, a.workspaceId, a.projectId)).toEqual((await a.view()).targets)
+  await expect(linkTargets(b.ctx, a.workspaceId, a.projectId)).rejects.toThrow(WorkspaceError)
+  expect(await linkTargets(b.ctx, b.workspaceId, a.projectId)).toEqual([])
 })
 
 test('backlinks follow saves, aliases by case, cross-project keys and atomic doc renames', async () => {
