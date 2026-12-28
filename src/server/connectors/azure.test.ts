@@ -76,6 +76,27 @@ test('invalid paths, partial batches and items moved outside the project fail cl
   }
 })
 
+test('only my items asks for the token owner and follows known items in groups', async () => {
+  const known = Array.from({ length: 202 }, (_, i) => String(i + 1))
+  const queries: string[] = []
+  vi.stubGlobal('fetch', async (url: URL, init: { body: string }) => {
+    const body = JSON.parse(init.body)
+    if (url.pathname.endsWith('/workitemsbatch'))
+      return Response.json({ value: body.ids.map((id: number) => ({ id, fields })) })
+    queries.push(body.query)
+    if (body.query.includes('@Me')) return Response.json({ workItems: [{ id: 1 }, { id: 300 }] })
+    // Item 2 was deleted at the source.
+    return Response.json({ workItems: [{ id: body.query.includes('(2, ') ? 3 : 202 }] })
+  })
+  const items = await azure.fetch(remote, 'pat', signal, { known })
+  expect(items.map((item) => item.externalId)).toEqual(['1', '300', '3', '202'])
+  expect(queries).toHaveLength(3)
+  expect(queries[0]).toContain('[System.TeamProject] = @project')
+  expect(queries[0]).toContain('AND [System.AssignedTo] = @Me ORDER BY')
+  expect(queries[1]).toMatch(/\[System\.Id\] IN \(2, 3, .*, 201\) ORDER BY/)
+  expect(queries[2]).toContain('[System.Id] IN (202) ORDER BY')
+})
+
 test('descriptions that are slow to convert keep their text and leave time for other work', async () => {
   const workItems = [{ id: 1 }, { id: 2 }, { id: 3 }]
   const description = 'Visible' + '<div>'.repeat(5000) + 'Text'

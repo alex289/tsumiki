@@ -82,6 +82,14 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         completedAt: row.completedAt?.toISOString() ?? null,
       }
     }
+    case 'deleteIssue': {
+      const value = tx
+        .select({ key: issue.key, title: issue.title, projectId: issue.projectId })
+        .from(issue)
+        .where(and(eq(issue.workspaceId, workspaceId), eq(issue.id, command.issueId)))
+        .get()
+      return value ?? {}
+    }
     case 'status': {
       const statusId = command.statusId ?? id
       if (!statusId) return {}
@@ -143,7 +151,8 @@ export function recordChange(
   const issueId =
     command.action === 'issue' || command.action === 'todo'
       ? entityId
-      : 'issueId' in command
+      : // The entry has to outlive a deleted issue.
+        'issueId' in command && command.action !== 'deleteIssue'
         ? command.issueId
         : null
   const data = {

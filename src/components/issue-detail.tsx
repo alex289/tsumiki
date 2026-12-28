@@ -1,22 +1,50 @@
 import { providerNames } from '../lib/connectors'
 import { Backlinks } from './backlinks'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
-import { Check, Link2 } from 'lucide-react'
+import { Check, Link2, Trash2 } from 'lucide-react'
 import { Button } from './ui/button'
 import { DetailSkeleton } from './ui/skeleton'
 import { useProject } from './projects'
 import { Description } from './description'
 import type { Issue } from './issue-form'
-import { useItems } from './item-actions'
+import { useItemActions, useItems } from './item-actions'
 import { Activity } from './activity'
 import { IssueProperties } from './properties'
 import { Relations } from './relations'
 import { cn } from '../lib/utils'
 
-function Source({ issue: { external } }: { issue: Issue }) {
-  const { account } = useProject()
+function Source({ issue, page }: { issue: Issue; page?: boolean }) {
+  const { account, view, send } = useProject()
+  const { closeDetails } = useItemActions()
+  const navigate = useNavigate()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const { external } = issue
   if (!external) return null
+  async function remove() {
+    if (
+      !window.confirm(
+        'Delete ' +
+          issue.key +
+          ' with its comments and history? It will not be imported again. ' +
+          providerNames[external!.provider] +
+          ' is not changed.',
+      )
+    )
+      return
+    setBusy(true)
+    setError('')
+    try {
+      const projectId = issue.projectId!
+      await send({ action: 'deleteIssue', projectId, issueId: issue.id })
+      if (page) await navigate({ to: '/issues', search: { project: projectId }, replace: true })
+      else closeDetails()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the issue.')
+      setBusy(false)
+    }
+  }
   return (
     <section
       aria-label="Source"
@@ -43,6 +71,17 @@ function Source({ issue: { external } }: { issue: Issue }) {
         )}
         Last sync {external.lastSyncAt.toLocaleString('en-US', { timeZone: account.timeZone })}
       </p>
+      {view?.canManage && (
+        <Button variant="outline" size="sm" className="mt-2" disabled={busy} onClick={remove}>
+          <Trash2 />
+          Delete and stop syncing
+        </Button>
+      )}
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
     </section>
   )
 }
@@ -126,7 +165,7 @@ export function IssueDetail({ issueId }: { issueId: string }) {
           aria-label="Issue properties"
           className="grid content-start gap-5 border-t px-5 py-5 lg:min-h-[calc(100dvh-52px)] lg:border-t-0 lg:border-l"
         >
-          <Source issue={item} />
+          <Source issue={item} page />
           <IssueProperties issue={item} />
           <Backlinks issue />
           <p className="border-t pt-5 text-xs leading-5 text-muted-foreground">

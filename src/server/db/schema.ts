@@ -871,6 +871,9 @@ export const connector = sqliteTable(
       .notNull()
       .default([]),
     mapping: text('mapping', { mode: 'json' }).$type<Mapping>().notNull(),
+    assignedToMe: integer('assigned_to_me', { mode: 'boolean' }).notNull().default(false),
+    // External IDs of deleted issues, so that the next sync does not import them again.
+    ignored: text('ignored', { mode: 'json' }).$type<string[]>().notNull().default([]),
     intervalMinutes: integer('interval_minutes').notNull(),
     token: text('token'),
     webhookSecret: text('webhook_secret'),

@@ -13,7 +13,14 @@ import { indexLinks } from './wiki'
 import { publishChange } from './events'
 
 type Source = typeof connector.$inferSelect
-function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: ExternalItem[], now: Date) {
+function reconcile(
+  tx: Tx,
+  grant: ProjectAccess,
+  source: Source,
+  ignored: string[],
+  items: ExternalItem[],
+  now: Date,
+) {
   const { workspaceId } = grant
   const { projectId, provider, id: connectorId, mapping } = source
   const origin = { source: 'connector', clientName: providerNames[provider] } as const
@@ -51,7 +58,7 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
     .where(scope)
     .all()
   const known = new Map(previous.map((row) => [row.ref.externalId, row]))
-  const seen = new Set<string>()
+  const seen = new Set(ignored)
   for (const item of items) {
     const { externalId, title, body, labels, state, url, number } = item
     if (seen.has(externalId)) continue
@@ -220,10 +227,25 @@ export async function syncConnector(
     const signal = AbortSignal.timeout(120000)
     const remote = await client.connect(source.remote, token, signal)
     if (remote.id !== source.remoteId) throw new SyncError('The remote project identity changed.')
-    const items = await client.fetch(remote, token, signal)
+    const known = source.assignedToMe
+      ? db
+          .select({ id: externalReference.externalId })
+          .from(externalReference)
+          .where(
+            and(
+              eq(externalReference.workspaceId, workspaceId),
+              eq(externalReference.connectorId, id),
+            ),
+          )
+          .all()
+          .map((row) => row.id)
+      : undefined
+    const items = await client.fetch(remote, token, signal, known && { known })
     db.transaction((tx) => {
-      if (!tx.select({ id: connector.id }).from(connector).where(active).get()) return
-      reconcile(tx, grant(), source, items, now)
+      // Read again, because an issue may have been deleted while the source was loading.
+      const current = tx.select({ ignored: connector.ignored }).from(connector).where(active).get()
+      if (!current) return
+      reconcile(tx, grant(), source, current.ignored, items, now)
       tx.update(connector)
         .set({ ...release, lastError: null, lastSyncAt: now, remote: remote.name })
         .where(active)

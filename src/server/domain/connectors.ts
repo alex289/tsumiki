@@ -58,6 +58,8 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
       if (!Object.keys(input.mapping).length) throw new WorkspaceError('Provide a status mapping.')
       if (provider !== 'github' && input.webhook)
         throw new WorkspaceError('Webhooks are available for GitHub.')
+      if (provider !== 'azure' && input.assignedToMe)
+        throw new WorkspaceError('Syncing only your own items is available for Azure DevOps.')
       if (input.action === 'edit' && !existing?.token && !input.token)
         throw new WorkspaceError('Enter a new token to reconnect.')
       let previous = existing
@@ -140,6 +142,7 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
         identities,
         mapping: input.mapping,
         process: provider === 'github' ? null : (input.process ?? null),
+        assignedToMe: input.assignedToMe ?? previous?.assignedToMe ?? false,
         intervalMinutes: input.intervalMinutes,
         token: input.token
           ? seal(env, { ...binding, purpose: 'token' }, input.token)
@@ -177,6 +180,7 @@ export async function connectors(ctx: Context, input: ConnectorCommand) {
       process: connector.process,
       identities: connector.identities,
       mapping: connector.mapping,
+      assignedToMe: connector.assignedToMe,
       intervalMinutes: connector.intervalMinutes,
       lastSyncAt: connector.lastSyncAt,
       lastError: connector.lastError,

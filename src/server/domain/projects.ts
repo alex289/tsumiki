@@ -1,3 +1,4 @@
+import { deleteImported } from './external'
 import { repeatTodo } from './repeat'
 import { projectViews } from './views'
 import { pinView } from './pins'
@@ -235,6 +236,7 @@ function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {
   if (command.action === 'todo' || command.action === 'editTodo')
     return todoAction(tx, grant, command)
   if (command.action === 'comment') return addComment(tx, grant, command)
+  if (command.action === 'deleteIssue') return deleteImported(tx, grant, command)
   if (command.action === 'link' || command.action === 'unlink')
     return linkIssues(tx, grant, command)
   if (

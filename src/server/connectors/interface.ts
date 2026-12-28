@@ -31,7 +31,14 @@ export type Connector = {
   // Resolve a user-supplied path to the stable upstream repository or project identity.
   connect: (name: string, token: string, signal: AbortSignal) => Promise<Remote>
   // A successful result represents a complete snapshot. A failed page must reject the entire fetch.
-  fetch: (remote: Remote, token: string, signal: AbortSignal) => Promise<ExternalItem[]>
+  // With `mine`, it covers the items assigned to the owner of the token and the known ones,
+  // so imported issues keep following the source after someone else takes over.
+  fetch: (
+    remote: Remote,
+    token: string,
+    signal: AbortSignal,
+    mine?: { known: string[] },
+  ) => Promise<ExternalItem[]>
 }
 export class SyncError extends Error {}
 // "In review" and "Review" name the same column.
