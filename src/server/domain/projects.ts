@@ -12,7 +12,8 @@ import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
-import { and, count, eq, getColumns, isNull, notInArray } from 'drizzle-orm'
+import { and, count, eq, getColumns, isNotNull, isNull, lte, notInArray, or } from 'drizzle-orm'
+import { snoozeValue } from '../../lib/snooze'
 import { file, project, status, issue, issueLabel, externalReference, sketch } from '../db/schema'
 import {
   defaultStatuses,
@@ -123,12 +124,20 @@ export async function projectView(
   }
 }
 function openIssues(db: Context['db'], workspaceId: string) {
+  const now = new Date()
   const rows = db
     .select({ projectId: status.projectId, value: count() })
     .from(issue)
     .innerJoin(status, and(eq(status.id, issue.statusId), eq(status.workspaceId, workspaceId)))
     .where(
-      and(eq(issue.workspaceId, workspaceId), notInArray(status.category, ['Done', 'Cancelled'])),
+      and(
+        eq(issue.workspaceId, workspaceId),
+        notInArray(status.category, ['Done', 'Cancelled']),
+        or(
+          isNull(issue.snoozedAt),
+          and(isNotNull(issue.snoozedUntil), lte(issue.snoozedUntil, now)),
+        ),
+      ),
     )
     .groupBy(status.projectId)
     .all()
@@ -211,7 +220,7 @@ function resolveChange<T extends Extract<Command, { action: 'update' | 'editTodo
     .get()
   if (!item)
     throw new WorkspaceError(command.action === 'update' ? 'Issue not found.' : 'Todo not found.')
-  const now = { ...item, done: !!item.completedAt }
+  const now = { ...item, done: !!item.completedAt, snooze: snoozeValue(item) }
   for (const [key, value] of Object.entries(expected ?? {}))
     if (JSON.stringify(value) !== JSON.stringify(now[key as keyof typeof now]))
       throw new WorkspaceError(

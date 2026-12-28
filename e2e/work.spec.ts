@@ -355,3 +355,62 @@ test('a selection in My work labels items, restores their order and ends with th
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Todo 3' })).toBeVisible()
 })
+
+test('issues can be snoozed for a time or indefinitely, hidden on board and list, and collapsed in My work', async ({
+  page,
+}) => {
+  await startProject(page)
+  await page.getByRole('link', { name: 'My work', exact: true }).click()
+  await page.keyboard.press('c')
+  const entry = page.getByRole('textbox', { name: 'New issue or todo' })
+  await entry.fill('Wait for legal #website @me 2020-01-02')
+  await entry.press('Shift+Enter')
+  await expect(entry).toHaveValue('')
+  await entry.fill('Follow up with vendor #website @me')
+  await entry.press('Enter')
+
+  const row = (name: string) => page.getByRole('link', { name })
+  await expect(row('WEB-1 Wait for legal')).toBeVisible()
+  await expect(row('WEB-2 Follow up with vendor')).toBeVisible()
+  await expect(page.getByRole('definition')).toHaveText(['2', '1', '0', '0'])
+
+  // Snooze WEB-1 indefinitely using the H shortcut.
+  await row('WEB-1 Wait for legal').focus()
+  await page.keyboard.press('h')
+  await page.getByRole('menuitem', { name: 'Indefinitely' }).click()
+  await expect(page.getByText('Snoozed indefinitely')).toBeVisible()
+  await expect(page.getByRole('definition')).toHaveText(['1', '0', '0', '0'])
+  await expect(page.locator('[data-group="Snoozed"] summary')).toHaveText('Snoozed · 1')
+
+  // Snooze WEB-2 for a custom date and time via the Snooze popover.
+  await row('WEB-2 Follow up with vendor').click()
+  const panel = details(page)
+  await panel.getByRole('button', { name: /Snooze:/ }).click()
+  await page.getByRole('menuitem', { name: 'Pick date and time…' }).click()
+  await page.getByRole('textbox', { name: 'Snooze date' }).fill('2099-04-04')
+  await page.getByRole('textbox', { name: 'Snooze time' }).fill('09:30')
+  await page.getByRole('button', { name: 'Snooze', exact: true }).click()
+  await expect(page.getByText(/Snoozed until/)).toBeVisible()
+  await expect(panel.getByRole('button', { name: /Snooze: Until/ })).toBeVisible()
+  await expect(page.locator('[data-group="Snoozed"] summary')).toHaveText('Snoozed · 2')
+
+  // Project board hides snoozed issues by default and reveals them under the Snoozed tab.
+  await page.getByRole('link', { name: 'Website', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'WEB-1 Wait for legal' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'WEB-2 Follow up with vendor' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Snoozed · 2' }).click()
+  await expect(page.getByRole('button', { name: 'WEB-1 Wait for legal' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'WEB-2 Follow up with vendor' })).toBeVisible()
+
+  // Unsnooze WEB-1 from its side panel and verify activity + return to active list.
+  await page.getByRole('button', { name: 'WEB-1 Wait for legal' }).click()
+  await expect(details(page)).toContainText('snoozed indefinitely')
+  await details(page)
+    .getByRole('button', { name: /Snooze: Indefinitely/ })
+    .click()
+  await page.getByRole('menuitem', { name: 'Unsnooze' }).click()
+  await expect(page.getByText('Unsnoozed')).toBeVisible()
+  await page.getByRole('link', { name: 'All issues', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'WEB-1 Wait for legal' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'WEB-2 Follow up with vendor' })).toHaveCount(0)
+})

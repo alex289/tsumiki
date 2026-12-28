@@ -553,6 +553,9 @@ export function formatBrowserNotification(entry: BrowserNotificationEntry): {
     case 'overdue':
       body = entry.project ? `Overdue · ${entry.project}` : 'Overdue'
       break
+    case 'snooze':
+      body = entry.project ? `Snooze ended · ${entry.project}` : 'Snooze ended'
+      break
     case 'assigned':
       body = `${actor} assigned you`
       break

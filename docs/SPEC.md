@@ -104,14 +104,14 @@ A todo is an issue without a project. This keeps a single data model, and a todo
 
 My work is the start page. It lists open issues assigned to the user and all todos from their workspaces.
 
-- **Groups:** Overdue, Today, In progress, This week, Later, No date and Unassigned todos. "Assigned to others" and "Completed" contain only todos and are collapsed. "In progress" contains started issues without a due date. The week ends on Sunday.
-- **Header:** shows today's date in the user's time zone and the number of entries that are open, overdue, due today and due this week. "Open" counts every group except "Assigned to others" and "Completed".
-- **Counter:** The sidebar shows how many of the user's own entries are due today or overdue.
+- **Groups:** Overdue, Today, In progress, This week, Later, No date and Unassigned todos. "Snoozed", "Assigned to others" and "Completed" are collapsed. "Assigned to others" and "Completed" contain only todos; "Snoozed" contains snoozed issues and todos, ordered by wake-up time with indefinite snoozes last. "In progress" contains started issues without a due date. The week ends on Sunday.
+- **Header:** shows today's date in the user's time zone and the number of entries that are open, overdue, due today and due this week. "Open" counts every group except "Snoozed", "Assigned to others" and "Completed".
+- **Counter:** The sidebar shows how many of the user's own non-snoozed entries are due today or overdue.
 - **Quick entry:** One line creates issues and todos, for example `Fix login #web @sam !high tomorrow 9am`. With a project it becomes an issue, without one a todo. On a project page that project is preselected. Anything not recognised stays in the title. An issue starts in the first status of the Todo category. Dates work in English and German.
 - **Side panel:** Issues and todos open next to the list, where every field can be changed in place. There is no separate edit dialog. Issues also have a full page that works the same way. Checkboxes in non-synced issue descriptions can be toggled directly while reading. An unsaved description or comment is kept while the app stays open, so opening another issue or the full page does not lose it.
 - **Keeping the place:** The next and previous item (J and K, or the buttons in the panel) are those from before a change, even if the change moved the item to another group or out of the list. Closing the panel keeps the scroll position.
 - **Undo:** After changing any field except the title and description, and after completing an entry, the last step can be undone for a short time. Completing a recurring todo is excluded because it has already created the next occurrence. An undo also restores the position in the status. It changes nothing if someone else has changed the same field since.
-- **Several items at once:** In My work and in the list of a project, several issues and todos can be selected and changed together: status, assignee, priority, due date, labels, done, and for todos the move to a project. A selection ends when the page is left. The change is saved for all of them or for none, is one step to undo, and is recorded in the activity of each item. Fields managed by a source are left out. Status and labels need items of one project. Labels that only some of the items have stay as they are until they are clicked, and labels that someone else sets in the meantime are kept. Rows hidden by a filter are never changed. Moving todos to a project cannot be undone.
+- **Several items at once:** In My work and in the list of a project, several issues and todos can be selected and changed together: status, assignee, priority, due date, snooze, labels, done, and for todos the move to a project. A selection ends when the page is left. The change is saved for all of them or for none, is one step to undo, and is recorded in the activity of each item. Fields managed by a source are left out. Status and labels need items of one project. Labels that only some of the items have stay as they are until they are clicked, and labels that someone else sets in the meantime are kept. Rows hidden by a filter are never changed. Moving todos to a project cannot be undone.
 - **Command palette:** searches content, opens pages and runs actions on the selected entries. Pressing Enter before the results arrive opens the first result and never creates an entry.
 - **Switching projects:** Another project opens the way the last one was left: its docs, or its issues as board or list. The browser remembers board or list, and the full page of an issue does not change it. "Assigned to me" and "Unassigned" stay selected, saved views do not, because they belong to one project.
 
@@ -121,7 +121,8 @@ The due date is the deadline. A reminder is the moment Tsumiki notifies someone.
 
 - **Due date:** a date, optionally with a time. Without a time the whole day counts.
 - **Reminders:** any number, absolute (Thu, 9:00) or relative to the due date (1 hour before, 18:00 the day before). A reminder belongs to the user who sets it. Default reminders are off until a user turns them on.
-- **Snooze:** from the notification: in 1 hour, this evening (20:00, only offered before then) or tomorrow morning (08:00), in the profile time zone.
+- **Snoozing issues and todos:** Open issues and todos can be snoozed until a date and time (in 1 hour, this evening at 20:00 if still ahead, tomorrow morning at 08:00, next Monday at 08:00, or a custom date and time in the profile time zone) or indefinitely. Snoozing is shared on the item, recorded in activity, editable on synced issues, and supports undo, bulk selection and MCP. Closing an issue or completing a todo clears its snooze. Snoozed items move into a collapsed "Snoozed" group in My work, are hidden by default on project boards and lists (accessible via the "Snoozed" tab or Snoozed filter), and are excluded from overdue counts, sidebar badges, reminder delivery and overdue alerts while snoozed. When a timed snooze expires, the scheduler clears it, returns the item to active views and notifies the assignee and whoever snoozed it.
+- **Notification snooze:** from an inbox reminder, overdue or wake-up notification: in 1 hour, this evening (20:00, only offered before then) or tomorrow morning (08:00), in the profile time zone.
 - **Time zones:** Times are stored in UTC. Display and relative times follow the time zone in the user's profile.
 - **Scheduler:** runs inside the container and checks every minute, with no external service. After a restart it catches up on missed reminders.
 - **Calendar feed:** a personal ICS link with all open issues and todos that have a due date, across the user's current workspaces. The secret link can be replaced or revoked.
@@ -137,13 +138,14 @@ Each user chooses what they receive per channel.
 | New comment | Watchers |
 | Status change | Watchers |
 | Own reminder reached, due date passed | Whoever set the reminder, or the assignee |
+| Timed snooze ended | Assignee and whoever snoozed it |
 | Change by an agent over MCP | Assignee and creator |
 | Workspace invitation | Invited person |
 
 - **Automatic watchers:** creator, assignee, commenters and mentioned people.
-- **Inbox:** Unread entries come first. "Needs you" contains assignments, mentions, reminders, overdue entries and invitations. Everything else is under "Updates".
+- **Inbox:** Unread entries come first. "Needs you" contains assignments, mentions, reminders, overdue entries, snooze wake-ups and invitations. Everything else is under "Updates".
 - **Browser & Web Push:** Push notifications delivered via Web Push (RFC 8291/8292) and a service worker so alerts arrive even when Tsumiki is closed, including on Android and installed iOS Home Screen PWAs. VAPID keys are generated automatically per instance and stored encrypted at rest alongside encrypted push subscriptions (up to 15 devices per user). Subscriptions continue across idle sessions until explicit sign-out (or browser revocation / 410), and automatically re-register for the same opted-in account on subscription rotation; signing in as another account on a shared browser clears any leftover subscription for the previous account. Browsers without Push API support fall back to open-tab notifications via SSE. Notifications are enabled per device and filtered by the user's event preferences. The service worker never caches authenticated API responses or user content.
-- **Bundling:** Several changes to the same issue within three minutes become one notification in the inbox and for external webhook destinations. Reminders and Web Push alerts are delivered immediately; push alerts for the same issue collapse under one notification tag while reminders and overdue alerts stay separate.
+- **Bundling:** Several changes to the same issue within three minutes become one notification in the inbox and for external webhook destinations. Reminders, overdue alerts, snooze wake-ups and Web Push alerts are delivered immediately; push alerts for the same issue collapse under one notification tag while reminders, overdue alerts and snooze wake-ups stay separate.
 - **Defaults:** The inbox is on, external channels only after setup.
 - **Destinations:** Owners and admins manage shared destinations, members their personal ones. Only public HTTPS is allowed by default. Self-hosted services need an explicit host allowance (`TSUMIKI_WEBHOOK_HOSTS`). Destination details are encrypted at rest.
 - **Discord:** A destination is a channel webhook URL, no bot needed. Destinations exist per workspace, per project or per person, each with its own event filter.
@@ -177,13 +179,13 @@ Agents always act on behalf of a user, and every change lands in the activity lo
 
 - **OAuth** for MCP clients, **API keys** for CI, scripts and clients without an OAuth flow.
 - **Scopes:** `read` and `write`, optionally limited to one project.
-- `create_issue` and `update_issue` accept due dates and reminders, so an agent can handle "remind me about this tomorrow".
+- `create_issue` and `update_issue` accept due dates, snooze (UTC timestamp, `"indefinite"` or `null`) and reminders, so an agent can handle "remind me about this tomorrow" or "snooze this until Monday".
 
 | Tool | Purpose | Scope |
 | --- | --- | --- |
 | `list_projects` | List projects and their statuses | read |
 | `search` | Full-text search across docs and issues | read |
-| `list_issues` | Filter issues by status, label, priority, assignee | read |
+| `list_issues` | Filter issues by status, label, priority, assignee, snoozed | read |
 | `get_issue` | Issue with comments, relations and linked docs | read |
 | `create_issue` | Create an issue, or a todo without a project | write |
 | `update_issue` | Change fields, move status | write |
@@ -201,7 +203,7 @@ Sync runs only from GitHub and Azure DevOps into Tsumiki. Fields owned by the so
 | GitHub status, open/closed or DevOps state | Source, mapped to a status category | No |
 | Labels/tags from the source | Source | No |
 | Assignee and due date | Source, if present | Only without a source value |
-| Priority, effort | Tsumiki | Yes |
+| Priority, effort, snooze | Tsumiki | Yes |
 | Tsumiki labels, doc links, comments | Tsumiki | Yes |
 
 - **Scope:** A connector binds one repository or DevOps project to one Tsumiki project. GitHub.com and Azure DevOps Services are supported. Owners and admins manage connectors.

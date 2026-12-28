@@ -12,18 +12,24 @@ import { Button } from './ui/button'
 import { PinButton } from './pin-button'
 import { useProject } from './projects'
 import { priorities } from '../lib/project'
+import { isSnoozed } from '../lib/snooze'
 import type { Issue } from './issue-form'
+import { useNow } from './use-now'
 
-const empty: Filters = { status: '', label: '', priority: '', assignee: '' }
+const empty: Filters = { status: '', label: '', priority: '', assignee: '', snoozed: '' }
 
-export function filterIssues(issues: Issue[], f: Filters) {
-  return issues.filter(
-    (i) =>
+export function filterIssues(issues: Issue[], f: Filters, now = new Date()) {
+  return issues.filter((i) => {
+    const snoozed = isSnoozed(i, now)
+    if (f.snoozed === 'only' && !snoozed) return false
+    if (!f.snoozed && snoozed) return false
+    return (
       (!f.status || i.statusId === f.status) &&
       (!f.label || i.labelIds.includes(f.label)) &&
       (!f.priority || i.priority === f.priority) &&
-      (!f.assignee || (i.assigneeId ?? 'unassigned') === f.assignee),
-  )
+      (!f.assignee || (i.assigneeId ?? 'unassigned') === f.assignee)
+    )
+  })
 }
 const presets = [
   { id: 'mine', name: 'Assigned to me' },
@@ -35,6 +41,7 @@ const viewTab =
 
 export function useFilters(mode: 'board' | 'list') {
   const { view, account } = useProject()
+  const now = useNow()
   const { saved, project } = useSearch({ from: '__root__' })
   const active = view?.views.find((v) => v.id === saved)
   const preset =
@@ -42,20 +49,29 @@ export function useFilters(mode: 'board' | 'list') {
       ? { ...empty, assignee: account.id }
       : saved === 'unassigned'
         ? { ...empty, assignee: 'unassigned' }
-        : undefined
+        : saved === 'snoozed'
+          ? { ...empty, snoozed: 'only' as const }
+          : undefined
   // Changed filters belong to the view they started from.
   const [custom, setCustom] = useState<{ saved?: string; filters: Filters }>()
-  const filters =
-    (custom && custom.saved === saved ? custom.filters : undefined) ??
-    active?.filters ??
-    preset ??
-    empty
+  const filters: Filters = {
+    ...empty,
+    ...((custom && custom.saved === saved ? custom.filters : undefined) ??
+      active?.filters ??
+      preset),
+  }
   const setFilters = (next?: Filters) => setCustom(next && { saved, filters: next })
   const [open, setOpen] = useState(false)
   const count = Object.values(filters).filter(Boolean).length
-  const select = (key: keyof Filters, title: string, options: { id: string; name: string }[]) => {
+  const snoozedCount = (view?.issues ?? []).filter((i) => isSnoozed(i, now)).length
+  const select = (
+    key: keyof Filters,
+    title: string,
+    options: { id: string; name: string }[],
+    allLabel = 'All',
+  ) => {
     const items = [
-      { value: '', label: 'All' },
+      { value: '', label: allLabel },
       ...options.map((o) => ({ value: o.id, label: o.name })),
     ]
     const id = 'filter-' + key
@@ -65,7 +81,7 @@ export function useFilters(mode: 'board' | 'list') {
           {title}
         </Label>
         <Select
-          value={filters[key]}
+          value={filters[key] ?? ''}
           items={items}
           onValueChange={(value) => setFilters({ ...filters, [key]: value ?? '' })}
         >
@@ -84,14 +100,20 @@ export function useFilters(mode: 'board' | 'list') {
     )
   }
   return {
-    issues: filterIssues(view?.issues ?? [], filters),
+    issues: filterIssues(view?.issues ?? [], filters, now),
+    snoozedCount,
     views: (
       <div className="flex items-center gap-1">
         <nav
           aria-label="Views"
           className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]"
         >
-          {[{ id: undefined, name: 'All issues' }, ...presets, ...(view?.views ?? [])].map((v) => (
+          {[
+            { id: undefined, name: 'All issues' },
+            ...presets,
+            { id: 'snoozed', name: snoozedCount ? 'Snoozed · ' + snoozedCount : 'Snoozed' },
+            ...(view?.views ?? []),
+          ].map((v) => (
             <Link
               key={v.id ?? 'all'}
               to={'mode' in v ? (v.mode === 'board' ? '/board' : '/issues') : '.'}
@@ -134,6 +156,15 @@ export function useFilters(mode: 'board' | 'list') {
           { id: 'unassigned', name: 'Unassigned' },
           ...account.members.map((m) => ({ id: m.userId, name: m.name })),
         ])}
+        {select(
+          'snoozed',
+          'Snoozed',
+          [
+            { id: 'all', name: 'Include snoozed' },
+            { id: 'only', name: 'Snoozed only' },
+          ],
+          'Hide snoozed',
+        )}
         <Button variant="ghost" disabled={!count} onClick={() => setFilters({ ...empty })}>
           Clear filters
         </Button>

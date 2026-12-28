@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { docCommand } from '../../lib/docs'
 import { id, priorities, issueFields, projectCommand, todoFields } from '../../lib/project'
+import { isSnoozed } from '../../lib/snooze'
 import { project, status, issue } from '../db/schema'
 import type { Database } from '../auth/registration'
 import { memberAccess, WorkspaceError } from './workspaces'
@@ -24,6 +25,13 @@ const projectId = id.optional()
 const issueId = id.describe('Issue ID or key such as WEB-12')
 const fields = issueFields.partial().extend({
   dueAt: z.iso.datetime().nullable().optional(),
+  snooze: z
+    .union([z.iso.datetime(), z.literal('indefinite')])
+    .nullable()
+    .optional()
+    .describe(
+      'Snooze until a UTC ISO timestamp, "indefinite" to snooze indefinitely, or null to unsnooze.',
+    ),
   done: z.boolean().optional(),
   recurrence: todoFields.shape.recurrence.describe(
     'Todos only. Repeat daily, weekly or monthly from the due date. Use null to stop.',
@@ -47,6 +55,10 @@ export const tools = {
       labelId: id.optional(),
       assigneeId: id.nullable().optional(),
       priority: z.enum(priorities).optional(),
+      snoozed: z
+        .boolean()
+        .optional()
+        .describe('Filter by snoozed state: true for snoozed only, false for active only.'),
     }),
   ],
   get_issue: [
@@ -168,7 +180,8 @@ export function runTool(db: Database, agent: Agent, name: Tool, input: unknown) 
           (!f.statusId || f.statusId === r.statusId) &&
           (!f.labelId || r.labelIds.includes(f.labelId)) &&
           (!f.priority || f.priority === r.priority) &&
-          (f.assigneeId === undefined || f.assigneeId === r.assigneeId),
+          (f.assigneeId === undefined || f.assigneeId === r.assigneeId) &&
+          (f.snoozed === undefined || isSnoozed(r) === f.snoozed),
       )
     }
     case 'get_issue': {
@@ -183,11 +196,14 @@ export function runTool(db: Database, agent: Agent, name: Tool, input: unknown) 
       }
     }
     case 'create_issue': {
-      const { projectId, dueAt, ...data } = args.data
+      const { projectId, dueAt, snooze, ...data } = args.data
       check(projectId ?? null)
       const fields = {
         ...data,
         ...(dueAt === undefined ? {} : { dueAt: dueAt ? new Date(dueAt) : null }),
+        ...(snooze === undefined
+          ? {}
+          : { snooze: snooze === 'indefinite' || snooze === null ? snooze : new Date(snooze) }),
       }
       if (!projectId) {
         if ('body' in fields || 'statusId' in fields)
@@ -209,11 +225,14 @@ export function runTool(db: Database, agent: Agent, name: Tool, input: unknown) 
       })
     }
     case 'update_issue': {
-      const { issueId, dueAt, ...data } = args.data
+      const { issueId, dueAt, snooze, ...data } = args.data
       const item = find(issueId)
       const fields = {
         ...data,
         ...(dueAt === undefined ? {} : { dueAt: dueAt ? new Date(dueAt) : null }),
+        ...(snooze === undefined
+          ? {}
+          : { snooze: snooze === 'indefinite' || snooze === null ? snooze : new Date(snooze) }),
       }
       if (!Object.keys(fields).length) throw new WorkspaceError('Specify fields to change.')
       return write(

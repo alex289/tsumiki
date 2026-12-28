@@ -9,15 +9,32 @@ import {
   type ReactNode,
 } from 'react'
 import { useNavigate, useRouterState, useSearch } from '@tanstack/react-router'
-import { CalendarClock, CalendarDays, Check, CircleUserRound, Gauge, Repeat2 } from 'lucide-react'
+import {
+  CalendarClock,
+  CalendarDays,
+  Check,
+  CircleUserRound,
+  Clock,
+  Gauge,
+  Moon,
+  Repeat2,
+  Sun,
+} from 'lucide-react'
 import { providerNames, type Provider } from '../lib/connectors'
 import { dueFields, dueLabel, instant, local, type Due } from '../lib/dates'
 import { priorities, sizes } from '../lib/project'
 import type { Frequency } from '../lib/recurrence'
 import type { Rule } from '../lib/reminders'
+import {
+  isSnoozed,
+  issueSnoozeTime,
+  snoozeValue,
+  type SnoozeState,
+  type SnoozeValue,
+} from '../lib/snooze'
 import { batchLimit, type ItemCommand } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
-import { EffortEditor, LabelEditor, ScheduleEditor } from './field-editors'
+import { EffortEditor, LabelEditor, ScheduleEditor, SnoozeEditor } from './field-editors'
 import { Avatar, Priority, StatusIcon, type Status } from './issue-badges'
 import { ProjectTile, useProject } from './projects'
 import { repeatItems } from './schedule'
@@ -35,33 +52,43 @@ import { cn } from '../lib/utils'
 import { toasts } from './ui/toast'
 import { useNow } from './use-now'
 
-export type Item = Due & {
-  id: string
-  workspaceId: string
-  projectId: string | null
-  key: string | null
-  title: string
-  statusId: string | null
-  // The position in its status.
-  rank: string
-  priority: (typeof priorities)[number]
-  assigneeId: string | null
-  completedAt: Date | null
-  effort: string | null
-  reminders: Rule[]
-  recurrence?: Frequency | null
-  // Issues of a project list the IDs, My work and todos the labels themselves.
-  labelIds?: string[]
-  labels?: { id: string }[]
-  external?: { provider: Provider; assignees: string[]; sourceDueAt: Date | null } | null
-}
-type MenuField = 'status' | 'priority' | 'assignee' | 'due' | 'project' | 'sizes' | 'repeat'
-type EditorField = 'schedule' | 'labels' | 'effort'
-export type Field = Exclude<MenuField, 'sizes'> | EditorField
+export type Item = Due &
+  SnoozeState & {
+    id: string
+    workspaceId: string
+    projectId: string | null
+    key: string | null
+    title: string
+    statusId: string | null
+    // The position in its status.
+    rank: string
+    priority: (typeof priorities)[number]
+    assigneeId: string | null
+    completedAt: Date | null
+    effort: string | null
+    reminders: Rule[]
+    recurrence?: Frequency | null
+    // Issues of a project list the IDs, My work and todos the labels themselves.
+    labelIds?: string[]
+    labels?: { id: string }[]
+    external?: { provider: Provider; assignees: string[]; sourceDueAt: Date | null } | null
+  }
+type MenuField =
+  | 'status'
+  | 'priority'
+  | 'assignee'
+  | 'due'
+  | 'snooze'
+  | 'project'
+  | 'sizes'
+  | 'repeat'
+type EditorField = 'schedule' | 'snoozeCustom' | 'labels' | 'effort'
+export type Field = Exclude<MenuField, 'sizes'> | Exclude<EditorField, 'snoozeCustom'>
 export const fieldKeys = {
   status: 'S',
   assignee: 'A',
   due: 'D',
+  snooze: 'H',
   priority: 'P',
   labels: 'L',
   project: 'M',
@@ -71,6 +98,8 @@ const fieldNames: Record<MenuField | EditorField, string> = {
   status: 'Status',
   assignee: 'Assignee',
   due: 'Due date',
+  snooze: 'Snooze',
+  snoozeCustom: 'Snooze until',
   priority: 'Priority',
   project: 'Move to project',
   sizes: 'Effort',
@@ -81,6 +110,7 @@ const fieldNames: Record<MenuField | EditorField, string> = {
 }
 export type Changes = Partial<
   Pick<Item, 'statusId' | 'priority' | 'assigneeId' | 'dueAt' | 'dueDate' | 'effort'> & {
+    snooze: SnoozeValue
     labels: { add: string[]; remove: string[] }
     reminders: Rule[]
     recurrence: Frequency | null
@@ -117,6 +147,8 @@ const blank = (items: Item[]): Item => ({
   projectId: items.find((i) => i.projectId)?.projectId ?? null,
   dueAt: null,
   dueDate: null,
+  snoozedAt: null,
+  snoozedUntil: null,
   reminders: [],
   recurrence: null,
   external: null,
@@ -254,6 +286,8 @@ export function ItemActions({ children }: { children: ReactNode }) {
         return fieldNames[field] + ' is managed by ' + providerNames[source.provider] + '.'
       if (field === 'project' && item.projectId) return 'Only todos can move to a project.'
       if (field === 'status' && !item.projectId) return 'Todos are either open or done.'
+      if (field === 'snooze' && !item.projectId && item.completedAt)
+        return 'Completed todos cannot be snoozed.'
     },
     [activeId],
   )
@@ -348,7 +382,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
         .map((item) => {
           const after = typeof fields === 'function' ? fields(item) : fields
           const { labels, reminders, ...values } = after
-          const old = { ...item, done: !!item.completedAt }
+          const old = { ...item, done: !!item.completedAt, snooze: snoozeValue(item) }
           const before: Changes = Object.fromEntries(
             Object.keys(values).map((key) => [key, old[key as keyof typeof old] ?? null]),
           )
@@ -442,8 +476,19 @@ export function ItemActions({ children }: { children: ReactNode }) {
     (field: Field, chosen: Target, anchor?: Element | null) => {
       const all = [chosen].flat()
       const bulk = Array.isArray(chosen)
-      const items = all.filter((i) => !locked(i, field === 'schedule' && all[1] ? 'due' : field))
-      if (!items.length) return notice(locked(all[0], field) ?? '')
+      const snoozeClosed = (i: Item) => field === 'snooze' && isClosed(i, statusesOf(i))
+      const items = all.filter(
+        (i) => !locked(i, field === 'schedule' && all[1] ? 'due' : field) && !snoozeClosed(i),
+      )
+      if (!items.length)
+        return notice(
+          locked(all[0], field) ??
+            (snoozeClosed(all[0])
+              ? all[0].projectId
+                ? 'Closed issues cannot be snoozed.'
+                : 'Completed todos cannot be snoozed.'
+              : ''),
+        )
       const [item] = items
       if (
         (field === 'status' || field === 'labels') &&
@@ -667,7 +712,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuContent
           anchor={menu?.anchor}
-          className="w-60"
+          className={menu?.field === 'snooze' ? 'w-72' : 'w-60'}
           finalFocus={() => {
             if (!handOff.current) return menu ? returnFocus(menu) : null
             handOff.current = false
@@ -684,6 +729,20 @@ export function ItemActions({ children }: { children: ReactNode }) {
                 if (!items.length) return
                 handOff.current = true
                 openMenu('schedule', menu.bulk ? items : items[0], menu.anchor)
+              }}
+              snoozeCustom={() => {
+                const items = targets(menu)
+                if (!items.length) return
+                handOff.current = true
+                setEditor({
+                  field: 'snoozeCustom',
+                  items,
+                  bulk: menu.bulk,
+                  labels: [],
+                  anchor: menu.anchor,
+                  opened: ++opened.current,
+                })
+                setEditing(true)
               }}
               move={(project) => {
                 const items = targets(menu)
@@ -734,7 +793,7 @@ export function ItemActions({ children }: { children: ReactNode }) {
           align="start"
           className={cn(
             'max-h-(--available-height) overflow-y-auto',
-            editor?.field === 'schedule'
+            editor?.field === 'schedule' || editor?.field === 'snoozeCustom'
               ? 'w-[min(26rem,calc(100vw-1rem))] p-4'
               : editor?.field === 'effort'
                 ? 'w-56 p-3'
@@ -748,6 +807,16 @@ export function ItemActions({ children }: { children: ReactNode }) {
               item={editor.items[1] ? blank(editor.items) : editor.items[0]}
               locked={!!locked(editor.items[0], 'due')}
               save={(fields) => apply(editor, fields, scheduleMessage(fields, account))}
+              close={closeEditor}
+            />
+          )}
+          {editor?.field === 'snoozeCustom' && (
+            <SnoozeEditor
+              key={editor.opened}
+              item={editor.items[1] ? blank(editor.items) : editor.items[0]}
+              save={(fields) =>
+                apply(editor, fields, snoozeMessage(fields.snooze ?? null, account))
+              }
               close={closeEditor}
             />
           )}
@@ -792,6 +861,19 @@ function scheduleMessage(fields: Changes, { timeZone }: { timeZone: string }) {
   return fields.reminders ? 'Reminders updated' : repeatMessage(fields.recurrence)
 }
 
+function snoozeMessage(value: SnoozeValue, { timeZone }: { timeZone: string }, now = new Date()) {
+  if (!value) return 'Unsnoozed'
+  if (value === 'indefinite') return 'Snoozed indefinitely'
+  return (
+    'Snoozed until ' +
+    dueLabel(
+      { dueAt: value, dueDate: null },
+      timeZone,
+      local(now, timeZone).toPlainDate().toString(),
+    )
+  )
+}
+
 function FieldOptions({
   items,
   total,
@@ -800,11 +882,13 @@ function FieldOptions({
   projects,
   change,
   schedule,
+  snoozeCustom,
   move,
 }: Menu & {
   projects: ProjectView['projects']
   change: (fields: Changes | ((item: Item) => Changes), message: string) => void
   schedule: () => void
+  snoozeCustom: () => void
   move: (project: ProjectView['projects'][number]) => void
 }) {
   const { account } = useProject()
@@ -882,7 +966,58 @@ function FieldOptions({
     options = projects.map((p) =>
       option(p.id, <ProjectTile id={p.id} />, p.name, false, () => move(p)),
     )
-  else {
+  else if (field === 'snooze') {
+    const today = local(now, zone).toPlainDate().toString()
+    const presets = (
+      [
+        ['hour', 'In 1 hour'],
+        ['evening', 'This evening'],
+        ['morning', 'Tomorrow morning'],
+        ['nextWeek', 'Next Monday'],
+      ] as const
+    ).flatMap(([choice, label]) => {
+      const target = issueSnoozeTime(choice, now, zone)
+      return target ? [[choice, label, target] as const] : []
+    })
+    const anySnoozed = items.some((i) => isSnoozed(i, now))
+    options = (
+      <>
+        {presets.map(([choice, label, target]) => {
+          const hint = dueLabel({ dueAt: target, dueDate: null }, zone, today)
+          return (
+            <DropdownMenuItem
+              key={choice}
+              className="gap-2.5 p-2"
+              onClick={() => change({ snooze: target }, snoozeMessage(target, account, now))}
+            >
+              <span className="grid w-5 shrink-0 place-items-center">
+                <Clock />
+              </span>
+              <span className="truncate">{label}</span>
+              <span className="ml-auto text-xs text-muted-foreground tabular-nums">{hint}</span>
+            </DropdownMenuItem>
+          )
+        })}
+        {option(
+          'indefinite',
+          <Moon />,
+          'Indefinitely',
+          all((i) => snoozeValue(i, now) === 'indefinite'),
+          () => change({ snooze: 'indefinite' }, snoozeMessage('indefinite', account, now)),
+        )}
+        <DropdownMenuSeparator />
+        {option('custom', <CalendarClock />, 'Pick date and time…', false, snoozeCustom)}
+        {anySnoozed && (
+          <>
+            <DropdownMenuSeparator />
+            {option('unsnooze', <Sun />, 'Unsnooze', false, () =>
+              change({ snooze: null }, snoozeMessage(null, account, now)),
+            )}
+          </>
+        )}
+      </>
+    )
+  } else {
     const today = local(now, zone).toPlainDate()
     const days = [
       ['Today', today],
