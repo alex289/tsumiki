@@ -11,7 +11,7 @@ import type { Tx } from './issues'
 import { issueDetails, linkIssues, addComment } from './issue-details'
 import { issueView, issueAction, todoAction, todoView } from './issues'
 import { randomUUID } from 'node:crypto'
-import { and, count, eq, getTableColumns, isNull, notInArray } from 'drizzle-orm'
+import { and, count, eq, getColumns, isNull, notInArray } from 'drizzle-orm'
 import { file, project, status, issue, issueLabel, externalReference, sketch } from '../db/schema'
 import {
   defaultStatuses,
@@ -35,7 +35,7 @@ export async function projectView(
   const grant = await access(ctx, workspaceId)
   const { db } = ctx
   const projects = db
-    .select({ ...getTableColumns(project), icon: file.id })
+    .select({ ...getColumns(project), icon: file.id })
     .from(project)
     .leftJoin(
       file,
