@@ -88,6 +88,7 @@ Everything belongs to a workspace. Permissions apply per workspace, and private 
 - **Icons:** Owners and admins can upload an icon for a workspace and for each project, and remove it again. The browser crops it to a square of at most 256 px. SVG files work too: the browser turns them into a WebP or PNG image, so the server never stores the SVG. Without one, projects show the first letter of their key.
 - **Moving projects:** A project can move from a personal to a shared workspace.
 - **Across workspaces:** My work and the inbox show entries from all of the user's workspaces. Only entries of the active workspace can be edited. Opening another entry switches to its workspace.
+- **Statistics:** Each workspace has a `/stats` overview reachable from the workspace menu, the command palette and `G S`. It summarizes open and completed issues, median cycle time (from the first move into an In Progress status to Done, or creation if skipped), overdue work, issue flow (rate and cumulative), status categories, priority and story points, activity by source (UI, MCP / API key, connectors), docs and wikilinks, workspace todos, storage usage and a per-project breakdown. Metrics can be filtered to one project and over 14, 30 or 90 days in the user's time zone.
 
 ## Todos
 

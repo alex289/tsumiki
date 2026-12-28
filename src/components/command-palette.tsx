@@ -1,6 +1,7 @@
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
+  BarChart3,
   Bell,
   CalendarClock,
   CalendarDays,
@@ -33,7 +34,7 @@ import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
 import { Kbd } from './ui/kbd'
 
-type Path = '/' | '/inbox' | '/board' | '/issues' | '/docs' | '/settings'
+type Path = '/' | '/inbox' | '/board' | '/issues' | '/docs' | '/settings' | '/stats'
 type Option = {
   id: string
   label: string
@@ -269,6 +270,13 @@ export function CommandPalette({
               ]
             : []),
         ]),
+        {
+          id: 'stats',
+          label: 'Statistics',
+          icon: icon(BarChart3),
+          keys: 'G S',
+          to: '/stats' as const,
+        },
         { id: 'settings', label: 'Settings', icon: icon(Settings), to: '/settings' as const },
         {
           id: 'reminders',

@@ -2,7 +2,7 @@ import { SidebarHint } from './sidebar'
 import { cn } from '../lib/utils'
 import { ProjectTile, useProject, useSwitchProject } from './projects'
 import { useHydrated, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Check, ChevronsUpDown, Plus, User, UserPlus } from 'lucide-react'
+import { BarChart3, Check, ChevronsUpDown, Plus, User, UserPlus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { CreateWorkspace, enterWorkspace } from './create-workspace'
 import { updateAccount } from '../lib/account'
@@ -185,6 +185,13 @@ export function WorkspaceMenu({
             ))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2.5 p-2"
+            onClick={() => navigate({ to: '/stats', search: {} })}
+          >
+            <BarChart3 size={16} />
+            Statistics
+          </DropdownMenuItem>
           <DropdownMenuItem className="gap-2.5 p-2" onClick={() => setCreate(true)}>
             <Plus size={16} />
             Create workspace
