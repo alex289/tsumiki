@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, notInArray, or } from 'drizzle-orm'
 import { issue, issueLabel, label, project, status, user } from '../db/schema'
 import { todoGroup } from '../../lib/dates'
+import { isSnoozed } from '../../lib/snooze'
 import type { Database } from '../auth/registration'
 import { references } from './external'
 import { todoView } from './issues'
@@ -120,7 +121,13 @@ export function workView(db: Database, grant: ProjectAccess) {
 export function dueCount(db: Database, { actor }: ProjectAccess, now = new Date()) {
   const { zone } = db.select({ zone: user.timeZone }).from(user).where(eq(user.id, actor)).get()!
   return db
-    .select({ dueAt: issue.dueAt, dueDate: issue.dueDate, completedAt: issue.completedAt })
+    .select({
+      dueAt: issue.dueAt,
+      dueDate: issue.dueDate,
+      completedAt: issue.completedAt,
+      snoozedAt: issue.snoozedAt,
+      snoozedUntil: issue.snoozedUntil,
+    })
     .from(issue)
     .leftJoin(status, and(eq(status.id, issue.statusId), eq(status.workspaceId, issue.workspaceId)))
     .where(
@@ -133,5 +140,7 @@ export function dueCount(db: Database, { actor }: ProjectAccess, now = new Date(
       ),
     )
     .all()
-    .filter((item) => ['Overdue', 'Today'].includes(todoGroup(item, now, zone))).length
+    .filter(
+      (item) => !isSnoozed(item, now) && ['Overdue', 'Today'].includes(todoGroup(item, now, zone)),
+    ).length
 }

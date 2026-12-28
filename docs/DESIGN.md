@@ -14,7 +14,7 @@ Tsumiki is a workspace, not a website. Two rules come before any single componen
 ## Navigation and interaction
 
 - The sidebar is the same on every page: workspace menu, "New" and search, then "Inbox" and "My work", then "Pinned" and "Projects". Each project is one row with a colored tile and its number of open issues. Hovering reveals shortcuts to its docs and a new issue. "Pinned" is hidden without pins.
-- All project pages share one header of 52 px: tile and project name, "Issues" and "Docs" as sections, then "All issues", "Assigned to me", "Unassigned" and the saved views as tabs, and on the right "Board" and "List", the filter and the settings. The tabs move to a second line if the header is narrower than about 800 px.
+- All project pages share one header of 52 px: tile and project name, "Issues" and "Docs" as sections, then "All issues", "Assigned to me", "Unassigned", "Snoozed" and the saved views as tabs, and on the right "Board" and "List", the filter and the settings. The tabs move to a second line if the header is narrower than about 800 px.
 - Issue and todo details open to the right of the list and take 26 % of the window, between 380 and 600 px. Below 1100 px the panel overlays the page, on mobile it fills the screen. Its header has buttons for a comment and for the previous and next item. Esc closes it.
 - On a wide panel the fields stand in two columns.
 - The comment box is above the activity, because the newest entry comes first.
@@ -28,7 +28,7 @@ Tsumiki is a workspace, not a website. Two rules come before any single componen
 - Status, priority, due date and assignee in a row open their menu on click. An empty value shows a plus on hover. These cells are not in the tab order, because every field has a shortcut.
 - A group title shows a button to select items on hover, on touch screens always. While selecting, a checkbox takes the place of the status or the todo checkbox, a click on a row selects it, and the group title selects the whole group. A bar at the bottom center holds the count and the actions (`src/components/selection-bar.tsx`), with icons only below 1024 px. Toasts move above it. The shortcuts for one item then apply to all selected ones. Esc ends the selection before it closes the details.
 - Board columns scroll on their own, so their titles stay in view. The plus in a column title and the "New issue" button at the end of an expanded column create an issue with that status. A swipe scrolls a column even on a card. Holding a card for a moment picks it up.
-- Board cards show key, effort, priority and assignee on top, then the title, then labels and due date. Empty values are left out.
+- Board cards show key, effort, priority and assignee on top, then the title, then labels, snooze indicator and due date. Empty values are left out.
 - On mobile, rows leave out key, effort, labels and project. The space for the priority stays, so all titles start at the same position.
 - While data loads, skeletons from `src/components/ui/skeleton.tsx` hold its place and announce what is loading.
 - Toasts appear at the bottom center for eight seconds, one at a time. They offer "Undo" or "Open".

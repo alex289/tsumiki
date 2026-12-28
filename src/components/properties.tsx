@@ -6,6 +6,7 @@ import {
   Folder,
   Gauge,
   LockKeyhole,
+  Moon,
   Repeat2,
   SignalHigh,
   Tag,
@@ -14,6 +15,7 @@ import {
 import type { ReactNode } from 'react'
 import { dueLabel, local, todoGroup } from '../lib/dates'
 import { ruleLabel } from '../lib/reminders'
+import { isSnoozed, snoozeLabel } from '../lib/snooze'
 import { cn } from '../lib/utils'
 import type { ProjectView } from '../server/domain/projects'
 import { Avatar, LabelChip, Labels, Priority, StatusIcon } from './issue-badges'
@@ -63,6 +65,7 @@ function Property({
   name,
   label,
   empty,
+  disabledReason,
   className,
   children,
 }: {
@@ -73,11 +76,12 @@ function Property({
   // What a screen reader announces as the current value.
   label: string
   empty?: boolean
+  disabledReason?: string
   className?: string
   children: ReactNode
 }) {
   const { locked, openMenu } = useItemActions()
-  const reason = locked(item, field)
+  const reason = locked(item, field) ?? disabledReason
   return (
     <Row icon={icon} name={name} className={className}>
       <button
@@ -115,8 +119,12 @@ function Shared({
   const { account } = useProject()
   const now = useNow()
   const zone = account.timeZone
-  const due = dueLabel(item, zone, local(now, zone).toPlainDate().toString())
-  const overdue = !closed && todoGroup(item, now, zone) === 'Overdue'
+  const today = local(now, zone).toPlainDate().toString()
+  const due = dueLabel(item, zone, today)
+  const snoozed = isSnoozed(item, now)
+  const snoozeText = snoozeLabel(item, zone, now, today)
+  const snoozeDisplay = snoozed ? (item.snoozedUntil ? 'Until ' + snoozeText : snoozeText) : ''
+  const overdue = !closed && !snoozed && todoGroup(item, now, zone) === 'Overdue'
   const [first, ...more] = item.reminders
   const reminders = first && (more.length ? more.length + 1 + ' reminders' : ruleLabel(first, zone))
   return (
@@ -163,6 +171,23 @@ function Shared({
       >
         {reminders || 'None'}
         {reminders && <span className="text-xs text-muted-foreground">Only you</span>}
+      </Property>
+      <Property
+        item={item}
+        field="snooze"
+        icon={Moon}
+        name="Snooze"
+        label={snoozeDisplay || 'Not snoozed'}
+        empty={!snoozed}
+        disabledReason={
+          closed
+            ? item.projectId
+              ? 'Closed issues cannot be snoozed.'
+              : 'Completed todos cannot be snoozed.'
+            : undefined
+        }
+      >
+        {snoozeDisplay || 'Not snoozed'}
       </Property>
     </>
   )

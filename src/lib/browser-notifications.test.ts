@@ -57,6 +57,11 @@ describe('formatBrowserNotification', () => {
       body: 'Overdue · Website',
     })
 
+    expect(formatBrowserNotification(entry({ kind: 'snooze' }))).toEqual({
+      title: 'WEB-12 · Fix login',
+      body: 'Snooze ended · Website',
+    })
+
     expect(formatBrowserNotification(entry({ kind: 'assigned' }))).toEqual({
       title: 'WEB-12 · Fix login',
       body: 'Alex assigned you',

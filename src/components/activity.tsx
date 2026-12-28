@@ -81,6 +81,11 @@ export function Activity() {
     if ('completedAt' in after)
       return after.completedAt ? 'completed the todo' : 'reopened the todo'
     if ('dueDate' in after || 'dueAt' in after) return 'changed the due date'
+    if ('snooze' in after) {
+      if (!after.snooze) return 'unsnoozed'
+      if (after.snooze === 'indefinite') return 'snoozed indefinitely'
+      return 'snoozed until ' + date(new Date(String(after.snooze)))
+    }
     if (action === 'link' || action === 'unlink')
       return action === 'link' ? 'added a relation' : 'removed a relation'
     const status = (id: unknown) => view?.statuses.find((s) => s.id === id)?.name

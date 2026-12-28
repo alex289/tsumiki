@@ -1,11 +1,15 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
+import { z } from 'zod'
+import { dueFields, instant, local } from '../lib/dates'
 import { todoFields } from '../lib/project'
 import type { ProjectView } from '../server/domain/projects'
+import { DatePicker } from './date-picker'
 import type { Changes, Item } from './item-actions'
 import { LabelForm, type NewLabel } from './label-form'
 import { useProject } from './projects'
 import { changedFields, readSchedule, RepeatSelect, Schedule } from './schedule'
+import { TimePicker } from './time-picker'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
@@ -63,6 +67,86 @@ export function ScheduleEditor({ item, locked, save, close }: EditorProps & { lo
         </Button>
         <Button type="submit" disabled={pending}>
           Save
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export function SnoozeEditor({ item, save, close }: EditorProps) {
+  const { account } = useProject()
+  const zone = account.timeZone
+  const [date, setDate] = useState(() =>
+    item.snoozedUntil
+      ? dueFields({ dueAt: item.snoozedUntil, dueDate: null }, zone).date
+      : local(new Date(), zone).toPlainDate().add({ days: 1 }).toString(),
+  )
+  const [time, setTime] = useState(() =>
+    item.snoozedUntil ? dueFields({ dueAt: item.snoozedUntil, dueDate: null }, zone).time : '08:00',
+  )
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!date || !time || !z.iso.date().safeParse(date).success) {
+          return setError('Choose a date and time.')
+        }
+        let until: Date
+        try {
+          until = instant(date, time, zone)
+        } catch {
+          return setError('Check the date and time.')
+        }
+        if (until <= new Date()) {
+          return setError('Choose a future time to snooze until.')
+        }
+        setError('')
+        setPending(true)
+        if (await save({ snooze: until })) close()
+        else setPending(false)
+      }}
+    >
+      <PopoverTitle>Snooze until</PopoverTitle>
+      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3 max-[380px]:grid-cols-1">
+        <div className="grid gap-1.5">
+          <Label htmlFor="snooze-date">Date</Label>
+          <DatePicker
+            id="snooze-date"
+            label="Snooze date"
+            zone={zone}
+            name="snoozeDate"
+            required
+            value={date}
+            onChange={setDate}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="snooze-time">Time</Label>
+          <TimePicker
+            id="snooze-time"
+            label="Snooze time"
+            name="snoozeTime"
+            required
+            value={time}
+            onChange={setTime}
+          />
+        </div>
+      </div>
+      <p className="text-xs text-subtle">Time zone · {zone}</p>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={close}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          Snooze
         </Button>
       </div>
     </form>

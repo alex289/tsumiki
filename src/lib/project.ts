@@ -36,6 +36,7 @@ export const defaultStatuses = [
 export const color = z.string().regex(/^#[0-9a-f]{6}$/i)
 export const priorities = ['None', 'Low', 'Medium', 'High', 'Urgent'] as const
 export const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const
+export const snoozeField = z.union([z.date(), z.literal('indefinite')]).nullable()
 export const issueFields = z.strictObject({
   title: z.string().trim().min(1),
   body: z.string(),
@@ -46,6 +47,7 @@ export const issueFields = z.strictObject({
   labelIds: z.array(id),
   dueDate: z.iso.date().nullable().optional(),
   dueAt: z.date().nullable().optional(),
+  snooze: snoozeField.optional(),
   reminders: z.array(ruleSchema).optional(),
 })
 export type IssueFields = z.infer<typeof issueFields>
@@ -69,6 +71,7 @@ const itemChange = {
       assigneeId: true,
       dueDate: true,
       dueAt: true,
+      snooze: true,
       done: true,
       recurrence: true,
     })

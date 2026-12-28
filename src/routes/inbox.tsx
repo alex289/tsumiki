@@ -1,6 +1,6 @@
 import { useNow } from '../components/use-now'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Bell, Check, Inbox as InboxIcon, Settings2 } from 'lucide-react'
+import { Bell, Check, Inbox as InboxIcon, Moon, Settings2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { shortcutsBlocked } from '../components/item-actions'
 import { Avatar, AvatarFallback } from '../components/ui/avatar'
@@ -27,6 +27,7 @@ const verbs = {
   status: 'updated',
   reminder: 'Reminder',
   overdue: 'Overdue',
+  snooze: 'Snooze ended',
 }
 
 // Entries that usually ask for a reaction. Everything else is for information.
@@ -36,6 +37,7 @@ const needsYou = new Set<Entry['event']['kind']>([
   'invitation',
   'reminder',
   'overdue',
+  'snooze',
 ])
 
 function Inbox() {
@@ -189,7 +191,10 @@ function Inbox() {
                   <GroupTitle count={entries.length}>{label}</GroupTitle>
                   {entries.map((entry) => {
                     const { event, actor, actorImage, title, project, key } = entry
-                    const alarm = event.kind === 'reminder' || event.kind === 'overdue'
+                    const alarm =
+                      event.kind === 'reminder' ||
+                      event.kind === 'overdue' ||
+                      event.kind === 'snooze'
                     const due = dueLabel(entry, zone, today.toString())
                     const workspace = account.workspaces.find(
                       (w) => w.id === event.workspaceId,
@@ -222,7 +227,7 @@ function Inbox() {
                           {alarm ? (
                             <Avatar className="size-7 after:hidden">
                               <AvatarFallback className="bg-amber-500/10 text-xs text-amber-600">
-                                <Bell size={14} />
+                                {event.kind === 'snooze' ? <Moon size={14} /> : <Bell size={14} />}
                               </AvatarFallback>
                             </Avatar>
                           ) : (

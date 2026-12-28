@@ -12,6 +12,7 @@ import {
   type ChangeSet,
 } from '../db/schema'
 import type { Command } from '../../lib/project'
+import { snoozeValue } from '../../lib/snooze'
 import type { Tx } from './issues'
 import type { ProjectAccess } from './projects'
 
@@ -57,6 +58,7 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
           ),
         )
         .get()
+      const currentSnooze = snoozeValue(row)
       return {
         ...(source
           ? {
@@ -78,6 +80,7 @@ function snapshot(tx: Tx, workspaceId: string, command: Command, id?: string): C
         labelIds,
         dueDate: row.dueDate,
         dueAt: row.dueAt?.toISOString() ?? null,
+        snooze: currentSnooze instanceof Date ? currentSnooze.toISOString() : currentSnooze,
         recurrence: row.recurrence,
         completedAt: row.completedAt?.toISOString() ?? null,
       }

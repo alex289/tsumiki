@@ -183,3 +183,29 @@ test('a todo refuses fields it cannot store instead of dropping them', async () 
       'Todos have no body or status',
     )
 })
+
+test('agents can snooze, unsnooze and filter issues by snoozed state', async () => {
+  const { ctx, agent, projectId } = await setup()
+  const until = '2099-08-01T09:00:00.000Z'
+  const { id: timed } = runTool(ctx.db, agent, 'create_issue', {
+    projectId,
+    title: 'Timed snooze',
+    snooze: until,
+  }) as { id: string }
+  const { id: active } = runTool(ctx.db, agent, 'create_issue', {
+    projectId,
+    title: 'Active issue',
+  }) as { id: string }
+  expect(runTool(ctx.db, agent, 'list_issues', { projectId, snoozed: true })).toMatchObject([
+    { id: timed, snoozedUntil: new Date(until) },
+  ])
+  expect(runTool(ctx.db, agent, 'list_issues', { projectId, snoozed: false })).toMatchObject([
+    { id: active, snoozedAt: null },
+  ])
+  runTool(ctx.db, agent, 'update_issue', { issueId: active, snooze: 'indefinite' })
+  expect(runTool(ctx.db, agent, 'list_issues', { projectId, snoozed: true })).toHaveLength(2)
+  runTool(ctx.db, agent, 'update_issue', { issueId: active, snooze: null })
+  expect(runTool(ctx.db, agent, 'list_issues', { projectId, snoozed: false })).toMatchObject([
+    { id: active, snoozedAt: null },
+  ])
+})

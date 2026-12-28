@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { and, asc, eq, gte, inArray, sql } from 'drizzle-orm'
 import type { Provider } from '../../lib/connectors'
 import { local, todoGroup } from '../../lib/dates'
+import { isSnoozed } from '../../lib/snooze'
 import { priorities, type categories } from '../../lib/project'
 import type { StatsQuery, StatsRange } from '../../lib/stats'
 import {
@@ -128,6 +129,8 @@ export async function statsView(ctx: Context, query: StatsQuery, now = new Date(
       effort: issue.effort,
       dueDate: issue.dueDate,
       dueAt: issue.dueAt,
+      snoozedAt: issue.snoozedAt,
+      snoozedUntil: issue.snoozedUntil,
       completedAt: issue.completedAt,
       recurrence: issue.recurrence,
       createdAt: issue.createdAt,
@@ -255,13 +258,15 @@ export async function statsView(ctx: Context, query: StatsQuery, now = new Date(
       openIssues += 1
       if (category === 'In Progress') inProgressOrReview += 1
 
-      const group = todoGroup(
-        { dueAt: item.dueAt, dueDate: item.dueDate, completedAt: null },
-        now,
-        zone,
-      )
-      if (group === 'Overdue') overdue += 1
-      else if (group === 'Today' || group === 'This week') dueSoon += 1
+      if (!isSnoozed(item, now)) {
+        const group = todoGroup(
+          { dueAt: item.dueAt, dueDate: item.dueDate, completedAt: null },
+          now,
+          zone,
+        )
+        if (group === 'Overdue') overdue += 1
+        else if (group === 'Today' || group === 'This week') dueSoon += 1
+      }
 
       const pRow = priorityMap.get(item.priority)
       if (pRow) {
@@ -457,12 +462,14 @@ export async function statsView(ctx: Context, query: StatsQuery, now = new Date(
       } else {
         open += 1
         if (cat === 'In Progress') inProgress += 1
-        const group = todoGroup(
-          { dueAt: item.dueAt, dueDate: item.dueDate, completedAt: null },
-          now,
-          zone,
-        )
-        if (group === 'Overdue') projectOverdue += 1
+        if (!isSnoozed(item, now)) {
+          const group = todoGroup(
+            { dueAt: item.dueAt, dueDate: item.dueDate, completedAt: null },
+            now,
+            zone,
+          )
+          if (group === 'Overdue') projectOverdue += 1
+        }
       }
     }
     return {
