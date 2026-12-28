@@ -57,6 +57,8 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
     if (seen.has(externalId)) continue
     seen.add(externalId)
     const prior = known.get(externalId)
+    // Deleted here while the source was loading.
+    if (!prior && item.handedOver) continue
     const statusId = mappedStatus(mapping, state, statuses, item.status)
     if (
       !prior &&
@@ -100,6 +102,7 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
       number,
       lastSyncAt: now,
       missing: false,
+      handedOver: item.handedOver,
       assignees,
       sourceDueAt,
       localAssigneeId: assignees.length ? localAssigneeId : null,
@@ -220,7 +223,20 @@ export async function syncConnector(
     const signal = AbortSignal.timeout(120000)
     const remote = await client.connect(source.remote, token, signal)
     if (remote.id !== source.remoteId) throw new SyncError('The remote project identity changed.')
-    const items = await client.fetch(remote, token, signal)
+    const known = source.assignedToMe
+      ? db
+          .select({ id: externalReference.externalId })
+          .from(externalReference)
+          .where(
+            and(
+              eq(externalReference.workspaceId, workspaceId),
+              eq(externalReference.connectorId, id),
+            ),
+          )
+          .all()
+          .map((row) => row.id)
+      : undefined
+    const items = await client.fetch(remote, token, signal, known && { known })
     db.transaction((tx) => {
       if (!tx.select({ id: connector.id }).from(connector).where(active).get()) return
       reconcile(tx, grant(), source, items, now)

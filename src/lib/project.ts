@@ -123,6 +123,7 @@ export const projectCommand = z.discriminatedUnion('action', [
     fields: issueFields.extend({ statusId: id.optional() }),
   }),
   update,
+  z.strictObject({ action: z.literal('deleteIssue'), projectId: id, issueId: id }),
   z.strictObject({
     action: z.literal('status'),
     projectId: id,

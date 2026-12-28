@@ -12,7 +12,7 @@ import { connectors } from './connectors'
 import { syncConnector } from './sync'
 import { pollConnectors } from '../jobs/connectors'
 import { githubHook } from '../connectors/hook'
-import { connector, externalReference, reminder } from '../db/schema'
+import { activity, connector, externalReference, reminder, wikiLink } from '../db/schema'
 
 afterEach(() => vi.unstubAllGlobals())
 const sample = {
@@ -301,6 +301,169 @@ test('Azure processes map work item states and allow custom mappings without los
     mapping: { ...settings.mapping, Verified: 'Done' },
   })
   expect(await current()).toBe('Done')
+})
+
+const me = 'owner@example.org'
+const colleague = 'colleague@example.org'
+// A connector for own work items only. The source has one of them and one of a colleague.
+async function setupMine() {
+  const base = await setup()
+  const { ctx, workspaceId, projectId, add, view } = base
+  const assigned: Record<number, string> = { 21: me, 22: colleague }
+  const fetch = vi.fn(async (url: URL, init: { body: string }) => {
+    if (url.pathname.endsWith('/wiql')) {
+      const { query } = JSON.parse(init.body)
+      const known = /IN \(([^)]*)\)/.exec(query)?.[1].split(', ')
+      const ids = Object.keys(assigned).filter((id) =>
+        query.includes('@Me') ? assigned[Number(id)] === me : !known || known.includes(id),
+      )
+      return Response.json({ workItems: ids.map((id) => ({ id: Number(id) })) })
+    }
+    if (url.pathname.endsWith('/workitemsbatch'))
+      return Response.json({
+        value: JSON.parse(init.body).ids.map((id: number) => ({
+          id,
+          fields: {
+            'System.Title': 'Item ' + id,
+            'System.TeamProject': 'repo',
+            'System.State': 'Active',
+            'System.Description': '[[Design]]',
+            'System.AssignedTo': { displayName: assigned[id], uniqueName: assigned[id] },
+          },
+          multilineFieldsFormat: { 'System.Description': 'Markdown' },
+        })),
+      })
+    return Response.json({ name: 'repo', id: '8847d451-4ed8-4430-b031-6cb3a02c27a2' })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const settings = {
+    webhook: false,
+    process: 'Agile',
+    mapping: azureMappings.Agile,
+    intervalMinutes: 5,
+  } as const
+  const result = await connectors(ctx, {
+    ...add,
+    ...settings,
+    provider: 'azure',
+    assignedToMe: true,
+  })
+  const id = result.changedId!
+  expect(result.entries.find((row) => row.id === id)).toMatchObject({
+    assignedToMe: true,
+    lastError: null,
+  })
+  const azure = async () =>
+    (await view()).issues
+      .filter((item) => item.external?.provider === 'azure')
+      .sort((a, b) => a.external!.number - b.external!.number)
+  const issueId = (await azure())[0].id
+  return {
+    ...base,
+    assigned,
+    fetch,
+    azure,
+    issueId,
+    edit: { ...settings, action: 'edit', workspaceId, id } as const,
+    remove: { action: 'deleteIssue', projectId, issueId } as const,
+    sync: () => connectors(ctx, { action: 'sync', workspaceId, id }),
+  }
+}
+
+test('only my work items limits the import while imported issues follow a new assignee', async () => {
+  const { ctx, guest, entry, assigned, azure, edit, sync } = await setupMine()
+  const owner = (await accountView(ctx)).account!.id
+  expect(await azure()).toMatchObject([
+    { title: 'Item 21', assigneeId: owner, external: { handedOver: false } },
+  ])
+  assigned[21] = colleague
+  await sync()
+  expect(await azure()).toMatchObject([
+    {
+      title: 'Item 21',
+      assigneeId: null,
+      external: { missing: false, handedOver: true, assignees: [colleague] },
+    },
+  ])
+  await expect(connectors(guest, { ...edit, assignedToMe: false })).rejects.toThrow(WorkspaceError)
+  // Leaving the option out keeps it.
+  await connectors(ctx, edit)
+  expect(await azure()).toHaveLength(1)
+  await connectors(ctx, { ...edit, assignedToMe: false })
+  expect(await azure()).toMatchObject([
+    { external: { handedOver: false } },
+    { external: { handedOver: false } },
+  ])
+  await expect(
+    connectors(ctx, { ...edit, id: entry.id, mapping: githubMapping, assignedToMe: true }),
+  ).rejects.toThrow('available for Azure DevOps')
+})
+
+test('an issue that someone else took over can be deleted and returns when it is assigned back', async () => {
+  const { ctx, workspaceId, projectId, assigned, azure, issueId, remove, sync } = await setupMine()
+  await expect(projectAction(ctx, workspaceId, remove)).rejects.toThrow('took over')
+  assigned[21] = colleague
+  await sync()
+  const body = 'See [[Design]]'
+  await projectAction(ctx, workspaceId, { action: 'comment', projectId, issueId, body })
+  expect(ctx.db.select().from(wikiLink).all()).toHaveLength(2)
+  await projectAction(ctx, workspaceId, remove)
+  expect(ctx.db.select().from(wikiLink).all()).toEqual([])
+  const log = ctx.db.select().from(activity).where(eq(activity.action, 'deleteIssue')).all()
+  expect(log).toMatchObject([
+    { workspaceId, issueId: null, entityId: issueId, source: 'ui', before: { title: 'Item 21' } },
+  ])
+  await sync()
+  expect(await azure()).toEqual([])
+  assigned[21] = me
+  await sync()
+  expect(await azure()).toMatchObject([{ title: 'Item 21', external: { handedOver: false } }])
+})
+
+test('an issue deleted during a sync is not imported again by that sync', async () => {
+  const { ctx, workspaceId, assigned, fetch, azure, remove, sync } = await setupMine()
+  assigned[21] = colleague
+  await sync()
+  const respond = fetch.getMockImplementation()!
+  let release!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let loading = false
+  fetch.mockImplementation(async (url, init) => {
+    if (url.pathname.endsWith('/workitemsbatch')) {
+      loading = true
+      await waiting
+    }
+    return respond(url, init)
+  })
+  const pending = sync()
+  await vi.waitFor(() => expect(loading).toBe(true))
+  await projectAction(ctx, workspaceId, remove)
+  release()
+  expect((await pending).entries.every((row) => !row.lastError)).toBe(true)
+  expect(await azure()).toEqual([])
+})
+
+test('only managers of the workspace can delete an issue that someone else took over', async () => {
+  const { ctx, guest, workspaceId, other, assigned, azure, remove, sync } = await setupMine()
+  assigned[21] = colleague
+  await sync()
+  await expect(projectAction(guest, workspaceId, remove)).rejects.toThrow(WorkspaceError)
+  // The guest owns the other workspace, but the issue is not part of it.
+  await expect(projectAction(guest, other, remove)).rejects.toThrow('took over')
+  const { link } = await workspaceAction(ctx, {
+    action: 'invite',
+    workspaceId,
+    email: 'member@example.org',
+    role: 'member',
+  })
+  await workspaceAction(guest, {
+    action: 'accept',
+    ...inviteSchema.parse(Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))),
+  })
+  await expect(projectAction(guest, workspaceId, remove)).rejects.toThrow('owners and admins')
+  expect(await azure()).toHaveLength(1)
 })
 
 test('assignments stay workspace scoped and source values cannot be overwritten by local edits', async () => {

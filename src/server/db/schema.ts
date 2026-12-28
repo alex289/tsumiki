@@ -871,6 +871,7 @@ export const connector = sqliteTable(
       .notNull()
       .default([]),
     mapping: text('mapping', { mode: 'json' }).$type<Mapping>().notNull(),
+    assignedToMe: integer('assigned_to_me', { mode: 'boolean' }).notNull().default(false),
     intervalMinutes: integer('interval_minutes').notNull(),
     token: text('token'),
     webhookSecret: text('webhook_secret'),
@@ -907,6 +908,8 @@ export const externalReference = sqliteTable(
     localDueDate: text('local_due_date'),
     lastSyncAt: timestamp('last_sync_at').notNull(),
     missing: integer('missing', { mode: 'boolean' }).notNull().default(false),
+    // The connector no longer selects this item and only follows it because it was imported.
+    handedOver: integer('handed_over', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [
     uniqueIndex('external_source').on(t.workspaceId, t.connectorId, t.externalId),

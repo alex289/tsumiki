@@ -289,7 +289,11 @@ function ConnectorCard({
           )}
           {active && (
             <>
-              <dl className="grid gap-3 text-[13px] sm:grid-cols-3">
+              <dl
+                className={
+                  'grid gap-3 text-[13px] ' + (github ? 'sm:grid-cols-3' : 'sm:grid-cols-2')
+                }
+              >
                 {Object.entries({
                   Polling:
                     'Every ' +
@@ -297,7 +301,10 @@ function ConnectorCard({
                     (entry.intervalMinutes === 1 ? ' minute' : ' minutes'),
                   ...(github
                     ? { Webhook: entry.webhook ? 'Enabled' : 'Off' }
-                    : { Process: entry.process }),
+                    : {
+                        Process: entry.process,
+                        'Work items': entry.assignedToMe ? 'Assigned to me' : 'All',
+                      }),
                   Access: 'Personal access token',
                 }).map(([field, value]) => (
                   <div className="rounded-lg bg-muted p-3" key={field}>
@@ -372,7 +379,7 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
           void run({
             ...source,
             ...(token ? { token } : {}),
-            ...(!github ? { process } : {}),
+            ...(!github ? { process, assignedToMe: form.has('assignedToMe') } : {}),
             identities,
             mapping,
             webhook: form.has('webhook'),
@@ -462,30 +469,46 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
             )}
           </>
         ) : (
-          <div className="grid gap-1.5">
-            <Label htmlFor="connector-process">Process template</Label>
-            <Select
-              value={process}
-              items={processItems}
-              onValueChange={(value) => {
-                if (!value) return
-                const preset = value as Process
-                setProcess(preset)
-                setMapping(azureMappings[preset])
-              }}
-            >
-              <SelectTrigger id="connector-process" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {processItems.map((p) => (
-                  <SelectItem key={p.value} value={p.value}>
-                    {p.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <>
+            <div className="grid gap-1.5">
+              <Label className="cursor-pointer font-normal">
+                <Checkbox
+                  name="assignedToMe"
+                  defaultChecked={entry?.assignedToMe}
+                  aria-describedby="connector-assigned"
+                />
+                Only sync work items assigned to me
+              </Label>
+              <p id="connector-assigned" className="text-xs text-subtle">
+                “Me” is the owner of the access token. Issues that are already imported keep
+                syncing.
+              </p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="connector-process">Process template</Label>
+              <Select
+                value={process}
+                items={processItems}
+                onValueChange={(value) => {
+                  if (!value) return
+                  const preset = value as Process
+                  setProcess(preset)
+                  setMapping(azureMappings[preset])
+                }}
+              >
+                <SelectTrigger id="connector-process" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {processItems.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </>
         )}
         <fieldset className="grid gap-2">
           <legend className="mb-1 font-medium">Assignee mapping</legend>

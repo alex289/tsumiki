@@ -25,6 +25,7 @@ const identityMapping = z.strictObject({
 })
 export type IdentityMapping = z.infer<typeof identityMapping>
 const settings = {
+  assignedToMe: z.boolean().optional(),
   identities: z.array(identityMapping).optional(),
   intervalMinutes: z.int().min(1).max(1440),
   mapping,
