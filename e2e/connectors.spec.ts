@@ -16,6 +16,8 @@ test('manage a source, edit local work and reconnect without duplicating an issu
   await expect(page.getByRole('region', { name: 'Todo' })).toBeVisible()
   const board = page.url()
   await page.goto('/settings/integrations')
+  for (const label of ['GitHub connector', 'Azure DevOps connector'])
+    await expect(page.getByRole('article', { name: label }).locator('svg').first()).toBeVisible()
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
   await click('Connect Azure DevOps')
   await choose(page, modal.getByRole('combobox', { name: 'Process template' }), 'Scrum')
