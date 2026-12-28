@@ -353,6 +353,7 @@ export function Navigation({ account, sidebar }: { account: Account; sidebar: Si
       const project = shell?.projects[Number(key) - 1]
       if (key === 'i') run = () => void navigate({ to: '/inbox' })
       else if (key === 'w') run = () => void navigate({ to: '/' })
+      else if (key === 's') run = () => void navigate({ to: '/stats' })
       else if (project) run = () => void switchProject(project.id)
     } else if (key === 'g') run = () => void (sequence.current = event.timeStamp)
     else if (key === 'c') run = () => createHere()

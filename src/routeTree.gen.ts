@@ -18,6 +18,7 @@ import { Route as IssuesRouteImport } from './routes/issues'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MyIssuesRouteImport } from './routes/my-issues'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StatsRouteImport } from './routes/stats'
 import { Route as TodosRouteImport } from './routes/todos'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as ApiCalendarDoticsRouteImport } from './routes/api/calendar[.]ics'
@@ -71,6 +72,11 @@ const MyIssuesRoute = MyIssuesRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StatsRoute = StatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TodosRoute = TodosRouteImport.update({
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
+  '/stats': typeof StatsRoute
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/calendar.ics': typeof ApiCalendarDoticsRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
+  '/stats': typeof StatsRoute
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/calendar.ics': typeof ApiCalendarDoticsRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/my-issues': typeof MyIssuesRoute
   '/settings': typeof SettingsRoute
+  '/stats': typeof StatsRoute
   '/todos': typeof TodosRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/calendar.ics': typeof ApiCalendarDoticsRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/my-issues'
     | '/settings'
+    | '/stats'
     | '/todos'
     | '/.well-known/$'
     | '/api/calendar.ics'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/my-issues'
     | '/settings'
+    | '/stats'
     | '/todos'
     | '/.well-known/$'
     | '/api/calendar.ics'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/my-issues'
     | '/settings'
+    | '/stats'
     | '/todos'
     | '/.well-known/$'
     | '/api/calendar.ics'
@@ -253,6 +265,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   MyIssuesRoute: typeof MyIssuesRoute
   SettingsRoute: typeof SettingsRoute
+  StatsRoute: typeof StatsRoute
   TodosRoute: typeof TodosRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiCalendarDoticsRoute: typeof ApiCalendarDoticsRoute
@@ -327,6 +340,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stats': {
+      id: '/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof StatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/todos': {
@@ -405,6 +425,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   MyIssuesRoute: MyIssuesRoute,
   SettingsRoute: SettingsRoute,
+  StatsRoute: StatsRoute,
   TodosRoute: TodosRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiCalendarDoticsRoute: ApiCalendarDoticsRoute,

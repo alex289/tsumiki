@@ -10,6 +10,7 @@ const groups = [
       ['Alt T', 'New todo'],
       ['G I', 'Go to inbox'],
       ['G W', 'Go to My work'],
+      ['G S', 'Go to statistics'],
       ['G 1–9', 'Go to a project'],
       ['Ctrl / ⌘ B', 'Toggle sidebar'],
       ['⇧ D', 'Toggle dark mode'],

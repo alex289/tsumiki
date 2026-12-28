@@ -40,6 +40,7 @@ Tsumiki is a workspace, not a website. Two rules come before any single componen
 - Due dates and absolute reminders use a date field with a calendar popover. Dates can also be typed as `YYYY-MM-DD`. Arrow down opens the calendar.
 - Times can be typed as `HH:MM` or four digits. The clock icon or arrow down opens the hour and minute picker, "Set" applies it.
 - "Create workspace" is only in the workspace menu and opens a dialog. Cancelling keeps the current page.
+- "Statistics" is reached from the workspace menu, the command palette or `G S`, rather than taking permanent space in the sidebar or project headers. It uses shadcn/ui charts (`src/components/ui/chart.tsx`) and cards in a container-query grid with project and range filters in the page header.
 - Workspaces are renamed under "Settings" → "Workspace", projects under "Project settings" in the project header, next to the statuses.
 
 ### Keyboard shortcuts

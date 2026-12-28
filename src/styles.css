@@ -21,6 +21,11 @@
   --card: #ffffff;
   --tint: #ececfb;
   --well: #f5f5f7;
+  --chart-1: #5b5bd6;
+  --chart-2: #0d9488;
+  --chart-3: #d97706;
+  --chart-4: #7c3aed;
+  --chart-5: #e11d48;
 }
 
 .dark {
@@ -40,6 +45,11 @@
   --card: #151518;
   --tint: #17172e;
   --well: #101013;
+  --chart-1: #818cf8;
+  --chart-2: #2dd4bf;
+  --chart-3: #fbbf24;
+  --chart-4: #a78bfa;
+  --chart-5: #fb7185;
 }
 
 @theme inline {
@@ -75,6 +85,11 @@
   --color-review: var(--color-brand);
   --color-done: #16a34a;
   --color-destructive: var(--destructive);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
