@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { externalLabel, stateName, type Mapping } from '../../lib/connectors'
+import { categories } from '../../lib/project'
 
+// A source status with a known category. It takes precedence over the mapping of the plain state.
+const sourceStatus = z.object({ name: z.string(), category: z.enum(categories) })
+type SourceStatus = z.infer<typeof sourceStatus>
 export const externalItem = z.object({
   externalId: z.string().min(1),
   number: z.number().int().positive(),
@@ -8,6 +12,7 @@ export const externalItem = z.object({
   title: z.string().trim().min(1),
   body: z.string(),
   state: stateName,
+  status: sourceStatus.optional(),
   labels: z.array(externalLabel),
   assignees: z
     .array(
@@ -29,15 +34,22 @@ export type Connector = {
   fetch: (remote: Remote, token: string, signal: AbortSignal) => Promise<ExternalItem[]>
 }
 export class SyncError extends Error {}
+// "In review" and "Review" name the same column.
+const columnName = (name: string) => name.trim().toLowerCase().replace(/^in /, '')
 export function mappedStatus(
   states: Mapping,
   state: string,
-  statuses: ReadonlyArray<{ id: string; category: string; position: number }>,
+  statuses: ReadonlyArray<{ id: string; name: string; category: string; position: number }>,
+  source?: SourceStatus,
 ) {
-  if (!Object.hasOwn(states, state)) throw new SyncError('Map all source states before syncing.')
-  const status = statuses
-    .filter((s) => s.category === states[state])
-    .sort((a, b) => a.position - b.position)[0]
+  if (!source && !Object.hasOwn(states, state))
+    throw new SyncError('Map all source states before syncing.')
+  const category = source?.category ?? states[state]
+  const columns = statuses
+    .filter((s) => s.category === category)
+    .sort((a, b) => a.position - b.position)
+  const status =
+    (source && columns.find((s) => columnName(s.name) === columnName(source.name))) ?? columns[0]
   if (!status) throw new SyncError('No matching status in the target project.')
   return status.id
 }

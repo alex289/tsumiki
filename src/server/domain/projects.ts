@@ -291,7 +291,7 @@ function applyCommand(tx: Tx, grant: ProjectAccess, command: Command) {
           .get()
       )
         throw new WorkspaceError(
-          'Change the connector mapping before moving this status to another category.',
+          'Synced issues use this status. Move them at the source or change the connector mapping first.',
         )
       tx.update(status)
         .set({ name, color, category })

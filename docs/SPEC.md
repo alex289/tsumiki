@@ -196,7 +196,7 @@ Sync runs only from GitHub and Azure DevOps into Tsumiki. Fields owned by the so
 | Field | Owner | Editable in Tsumiki |
 | --- | --- | --- |
 | Title, description | Source | No |
-| Open/closed or DevOps state | Source, mapped to a status category | No |
+| GitHub status, open/closed or DevOps state | Source, mapped to a status category | No |
 | Labels/tags from the source | Source | No |
 | Assignee and due date | Source, if present | Only without a source value |
 | Priority, effort | Tsumiki | Yes |
@@ -205,7 +205,7 @@ Sync runs only from GitHub and Azure DevOps into Tsumiki. Fields owned by the so
 - **Scope:** A connector binds one repository or DevOps project to one Tsumiki project. GitHub.com and Azure DevOps Services are supported. Owners and admins manage connectors.
 - **Auth:** personal access tokens, encrypted at rest.
 - **Updates:** polling every five minutes by default, with optional GitHub webhooks for publicly reachable instances.
-- **Status mapping:** GitHub `open` maps to Todo and `closed` to Done by default. Azure DevOps states depend on the process template, so each connector has a mapping table.
+- **Status mapping:** GitHub issue statuses map to fixed categories: Draft and Backlog to Backlog, Todo to Todo, In progress and In review to In Progress, Done to Done, Not planned and Duplicate to Cancelled. Within the category, a column with the same name is used (`In review` also matches `Review`), otherwise the first one. For issues without a GitHub status, `open` maps to Todo and `closed` to Done by default, and both can be changed per connector. Azure DevOps states depend on the process template, so each connector has a mapping table.
 - **Import:** New issues and work items are imported only while open. Imported entries keep following the source when it closes.
 - **Interruptions:** If a connector is disconnected or an entry disappears, the issue and local changes stay and are marked as no longer synced. Reconnecting matches entries by external ID.
 - **Assignees:** Owners and admins can map GitHub logins and Azure identities to members. Manual mappings take precedence over an exact email match. The first match is assigned, other and unknown names stay visible.
