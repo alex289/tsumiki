@@ -66,6 +66,8 @@ function line(tx: Tx, n: Notice) {
       return 'Reminder'
     case 'overdue':
       return 'Overdue'
+    case 'snooze':
+      return 'Snooze ended'
     case 'assigned':
       return actor + ' assigned you'
     case 'mention':
@@ -196,7 +198,11 @@ export function notify(tx: Tx, n: Notice) {
       events,
       at: n.createdAt,
       immediate:
-        group === 'reminder' || group === 'overdue' || group === 'invitation' || !n.issueId,
+        group === 'reminder' ||
+        group === 'overdue' ||
+        group === 'snooze' ||
+        group === 'invitation' ||
+        !n.issueId,
     })
   }
   return true
@@ -260,11 +266,19 @@ const pushPriority: Record<Kind, number> = {
   assigned: 3,
   mention: 4,
   invitation: 5,
-  overdue: 6,
-  reminder: 7,
+  snooze: 6,
+  overdue: 7,
+  reminder: 8,
 }
 
-const renotifyKinds = new Set<Kind>(['reminder', 'overdue', 'invitation', 'mention', 'assigned'])
+const renotifyKinds = new Set<Kind>([
+  'reminder',
+  'overdue',
+  'snooze',
+  'invitation',
+  'mention',
+  'assigned',
+])
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -352,12 +366,14 @@ function enqueuePush(
   let tag: string | null
   if (kind === 'reminder') tag = 'reminder:' + (n.issueId ?? notificationId ?? randomUUID())
   else if (kind === 'overdue') tag = 'overdue:' + (n.issueId ?? notificationId ?? randomUUID())
+  else if (kind === 'snooze') tag = 'snooze:' + (n.issueId ?? notificationId ?? randomUUID())
   else if (kind === 'invitation') tag = 'invitation:' + (notificationId ?? randomUUID())
   else if (n.issueId) tag = 'issue:' + n.issueId
   else if (n.docId) tag = 'doc:' + n.docId
   else tag = notificationId
 
-  const urgency: PushUrgency = kind === 'reminder' || kind === 'overdue' ? 'high' : 'normal'
+  const urgency: PushUrgency =
+    kind === 'reminder' || kind === 'overdue' || kind === 'snooze' ? 'high' : 'normal'
   const renotify = renotifyKinds.has(kind)
   for (const sub of subs) {
     const existingRows = tag
@@ -501,6 +517,12 @@ export function summarize(tx: Tx, { workspaceId, action, before, after }: Change
   if ('title' in after) return 'renamed it to “' + after.title + '”'
   if ('priority' in after) return 'changed the priority to ' + after.priority
   if ('dueDate' in after || 'dueAt' in after) return 'changed the due date'
+  if ('snooze' in after)
+    return after.snooze === 'indefinite'
+      ? 'snoozed it indefinitely'
+      : after.snooze
+        ? 'snoozed it'
+        : 'unsnoozed it'
   if ('labelIds' in after) return 'changed the labels'
   if ('effort' in after) return 'changed the effort to ' + (after.effort ?? 'none')
   if ('body' in after) return 'edited the description'

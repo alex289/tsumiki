@@ -306,6 +306,9 @@ export const issue = sqliteTable(
     nextTodoId: text('next_todo_id'),
     dueDate: text('due_date'),
     dueAt: timestamp('due_at'),
+    snoozedAt: timestamp('snoozed_at'),
+    snoozedUntil: timestamp('snoozed_until'),
+    snoozedBy: text('snoozed_by').references(() => user.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     body: text('body').notNull(),
     statusId: text('status_id').references(() => status.id),
@@ -321,6 +324,9 @@ export const issue = sqliteTable(
   },
   (t) => [
     index('workspace_todos').on(t.workspaceId, t.projectId, t.completedAt),
+    index('pending_snoozes')
+      .on(t.workspaceId, t.snoozedUntil)
+      .where(sql`${t.snoozedAt} is not null and ${t.snoozedUntil} is not null`),
     uniqueIndex('issue_key').on(t.workspaceId, t.key),
     uniqueIndex('issue_rank').on(t.workspaceId, t.projectId, t.statusId, t.rank),
   ],

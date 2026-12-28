@@ -73,7 +73,15 @@ test('suggests matching tokens until one is complete', () => {
 
 test('work is grouped by ownership first and then by urgency', () => {
   const now = new Date('2026-12-23T12:00:00Z')
-  const item = { dueAt: null, dueDate: null, completedAt: null, mine: true, assigneeId: 'u1' }
+  const item = {
+    dueAt: null,
+    dueDate: null,
+    snoozedAt: null,
+    snoozedUntil: null,
+    completedAt: null,
+    mine: true,
+    assigneeId: 'u1',
+  }
   const group = (change: object, started = false) =>
     workGroup({ ...item, ...change }, started, now, 'Europe/Berlin')
   expect(group({ dueDate: '2026-12-22' })).toBe('Overdue')
@@ -83,6 +91,25 @@ test('work is grouped by ownership first and then by urgency', () => {
   expect(group({ mine: false, assigneeId: null, dueDate: '2026-12-22' })).toBe('Unassigned todos')
   expect(group({ mine: false, assigneeId: 'u2' })).toBe('Assigned to others')
   expect(group({ completedAt: now })).toBe('Completed')
+  expect(group({ dueDate: '2026-12-22', snoozedAt: now, snoozedUntil: null })).toBe('Snoozed')
+  expect(
+    group({
+      dueDate: '2026-12-22',
+      snoozedAt: now,
+      snoozedUntil: new Date('2026-12-24T08:00:00Z'),
+    }),
+  ).toBe('Snoozed')
+  expect(
+    group({
+      dueDate: '2026-12-22',
+      snoozedAt: new Date('2026-12-23T10:00:00Z'),
+      snoozedUntil: new Date('2026-12-23T11:00:00Z'),
+    }),
+  ).toBe('Overdue')
+  expect(group({ completedAt: now, snoozedAt: now, snoozedUntil: null })).toBe('Completed')
+  expect(group({ mine: false, assigneeId: 'u2', snoozedAt: now, snoozedUntil: null })).toBe(
+    'Assigned to others',
+  )
   const timed = { dueAt: new Date('2026-12-23T08:00:00Z'), dueDate: null }
   const day = { dueAt: null, dueDate: '2026-12-23' }
   const none = { dueAt: null, dueDate: null }

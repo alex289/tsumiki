@@ -4,6 +4,7 @@ import {
   CircleDot,
   CircleUserRound,
   FolderInput,
+  Moon,
   SignalHigh,
   Tag,
   X,
@@ -35,6 +36,7 @@ export function SelectionBar() {
     ['assignee', 'Assignee', CircleUserRound, false],
     ['priority', 'Priority', SignalHigh, false],
     ['due', 'Due date', CalendarDays, false],
+    ['snooze', 'Snooze', Moon, false],
     ['labels', 'Labels', Tag, projects.size > 1 && 'Select items of one project'],
     ...(todos && shell?.projects.length
       ? ([['project', 'Move', FolderInput, false]] as [Field, string, LucideIcon, false][])

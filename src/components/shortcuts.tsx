@@ -28,6 +28,7 @@ const groups = [
       ['S', 'Change status'],
       ['A', 'Assign'],
       ['D', 'Set due date'],
+      ['H', 'Snooze'],
       ['P', 'Set priority'],
       ['L', 'Set labels'],
       ['M', 'Move todo to a project'],

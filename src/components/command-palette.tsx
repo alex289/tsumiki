@@ -13,6 +13,7 @@ import {
   Inbox,
   ListFilter,
   MessageSquare,
+  Moon,
   PanelLeft,
   Plus,
   Search,
@@ -57,6 +58,7 @@ const fields: { field: keyof typeof fieldKeys; label: string; icon: LucideIcon }
   { field: 'status', label: 'Change status…', icon: CircleDot },
   { field: 'assignee', label: 'Assign to…', icon: CircleUserRound },
   { field: 'due', label: 'Set due date…', icon: CalendarDays },
+  { field: 'snooze', label: 'Snooze…', icon: Moon },
   { field: 'priority', label: 'Set priority…', icon: SignalHigh },
   { field: 'project', label: 'Move to project…', icon: FolderInput },
 ]

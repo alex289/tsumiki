@@ -1,10 +1,13 @@
 import { z } from 'zod'
 import { id, priorities } from './project'
+export const snoozeFilters = ['', 'all', 'only'] as const
+export type SnoozeFilter = (typeof snoozeFilters)[number]
 export const filters = z.strictObject({
   status: z.string().max(128),
   label: z.string().max(128),
   priority: z.enum(['', ...priorities]),
   assignee: z.string().max(128),
+  snoozed: z.enum(snoozeFilters).optional(),
 })
 export type Filters = z.infer<typeof filters>
 const scope = { workspaceId: id, projectId: id }

@@ -1,4 +1,5 @@
 import { todoGroup, type Due } from './dates.ts'
+import { isSnoozed, type SnoozeState } from './snooze.ts'
 
 export const workGroups = [
   'Overdue',
@@ -8,16 +9,20 @@ export const workGroups = [
   'Later',
   'No date',
   'Unassigned todos',
+  'Snoozed',
   'Assigned to others',
   'Completed',
 ] as const
 
-type Work = Due & { completedAt: Date | null; mine: boolean; assigneeId: string | null }
+type Work = Due &
+  SnoozeState & { completedAt: Date | null; mine: boolean; assigneeId: string | null }
 
 // Work someone has started stays near the top even without a deadline.
 export function workGroup(item: Work, started: boolean, now: Date, zone: string) {
   if (item.completedAt) return 'Completed'
-  if (!item.mine) return item.assigneeId ? 'Assigned to others' : 'Unassigned todos'
+  if (!item.mine && item.assigneeId) return 'Assigned to others'
+  if (isSnoozed(item, now)) return 'Snoozed'
+  if (!item.mine) return 'Unassigned todos'
   const group = todoGroup(item, now, zone)
   return group === 'No date' && started ? 'In progress' : group
 }
