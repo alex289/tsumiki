@@ -90,6 +90,7 @@ test('only my items asks for the token owner and follows known items in groups',
   })
   const items = await azure.fetch(remote, 'pat', signal, { known })
   expect(items.map((item) => item.externalId)).toEqual(['1', '300', '3', '202'])
+  expect(items.map((item) => item.handedOver)).toEqual([false, false, true, true])
   expect(queries).toHaveLength(3)
   expect(queries[0]).toContain('[System.TeamProject] = @project')
   expect(queries[0]).toContain('AND [System.AssignedTo] = @Me ORDER BY')

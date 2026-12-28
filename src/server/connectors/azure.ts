@@ -71,6 +71,7 @@ function convert(
   root: string,
   { id, fields, multilineFieldsFormat }: z.infer<typeof workItem>,
   limit: number,
+  handedOver: boolean,
 ) {
   const person = fields['System.AssignedTo']
   const identity =
@@ -95,6 +96,7 @@ function convert(
     assignees:
       identity && name ? [{ identity, name, email: z.email().safeParse(identity).data }] : [],
     dueAt: fields['Microsoft.VSTS.Scheduling.DueDate'] ?? null,
+    handedOver,
   })
 }
 export const azure: Connector = {
@@ -110,7 +112,7 @@ export const azure: Connector = {
     let slow = 0
     // WIQL has a result limit. Page by the immutable numeric ID and verify every batch
     // before reporting a complete snapshot, including previously imported closed items.
-    async function load(filter: string) {
+    async function load(filter: string, handedOver = false) {
       let cursor = 0
       while (true) {
         const query =
@@ -137,7 +139,7 @@ export const azure: Connector = {
           )
             throw new SyncError('Azure returned a different set of work items. Retry the sync.')
           const started = Date.now()
-          items.push(convert(root, row, slow > 5000 ? 50 : 250))
+          items.push(convert(root, row, slow > 5000 ? 50 : 250, handedOver))
           const elapsed = Date.now() - started
           if (elapsed > 20) {
             // Give other requests a turn, and spend less on a source full of such descriptions.
@@ -159,7 +161,7 @@ export const azure: Connector = {
     const loaded = new Set(items.map((item) => item.externalId))
     const rest = mine.known.filter((id) => !loaded.has(id))
     for (let i = 0; i < rest.length; i += 200)
-      await load(' AND [System.Id] IN (' + rest.slice(i, i + 200).join(', ') + ')')
+      await load(' AND [System.Id] IN (' + rest.slice(i, i + 200).join(', ') + ')', true)
     return items
   },
 }

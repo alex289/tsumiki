@@ -27,9 +27,9 @@ function Source({ issue, page }: { issue: Issue; page?: boolean }) {
       !window.confirm(
         'Delete ' +
           issue.key +
-          ' with its comments and history? It will not be imported again. ' +
+          ' with its comments and history? It stays in ' +
           providerNames[external!.provider] +
-          ' is not changed.',
+          ' and is imported again if it is assigned back to the owner of the access token.',
       )
     )
       return
@@ -71,10 +71,10 @@ function Source({ issue, page }: { issue: Issue; page?: boolean }) {
         )}
         Last sync {external.lastSyncAt.toLocaleString('en-US', { timeZone: account.timeZone })}
       </p>
-      {view?.canManage && (
+      {external.handedOver && view?.canManage && (
         <Button variant="outline" size="sm" className="mt-2" disabled={busy} onClick={remove}>
           <Trash2 />
-          Delete and stop syncing
+          Delete issue
         </Button>
       )}
       {error && (

@@ -13,14 +13,7 @@ import { indexLinks } from './wiki'
 import { publishChange } from './events'
 
 type Source = typeof connector.$inferSelect
-function reconcile(
-  tx: Tx,
-  grant: ProjectAccess,
-  source: Source,
-  ignored: string[],
-  items: ExternalItem[],
-  now: Date,
-) {
+function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: ExternalItem[], now: Date) {
   const { workspaceId } = grant
   const { projectId, provider, id: connectorId, mapping } = source
   const origin = { source: 'connector', clientName: providerNames[provider] } as const
@@ -58,12 +51,14 @@ function reconcile(
     .where(scope)
     .all()
   const known = new Map(previous.map((row) => [row.ref.externalId, row]))
-  const seen = new Set(ignored)
+  const seen = new Set<string>()
   for (const item of items) {
     const { externalId, title, body, labels, state, url, number } = item
     if (seen.has(externalId)) continue
     seen.add(externalId)
     const prior = known.get(externalId)
+    // Deleted here while the source was loading.
+    if (!prior && item.handedOver) continue
     const statusId = mappedStatus(mapping, state, statuses, item.status)
     if (
       !prior &&
@@ -107,6 +102,7 @@ function reconcile(
       number,
       lastSyncAt: now,
       missing: false,
+      handedOver: item.handedOver,
       assignees,
       sourceDueAt,
       localAssigneeId: assignees.length ? localAssigneeId : null,
@@ -242,10 +238,8 @@ export async function syncConnector(
       : undefined
     const items = await client.fetch(remote, token, signal, known && { known })
     db.transaction((tx) => {
-      // Read again, because an issue may have been deleted while the source was loading.
-      const current = tx.select({ ignored: connector.ignored }).from(connector).where(active).get()
-      if (!current) return
-      reconcile(tx, grant(), source, current.ignored, items, now)
+      if (!tx.select({ id: connector.id }).from(connector).where(active).get()) return
+      reconcile(tx, grant(), source, items, now)
       tx.update(connector)
         .set({ ...release, lastError: null, lastSyncAt: now, remote: remote.name })
         .where(active)

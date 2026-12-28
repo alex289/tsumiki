@@ -59,7 +59,8 @@ globalThis.fetch = async (input, init) => {
     if (url.pathname === '/fixture/_apis/projects/web')
       return Response.json({ id: '8847d451-4ed8-4430-b031-6cb3a02c27a2', name: 'web' })
     if (url.pathname === '/fixture/web/_apis/wit/wiql')
-      return Response.json({ workItems: [{ id: 15 }] })
+      // Nothing is assigned to the owner of the token.
+      return Response.json({ workItems: init.body.includes('@Me') ? [] : [{ id: 15 }] })
     if (url.pathname === '/fixture/web/_apis/wit/workitemsbatch')
       return Response.json({
         value: [

@@ -24,6 +24,8 @@ export const externalItem = z.object({
     )
     .default([]),
   dueAt: z.iso.datetime({ offset: true }).nullable().default(null),
+  // Only loaded because it was imported before. Someone else is assigned by now.
+  handedOver: z.boolean().default(false),
 })
 export type ExternalItem = z.infer<typeof externalItem>
 export type Remote = { name: string; id: string }
