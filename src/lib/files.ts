@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { id } from './project.ts'
 
-// SVG is missing on purpose. It can contain scripts.
+// SVG is missing on purpose. It can contain scripts. The browser turns SVG icons into WebP or PNG.
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 export type ImageType = (typeof imageTypes)[number]
 export const iconLimit = 512 * 1024

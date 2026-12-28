@@ -84,7 +84,7 @@ Everything belongs to a workspace. Permissions apply per workspace, and private 
 - **Personal workspace:** created automatically on registration and visible only to that user. Without an uploaded icon, it shows the user's profile image or a person icon. Shared workspaces show the first two letters of their name.
 - **Shared workspaces:** for teams or joint projects. Sharing means inviting people into the workspace by link.
 - **Renaming:** Owners and admins can rename workspaces, including the personal one.
-- **Icons:** Owners and admins can upload an icon for a workspace and for each project, and remove it again. The browser crops it to a square of at most 256 px. Without one, projects show the first letter of their key.
+- **Icons:** Owners and admins can upload an icon for a workspace and for each project, and remove it again. The browser crops it to a square of at most 256 px. SVG files work too: the browser turns them into a WebP or PNG image, so the server never stores the SVG. Without one, projects show the first letter of their key.
 - **Moving projects:** A project can move from a personal to a shared workspace.
 - **Across workspaces:** My work and the inbox show entries from all of the user's workspaces. Only entries of the active workspace can be edited. Opening another entry switches to its workspace.
 
@@ -159,7 +159,7 @@ Diagrams are text, sketches are files. Both stay compatible with Obsidian.
 
 Uploaded files are stored in SQLite, so one backup contains everything. S3-compatible storage can follow without changing how files are used.
 
-- **Types:** PNG, JPEG, WebP and GIF, up to 10 MB and 64 megapixels per image. The server detects the type from the content. SVG is not accepted because it can contain scripts.
+- **Types:** PNG, JPEG, WebP and GIF, up to 10 MB and 64 megapixels per image. The server detects the type from the content. The server does not accept SVG because it can contain scripts. Icons can still be chosen as SVG, see [Workspaces and sharing](#workspaces-and-sharing).
 - **Access:** Only members of the workspace can load a file. Browsers ask again before they show a stored copy, so access ends with the membership or the session.
 - **Metadata:** The server removes metadata such as the place where a photo was taken. Only the orientation and the color profile stay. This also applies to PNG, JPEG, WebP and GIF images inside sketches.
 - **Storage limit:** The files and sketches of a workspace can take up 1 GB in total. Texts do not count. `TSUMIKI_WORKSPACE_STORAGE_MB` changes this for the instance. Uploads and imports beyond it are refused, existing files stay.
