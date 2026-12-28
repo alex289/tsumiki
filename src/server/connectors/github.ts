@@ -1,6 +1,18 @@
 import { z } from 'zod'
 import { type Connector, externalItem, type ExternalItem, SyncError } from './interface'
 import { upstream } from './http'
+import type { categories } from '../../lib/project'
+
+// GitHub's status categories. Issues without a status, or with a category added later,
+// fall back to the connector's open and closed mapping.
+const statusCategories = new Map<string, (typeof categories)[number]>([
+  ['backlog', 'Backlog'],
+  ['planned', 'Todo'],
+  ['started', 'In Progress'],
+  ['completed', 'Done'],
+  ['not_planned', 'Cancelled'],
+  ['duplicate', 'Cancelled'],
+])
 
 const name = z
   .string()
@@ -13,6 +25,8 @@ const issue = z.object({
   title: z.string(),
   body: z.string().nullable(),
   state: z.enum(['open', 'closed']),
+  // Issue statuses are a public preview, so a changed shape must not break the sync.
+  status: z.object({ name: z.string(), category: z.string() }).nullish().catch(null),
   assignees: z
     .array(z.object({ login: z.string().min(1), email: z.email().nullish() }))
     .default([]),
@@ -58,6 +72,7 @@ export const github: Connector = {
       const rows = page.parse(await response.json())
       for (const row of rows) {
         if ('pull_request' in row) continue
+        const category = row.status && statusCategories.get(row.status.category)
         items.push(
           externalItem.parse({
             externalId: String(row.id),
@@ -65,6 +80,7 @@ export const github: Connector = {
             title: row.title,
             body: row.body ?? '',
             state: row.state,
+            status: category ? { name: row.status!.name, category } : undefined,
             dueAt: row.milestone?.due_on ?? null,
             assignees: row.assignees.map((person) => ({
               name: person.login,

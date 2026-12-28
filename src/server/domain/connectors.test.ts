@@ -109,6 +109,22 @@ test('first import skips closed issues, a scheduled poll closes the same issue a
   expect(stored.token).not.toContain('example-pat')
   expect(stored.webhookSecret).not.toBe(webhookKey)
 })
+test('a changed GitHub status moves the issue, without one the open and closed mapping applies', async () => {
+  const { remote, sync, view } = await setup()
+  const [item] = remote.items as Array<(typeof remote.items)[number] & { status?: object }>
+  const column = async () => {
+    await sync()
+    const { issues, statuses } = await view()
+    return statuses.find((s) => s.id === issues[0].statusId)?.name
+  }
+  expect(await column()).toBe('Todo')
+  item.status = { id: 4, name: 'In progress', category: 'started' }
+  expect(await column()).toBe('In Progress')
+  item.status = { id: 8, name: 'In review', category: 'started' }
+  expect(await column()).toBe('Review')
+  delete item.status
+  expect(await column()).toBe('Todo')
+})
 test('failed reads keep imported data, missing and reconnected items retain their identity and local work', async () => {
   const { ctx, workspaceId, projectId, remote, sync, entry, view, add } = await setup()
   const id = (await view()).issues[0].id

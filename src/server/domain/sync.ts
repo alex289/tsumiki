@@ -57,7 +57,7 @@ function reconcile(tx: Tx, grant: ProjectAccess, source: Source, items: External
     if (seen.has(externalId)) continue
     seen.add(externalId)
     const prior = known.get(externalId)
-    const statusId = mappedStatus(mapping, state, statuses)
+    const statusId = mappedStatus(mapping, state, statuses, item.status)
     if (
       !prior &&
       (provider === 'github' ? state === 'closed' : ['Done', 'Cancelled'].includes(mapping[state]))

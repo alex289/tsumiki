@@ -292,7 +292,9 @@ function ConnectorCard({
                 ))}
               </dl>
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Status mapping</h4>
+                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">
+                  {github ? 'Fallback status mapping' : 'Status mapping'}
+                </h4>
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(entry.mapping).map(([state, category]) => (
                     <Badge
@@ -540,7 +542,14 @@ function ConnectorForm({ provider, entry, busy, error, close, run }: FormProps) 
           </Button>
         </fieldset>
         <fieldset className="grid gap-2">
-          <legend className="mb-2 font-medium">Status mapping</legend>
+          <legend className="mb-2 font-medium">
+            {github ? 'Fallback status mapping' : 'Status mapping'}
+          </legend>
+          {github && (
+            <p className="text-xs text-subtle">
+              GitHub issue statuses map automatically. This applies to issues without one.
+            </p>
+          )}
           {Object.entries(mapping).map(([key, category]) => (
             <div className="flex items-center gap-2" key={key}>
               <div className="grid min-w-0 flex-1 grid-cols-2 items-center gap-2">

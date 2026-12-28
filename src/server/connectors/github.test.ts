@@ -52,3 +52,26 @@ test('invalid repository paths and failed pages never return a partial snapshot 
   expect(fetch).not.toHaveBeenCalled()
   await expect(github.fetch(remote, 'test', signal)).rejects.toThrow(/^Access denied/)
 })
+test('GitHub statuses map to categories, unknown or malformed ones fall back to the state', async () => {
+  const statuses = [
+    { id: 4, name: 'In progress', category: 'started' },
+    { id: 6, name: 'Not planned', category: 'not_planned' },
+    { id: 9, name: 'Later', category: 'someday' },
+    'started',
+    null,
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json(statuses.map((status, i) => ({ ...sample, id: i + 1, number: i + 1, status }))),
+    ),
+  )
+  const items = await github.fetch(remote, 'test', signal)
+  expect(items.map((item) => item.status)).toEqual([
+    { name: 'In progress', category: 'In Progress' },
+    { name: 'Not planned', category: 'Cancelled' },
+    undefined,
+    undefined,
+    undefined,
+  ])
+})
