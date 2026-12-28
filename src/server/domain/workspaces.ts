@@ -82,7 +82,9 @@ export async function accountView({ auth, db, env, headers }: Context) {
       id: organization.id,
       name: organization.name,
       personalOwnerId: organization.personalOwnerId,
-      count: sql<number>`(select count(*) from member m where m.workspace_id = ${organization.id})`,
+      count: sql`(select count(*) from member m where m.workspace_id = ${organization.id})`.mapWith(
+        Number,
+      ),
       icon: file.id,
     })
     .from(member)

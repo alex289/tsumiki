@@ -1,7 +1,7 @@
 import { snoozeTime } from '../../lib/dates'
 import { enabled } from '../../lib/notifications'
 import type { BrowserNotificationEntry } from '../../lib/browser-notifications'
-import { and, asc, eq, gt, inArray, desc, isNull, count, sql, getTableColumns } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, desc, isNull, count, sql, getColumns } from 'drizzle-orm'
 import {
   doc,
   issue,
@@ -33,11 +33,7 @@ export function inboxView(db: Database, grant: ProjectAccess, include = false) {
     .where(and(scope, isNull(notification.readAt)))
     .get()!.value
   // The emailed invitation link is the proof of possession. Never expose it by matching an account email.
-  const {
-    invitationId: _invitation,
-    deliveryKey: _delivery,
-    ...fields
-  } = getTableColumns(notification)
+  const { invitationId: _invitation, deliveryKey: _delivery, ...fields } = getColumns(notification)
   const projectId = sql<string | null>`coalesce(${issue.projectId},${doc.projectId})`
   const entries = include
     ? db

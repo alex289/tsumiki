@@ -33,6 +33,7 @@ export async function readImage(source: Blob, limit = imageLimit) {
 }
 
 // Counts the files and sketches of a workspace. SQLite knows their sizes without reading them.
+// Drizzle returns raw integer expressions as bigint, so they need mapWith(Number).
 export function reserveStorage(
   tx: Tx,
   { TSUMIKI_WORKSPACE_STORAGE_MB: limit }: Context['env'],
@@ -40,13 +41,15 @@ export function reserveStorage(
   added: number,
 ) {
   const files = tx
-    .select({ size: sql<number>`coalesce(sum(length(${file.data})), 0)` })
+    .select({ size: sql`coalesce(sum(length(${file.data})), 0)`.mapWith(Number) })
     .from(file)
     .where(eq(file.workspaceId, workspaceId))
     .get()!.size
   const sketches = tx
     .select({
-      size: sql<number>`coalesce(sum(octet_length(${sketch.scene}) + octet_length(${sketch.svg})), 0)`,
+      size: sql`coalesce(sum(octet_length(${sketch.scene}) + octet_length(${sketch.svg})), 0)`.mapWith(
+        Number,
+      ),
     })
     .from(sketch)
     .where(eq(sketch.workspaceId, workspaceId))

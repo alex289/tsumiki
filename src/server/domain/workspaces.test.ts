@@ -41,6 +41,7 @@ test('two users share a workspace without exposing either personal workspace', a
   const shared = (await accountView(bob)).account!
   expect(shared.active.id).toBe(team.id)
   expect(shared.active.role).toBe('member')
+  expect(shared.workspaces.find((w) => w.id === team.id)?.count).toBe(2)
   expect(shared.members.map((m) => m.email).sort()).toEqual([
     'alice@example.org',
     'bob@example.org',
