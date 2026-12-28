@@ -191,7 +191,7 @@ test('add a Signal destination and send a test message through the gateway', asy
   }
 })
 
-test('integrations category rail filters views and hides admin-only sections from members', async ({
+test('integrations inspector closes on Escape and hides admin-only sections from members', async ({
   page,
   browser,
 }) => {
@@ -205,11 +205,8 @@ test('integrations category rail filters views and hides admin-only sections fro
   await expect(page.getByRole('button', { name: 'Switch workspace, Team Hub' })).toBeVisible()
 
   await page.goto('/settings/integrations')
-  const rail = page.getByRole('navigation', { name: 'Integration categories' })
-  await expect(rail.getByRole('button', { name: /Issue sync/ })).toBeVisible()
-  await rail.getByRole('button', { name: /Notifications/ }).click()
-  await expect(page.getByRole('region', { name: 'Shared channels' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Personal channels' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Issue sync' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Notification channels' })).toBeVisible()
   const inspector = page.getByRole('complementary', { name: 'Integration inspector' })
   await page.getByRole('button', { name: 'Add destination' }).click()
   await expect(inspector).toBeVisible()
@@ -228,12 +225,12 @@ test('integrations category rail filters views and hides admin-only sections fro
     await member.getByRole('button', { name: 'Accept invitation' }).click()
     await expect(member.getByRole('button', { name: 'Switch workspace, Team Hub' })).toBeVisible()
     await member.goto('/settings/integrations')
-    const memberRail = member.getByRole('navigation', { name: 'Integration categories' })
-    await expect(memberRail.getByRole('button', { name: /Notifications/ })).toBeVisible()
-    await expect(memberRail.getByRole('button', { name: /Issue sync/ })).toHaveCount(0)
-    await memberRail.getByRole('button', { name: /Notifications/ }).click()
-    await expect(member.getByRole('region', { name: 'Personal channels' })).toBeVisible()
-    await expect(member.getByRole('region', { name: 'Shared channels' })).toHaveCount(0)
+    await expect(member.getByRole('region', { name: 'Notification channels' })).toBeVisible()
+    await expect(member.getByRole('region', { name: 'Issue sync' })).toHaveCount(0)
+    await member.getByRole('button', { name: 'Add integration' }).click()
+    const memberInspector = member.getByRole('complementary', { name: 'Integration inspector' })
+    await expect(memberInspector).toBeVisible()
+    await expect(memberInspector.getByText('Issue sync')).toHaveCount(0)
   } finally {
     await member.close()
   }

@@ -1,14 +1,6 @@
-import { Link, useHydrated, useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
-import {
-  BellRing,
-  CalendarDays,
-  ChevronRight,
-  LayoutGrid,
-  Plus,
-  RefreshCw,
-  Server,
-} from 'lucide-react'
+import { CalendarDays, ChevronRight, Plus } from 'lucide-react'
 import { useProject } from './projects'
 import { useNow } from './use-now'
 import {
@@ -52,13 +44,12 @@ import { manageDestinations } from '../lib/notification-api'
 import { connectorCommand, providerNames, providers, type Provider } from '../lib/connectors'
 import type { GrantCommand } from '../lib/credentials'
 import { channelLabels, type DestinationCommand } from '../lib/notifications'
-import { cn } from '../lib/utils'
 
-type Category = 'all' | 'sync' | 'notify' | 'agents'
+type PickScope = 'all' | 'sync' | 'notify'
 
 type PanelState =
   | null
-  | { kind: 'pick'; scope: Category }
+  | { kind: 'pick'; scope: PickScope }
   | { kind: 'view-connector'; id: string }
   | { kind: 'edit-connector'; provider: Provider; id?: string }
   | { kind: 'view-destination'; id: string }
@@ -70,33 +61,13 @@ type FailingItem =
   | { kind: 'connector'; id: string; name: string; error: string }
   | { kind: 'destination'; id: string; name: string; error: string }
 
-const categoryMeta: Record<Category, { title: string; description: string; addLabel: string }> = {
-  all: {
-    title: 'All integrations',
-    description: 'Configured syncs, notification channels, and agent connections.',
-    addLabel: 'Add integration',
-  },
-  sync: {
-    title: 'Issue sync',
-    description:
-      'Sync issues into Tsumiki. The source manages titles, descriptions, statuses and source labels.',
-    addLabel: 'Add connector',
-  },
-  notify: {
-    title: 'Notifications',
-    description:
-      'Personal destinations follow your notification settings across workspaces. Shared destinations use their own event filters.',
-    addLabel: 'Add destination',
-  },
-  agents: {
-    title: 'Agents & API',
-    description: 'Connect via OAuth or an API key. Agents act as you in this workspace.',
-    addLabel: 'New API key',
-  },
+const pickTitles: Record<PickScope, string> = {
+  all: 'Add integration',
+  sync: 'Add connector',
+  notify: 'Add destination',
 }
 
 export function IntegrationsHub() {
-  const hydrated = useHydrated()
   const { account, view, createProject } = useProject()
   const { project } = useSearch({ from: '__root__' })
   const now = useNow()
@@ -104,7 +75,6 @@ export function IntegrationsHub() {
   const isAdmin = account.active.role === 'owner' || account.active.role === 'admin'
   const hasProjects = (view?.projects.length ?? 0) > 0
 
-  const [category, setCategory] = useState<Category>('all')
   const [panel, setPanel] = useState<PanelState>(null)
 
   const [grants, setGrants] = useState<GrantsState>()
@@ -287,72 +257,9 @@ export function IntegrationsHub() {
     }))
   const allFailing: FailingItem[] = [...failingConnectors, ...failingDestinations]
 
-  const visibleFailing =
-    category === 'all'
-      ? allFailing
-      : category === 'sync'
-        ? failingConnectors
-        : category === 'notify'
-          ? failingDestinations
-          : []
-
-  const totalCount =
-    (isAdmin ? connectorList.length : 0) + destinationList.length + grantList.length
-
-  const railItems: Array<{
-    id: Category
-    label: string
-    icon: typeof LayoutGrid
-    count: number
-    hasError?: boolean
-  }> = [
-    {
-      id: 'all',
-      label: 'All',
-      icon: LayoutGrid,
-      count: totalCount,
-      hasError: allFailing.length > 0,
-    },
-    ...(isAdmin
-      ? [
-          {
-            id: 'sync' as const,
-            label: 'Issue sync',
-            icon: RefreshCw,
-            count: connectorList.length,
-            hasError: failingConnectors.length > 0,
-          },
-        ]
-      : []),
-    {
-      id: 'notify',
-      label: 'Notifications',
-      icon: BellRing,
-      count: destinationList.length,
-      hasError: failingDestinations.length > 0,
-    },
-    {
-      id: 'agents',
-      label: 'Agents & API',
-      icon: Server,
-      count: grantList.length,
-    },
-  ]
-
-  const effectiveCategory: Category = !isAdmin && category === 'sync' ? 'all' : category
-  const meta = categoryMeta[effectiveCategory]
-
   function projectName(projectId: string | null | undefined) {
     if (!projectId) return 'Project'
     return view?.projects.find((p) => p.id === projectId)?.name ?? 'Project'
-  }
-
-  function handlePrimaryAdd() {
-    if (effectiveCategory === 'agents') {
-      openPanel({ kind: 'new-grant' })
-    } else {
-      openPanel({ kind: 'pick', scope: effectiveCategory })
-    }
   }
 
   function renderConnectorRow(entry: ConnectorEntry) {
@@ -457,8 +364,8 @@ export function IntegrationsHub() {
     if (panel.kind === 'pick') {
       const showSync = isAdmin && (panel.scope === 'all' || panel.scope === 'sync')
       const showNotify = panel.scope === 'all' || panel.scope === 'notify'
-      const showAgents = panel.scope === 'all' || panel.scope === 'agents'
-      const pickTitle = categoryMeta[panel.scope].addLabel
+      const showAgents = panel.scope === 'all'
+      const pickTitle = pickTitles[panel.scope]
       return (
         <InspectorShell
           title={pickTitle}
@@ -570,7 +477,7 @@ export function IntegrationsHub() {
           onCancel={() =>
             entry
               ? openPanel({ kind: 'view-connector', id: entry.id })
-              : openPanel({ kind: 'pick', scope: effectiveCategory })
+              : openPanel({ kind: 'pick', scope: 'sync' })
           }
           onClose={closePanel}
         />
@@ -614,7 +521,7 @@ export function IntegrationsHub() {
           onCancel={() =>
             entry
               ? openPanel({ kind: 'view-destination', id: entry.id })
-              : openPanel({ kind: 'pick', scope: effectiveCategory })
+              : openPanel({ kind: 'pick', scope: 'notify' })
           }
           onClose={closePanel}
         />
@@ -656,72 +563,24 @@ export function IntegrationsHub() {
   }
 
   return (
-    <div className="flex min-h-[calc(100dvh-53px)] flex-col min-[900px]:flex-row">
-      <nav
-        aria-label="Integration categories"
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-muted/40 px-3 py-2 min-[900px]:w-52 min-[900px]:flex-col min-[900px]:items-stretch min-[900px]:border-r min-[900px]:border-b-0 min-[900px]:p-3"
-      >
-        <p className="hidden px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase min-[900px]:block">
-          Categories
-        </p>
-        {railItems.map((item) => {
-          const Icon = item.icon
-          const active = effectiveCategory === item.id
-          return (
-            <button
-              key={item.id}
-              type="button"
-              disabled={!hydrated}
-              aria-current={active ? 'true' : undefined}
-              onClick={() => setCategory(item.id)}
-              className={cn(
-                'flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors',
-                active
-                  ? 'bg-card text-foreground shadow-xs ring-1 ring-border'
-                  : 'text-subtle hover:bg-accent hover:text-foreground',
-              )}
-            >
-              <Icon className="size-3.5 shrink-0 opacity-80" aria-hidden />
-              <span>{item.label}</span>
-              <span className="ml-auto inline-flex items-center gap-1.5 pl-2 text-xs text-muted-foreground tabular-nums">
-                {item.hasError && (
-                  <span
-                    aria-label="Has errors"
-                    className="size-1.5 shrink-0 rounded-full bg-destructive"
-                  />
-                )}
-                {loaded ? item.count : '–'}
-              </span>
-            </button>
-          )
-        })}
-        <div className="mt-auto hidden border-t pt-3 min-[900px]:block">
-          <Link
-            to="/settings"
-            search={{ project }}
-            className="grid gap-0.5 rounded-lg p-2 text-xs text-subtle transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <CalendarDays className="size-3.5 text-muted-foreground" aria-hidden />
-              Calendar ICS
-            </span>
-            <span>Personal feed lives in Account settings.</span>
-          </Link>
-        </div>
-      </nav>
-
+    <div className="flex min-h-[calc(100dvh-53px)]">
       <div className="@container/main min-w-0 flex-1 p-4 md:p-6">
-        <div className="grid gap-4">
+        <div className="grid max-w-5xl gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-base font-semibold tracking-tight text-foreground">
-                {meta.title}
+                Integrations
               </h2>
-              <p className="mt-0.5 text-[13px] text-subtle">{meta.description}</p>
+              <p className="mt-0.5 text-[13px] text-subtle">
+                Configured syncs, notification channels, and agent connections.
+              </p>
             </div>
-            <Button disabled={!loaded || busy} onClick={handlePrimaryAdd}>
+            <Button
+              disabled={!loaded || busy}
+              onClick={() => openPanel({ kind: 'pick', scope: 'all' })}
+            >
               <Plus className="size-4" />
-              {meta.addLabel}
+              Add integration
             </Button>
           </div>
 
@@ -732,11 +591,11 @@ export function IntegrationsHub() {
             </output>
           )}
 
-          {visibleFailing.length > 0 && (
+          {allFailing.length > 0 && (
             <button
               type="button"
               onClick={() => {
-                const first = visibleFailing[0]
+                const first = allFailing[0]
                 if (first.kind === 'connector') {
                   openPanel({ kind: 'view-connector', id: first.id })
                 } else {
@@ -747,15 +606,15 @@ export function IntegrationsHub() {
             >
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-destructive" />
               <span className="shrink-0 font-semibold text-destructive">
-                {visibleFailing.length === 1
-                  ? visibleFailing[0].kind === 'connector'
+                {allFailing.length === 1
+                  ? allFailing[0].kind === 'connector'
                     ? '1 sync failing'
                     : '1 delivery failing'
-                  : `${visibleFailing.length} integrations failing`}
+                  : `${allFailing.length} integrations failing`}
               </span>
               <span className="min-w-0 flex-1 truncate text-subtle">
-                <span className="font-mono text-foreground">{visibleFailing[0].name}</span> —{' '}
-                {visibleFailing[0].error}
+                <span className="font-mono text-foreground">{allFailing[0].name}</span> —{' '}
+                {allFailing[0].error}
               </span>
               <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-destructive">
                 Inspect
@@ -768,7 +627,7 @@ export function IntegrationsHub() {
             <ListSkeleton label="Loading integrations…" />
           ) : (
             <div className="grid gap-4">
-              {isAdmin && (effectiveCategory === 'all' || effectiveCategory === 'sync') && (
+              {isAdmin && (
                 <>
                   {view && !hasProjects && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-[13px] shadow-xs">
@@ -784,18 +643,16 @@ export function IntegrationsHub() {
                     scope="Workspace admins"
                     adminScope
                     action={
-                      effectiveCategory === 'all' && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={busy || !hasProjects}
-                          onClick={() => openPanel({ kind: 'pick', scope: 'sync' })}
-                        >
-                          <Plus className="size-3" />
-                          Add connector
-                        </Button>
-                      )
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={busy || !hasProjects}
+                        onClick={() => openPanel({ kind: 'pick', scope: 'sync' })}
+                      >
+                        <Plus className="size-3" />
+                        Add connector
+                      </Button>
                     }
                   >
                     {connectorList.length ? (
@@ -825,101 +682,70 @@ export function IntegrationsHub() {
                 </>
               )}
 
-              {(effectiveCategory === 'all' || effectiveCategory === 'notify') &&
-                (effectiveCategory === 'notify' ? (
-                  <>
-                    {isAdmin && (
-                      <IntegrationGroup
-                        title="Shared channels"
-                        count={sharedDestinations.length}
-                        scope="Workspace & projects"
-                        adminScope
-                      >
-                        {sharedDestinations.length ? (
-                          sharedDestinations.map(renderDestinationRow)
-                        ) : (
-                          <p className="px-4 py-3.5 text-[13px] text-subtle">
-                            No shared workspace or project channels yet.
-                          </p>
-                        )}
-                      </IntegrationGroup>
-                    )}
-                    <IntegrationGroup
-                      title="Personal channels"
-                      count={personalDestinations.length}
-                      scope="Personal · All workspaces"
-                    >
-                      {personalDestinations.length ? (
-                        personalDestinations.map(renderDestinationRow)
-                      ) : (
-                        <p className="px-4 py-3.5 text-[13px] text-subtle">
-                          No personal destinations yet. Personal channels follow your notification
-                          settings across workspaces.
-                        </p>
-                      )}
-                    </IntegrationGroup>
-                  </>
+              <IntegrationGroup
+                title="Notification channels"
+                count={destinationList.length}
+                scope={isAdmin ? 'Personal & shared' : 'Personal · All workspaces'}
+                action={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => openPanel({ kind: 'pick', scope: 'notify' })}
+                  >
+                    <Plus className="size-3" />
+                    Add destination
+                  </Button>
+                }
+              >
+                {destinationList.length ? (
+                  [...sharedDestinations, ...personalDestinations].map(renderDestinationRow)
                 ) : (
-                  <IntegrationGroup
-                    title="Notification channels"
-                    count={destinationList.length}
-                    scope={isAdmin ? 'Personal & shared' : 'Personal · All workspaces'}
-                    action={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        disabled={busy}
-                        onClick={() => openPanel({ kind: 'pick', scope: 'notify' })}
-                      >
-                        <Plus className="size-3" />
-                        Add destination
-                      </Button>
-                    }
-                  >
-                    {destinationList.length ? (
-                      [...sharedDestinations, ...personalDestinations].map(renderDestinationRow)
-                    ) : (
-                      <p className="px-4 py-3.5 text-[13px] text-subtle">
-                        No notification destinations configured. Send alerts to Discord, Signal, or
-                        an outgoing webhook.
-                      </p>
-                    )}
-                  </IntegrationGroup>
-                ))}
+                  <p className="px-4 py-3.5 text-[13px] text-subtle">
+                    No notification destinations configured. Send alerts to Discord, Signal, or an
+                    outgoing webhook.
+                  </p>
+                )}
+              </IntegrationGroup>
 
-              {(effectiveCategory === 'all' || effectiveCategory === 'agents') && (
-                <>
-                  {grants && <McpEndpointBar endpoint={grants.endpoint} />}
-                  <IntegrationGroup
-                    title="Agents & API"
-                    count={grantList.length}
-                    scope={`Personal · ${account.active.name}`}
-                    action={
-                      effectiveCategory === 'all' && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          disabled={busy}
-                          onClick={() => openPanel({ kind: 'new-grant' })}
-                        >
-                          <Plus className="size-3" />
-                          New API key
-                        </Button>
-                      )
-                    }
+              {grants && <McpEndpointBar endpoint={grants.endpoint} />}
+              <IntegrationGroup
+                title="Agents & API"
+                count={grantList.length}
+                scope={`Personal · ${account.active.name}`}
+                action={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={busy}
+                    onClick={() => openPanel({ kind: 'new-grant' })}
                   >
-                    {grantList.length ? (
-                      grantList.map(renderGrantRow)
-                    ) : (
-                      <p className="px-4 py-3.5 text-[13px] text-subtle">
-                        No connections in this workspace.
-                      </p>
-                    )}
-                  </IntegrationGroup>
-                </>
-              )}
+                    <Plus className="size-3" />
+                    New API key
+                  </Button>
+                }
+              >
+                {grantList.length ? (
+                  grantList.map(renderGrantRow)
+                ) : (
+                  <p className="px-4 py-3.5 text-[13px] text-subtle">
+                    No connections in this workspace.
+                  </p>
+                )}
+              </IntegrationGroup>
+
+              <p className="flex items-center gap-1.5 px-1 text-xs text-subtle">
+                <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <span>
+                  Personal Calendar ICS feed lives in{' '}
+                  <Link to="/settings" search={{ project }} className="underline">
+                    Account settings
+                  </Link>
+                  .
+                </span>
+              </p>
             </div>
           )}
         </div>
