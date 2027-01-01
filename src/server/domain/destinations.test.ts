@@ -308,7 +308,7 @@ test('muting one event still describes the others from the same change', async (
   })
   const agent: Agent = {
     userId: (await accountView(guest)).account!.id,
-    workspaceId,
+    workspaceIds: [workspaceId],
     projectId: null,
     scopes: ['read', 'write'],
     origin: { source: 'mcp', clientName: 'Client' },

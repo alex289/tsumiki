@@ -233,7 +233,7 @@ test('multi-kind events honor disjoint inbox and browser preferences without alt
   const before = new Date(Date.now() - 1000)
   const agent: Agent = {
     userId: guestId,
-    workspaceId: sharedWorkspaceId,
+    workspaceIds: [sharedWorkspaceId],
     projectId: null,
     scopes: ['read', 'write'],
     origin: { source: 'mcp', clientName: 'Claude' },

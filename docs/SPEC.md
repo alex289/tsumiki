@@ -72,11 +72,11 @@ OIDC is optional, so nobody without their own identity provider is locked out.
 - **Registration mode:** open, invite only or OIDC only. If `TSUMIKI_REGISTRATION` is set, it applies and the settings only display it. Without it, the instance admin chooses the mode in the settings, starting with invite only. OIDC only blocks new passkey accounts, while existing ones can still sign in. The settings show email and passkey as disabled if no such account exists.
 - **Roles:** owner, admin and member per workspace.
 - **Project management:** Owners and admins manage projects and statuses and rename projects. The project key stays the same. All members can edit issues, labels, relations and comments.
-- **Removing members:** Owners remove admins and members, admins remove only members. Owners cannot be removed. Access ends immediately, including API keys, agent connections and reminders in the workspace, and the person's open invitations expire. Issues, docs, comments and assignments stay. Connectors they set up pass to whoever removes them.
+- **Removing members:** Owners remove admins and members, admins remove only members. Owners cannot be removed. Access ends immediately, including API keys, agent connections and reminders in the workspace (a key or connection that covers other workspaces keeps working there), and the person's open invitations expire. Issues, docs, comments and assignments stay. Connectors they set up pass to whoever removes them.
 - **Revoking invitations:** Owners and admins see open invitations and can revoke them. The link then stops working.
 - **Saved views:** Members save personal filters with a board or list layout per project. Owners and admins also manage shared views for all members.
 - **Pins:** Every member pins saved views and docs to their own sidebar. Pins are personal and apply per workspace.
-- **Agent access:** Members manage their own OAuth connections and API keys. Each applies to one workspace and optionally one project. OAuth supports client metadata URLs and dynamic registration with explicit consent.
+- **Agent access:** Members manage their own OAuth connections and API keys. Each applies to one or more workspaces the member chooses. With a single workspace it can be limited to one project. Members can add and remove workspaces later without reconnecting the client, but only in the UI, never through the agent. New workspaces are not included automatically. OAuth supports client metadata URLs and dynamic registration with explicit consent.
 
 ## Workspaces and sharing
 
@@ -178,11 +178,13 @@ The default is the system setting. The choice is stored in the user profile and 
 Agents always act on behalf of a user, and every change lands in the activity log with the client name, for example "Alex via Claude".
 
 - **OAuth** for MCP clients, **API keys** for CI, scripts and clients without an OAuth flow.
-- **Scopes:** `read` and `write`, optionally limited to one project.
+- **Scopes:** `read` and `write`, for one or more workspaces or limited to one project.
+- **Several workspaces:** `list_projects`, `search` and `list_issues` cover all permitted workspaces and name the workspace of each result. Issue keys are only unique within a workspace. If a key exists in several, or a new todo does not say where it belongs, the tool returns an error that lists the workspaces instead of guessing, and the agent repeats the call with `workspaceId`.
 - `create_issue` and `update_issue` accept due dates, snooze (UTC timestamp, `"indefinite"` or `null`) and reminders, so an agent can handle "remind me about this tomorrow" or "snooze this until Monday".
 
 | Tool | Purpose | Scope |
 | --- | --- | --- |
+| `list_workspaces` | List the permitted workspaces | read |
 | `list_projects` | List projects and their statuses | read |
 | `search` | Full-text search across docs and issues | read |
 | `list_issues` | Filter issues by status, label, priority, assignee, snoozed | read |

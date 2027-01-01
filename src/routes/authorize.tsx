@@ -1,15 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { AccessFields, listNames, type GrantAccess } from '../components/agent-access'
 import { useProject } from '../components/projects'
 import { Button } from '../components/ui/button'
-import { Label } from '../components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select'
 import { authorizeClient } from '../lib/grants'
 export const Route = createFileRoute('/authorize')({ component: Authorize })
 function Authorize() {
@@ -18,7 +11,7 @@ function Authorize() {
   const [client, setClient] = useState<Awaited<ReturnType<typeof authorizeClient>>>()
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [projectId, setProject] = useState('')
+  const [access, setAccess] = useState<GrantAccess>({ workspaceIds: [workspaceId], projectId: '' })
   useEffect(() => {
     authorizeClient({ data: { workspaceId, query: location.search.slice(1) } }).then(
       setClient,
@@ -33,7 +26,8 @@ function Authorize() {
           workspaceId,
           query: location.search.slice(1),
           accept,
-          projectId: projectId || undefined,
+          workspaceIds: accept ? access.workspaceIds : undefined,
+          projectId: access.projectId || undefined,
         },
       })
       if (!result.url) throw new Error()
@@ -42,10 +36,9 @@ function Authorize() {
       setFailed(true)
     }
   }
-  const projectItems = [
-    { value: '', label: 'Entire workspace' },
-    ...(view?.projects.map((p) => ({ value: p.id, label: p.name })) ?? []),
-  ]
+  const names = account.workspaces
+    .filter((w) => access.workspaceIds.includes(w.id))
+    .map((w) => w.name)
   return (
     <section className="mx-auto max-w-lg space-y-5 p-8 text-sm">
       <h1 className="text-xl font-semibold">Authorize MCP access</h1>
@@ -56,8 +49,14 @@ function Authorize() {
       ) : (
         <>
           <p className="break-all">
-            <strong>{client.name}</strong> wants to act as {account.email} in{' '}
-            <strong>{account.active.name}</strong>. Only approve clients you trust.
+            <strong>{client.name}</strong> wants to act as {account.email}
+            {names.length > 0 && (
+              <>
+                {' '}
+                in <strong>{listNames(names)}</strong>
+              </>
+            )}
+            . Only approve clients you trust.
           </p>
           <div className="space-y-2 rounded-lg bg-muted p-4">
             <p className="break-all">Client ID · {client.clientId}</p>
@@ -68,30 +67,12 @@ function Authorize() {
             {client.scopes.includes('write') && <li>Create and edit issues, comments and docs</li>}
             {client.scopes.includes('offline_access') && <li>Renew access while you’re away</li>}
           </ul>
-          <div className="grid gap-1.5">
-            <Label htmlFor="authorize-project">Project access</Label>
-            <Select
-              value={projectId}
-              items={projectItems}
-              onValueChange={(value) => setProject(value ?? '')}
-            >
-              <SelectTrigger id="authorize-project" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projectItems.map((p) => (
-                  <SelectItem key={p.value} value={p.value}>
-                    {p.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <AccessFields value={access} onChange={setAccess} />
           <div className="flex justify-end gap-2">
             <Button disabled={busy} variant="outline" onClick={() => choose(false)}>
               Deny
             </Button>
-            <Button disabled={busy || !view} onClick={() => choose(true)}>
+            <Button disabled={busy || !view || !names.length} onClick={() => choose(true)}>
               Allow access
             </Button>
           </div>

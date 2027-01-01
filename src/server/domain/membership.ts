@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm'
 import {
   agentGrant,
+  agentGrantWorkspace,
   apikey,
   connector,
   docWatcher,
@@ -19,26 +20,34 @@ import {
 import { personalId } from './personal'
 import type { Tx } from './issues'
 
-export function revokeGrant(tx: Tx, workspaceId: string, userId: string, grantId: string) {
-  const row = tx
-    .delete(agentGrant)
+// Finds a grant of the user that covers the workspace.
+export function ownGrant(tx: Tx, workspaceId: string, userId: string, grantId: string) {
+  return tx
+    .select({ grant: agentGrant })
+    .from(agentGrant)
+    .innerJoin(agentGrantWorkspace, eq(agentGrantWorkspace.grantId, agentGrant.id))
     .where(
       and(
-        eq(agentGrant.workspaceId, workspaceId),
+        eq(agentGrantWorkspace.workspaceId, workspaceId),
         eq(agentGrant.userId, userId),
         eq(agentGrant.id, grantId),
       ),
     )
-    .returning()
-    .get()
+    .get()?.grant
+}
+
+// Ends the credential in all of its workspaces.
+export function revokeGrant(tx: Tx, workspaceId: string, userId: string, grantId: string) {
+  const row = ownGrant(tx, workspaceId, userId, grantId)
   if (!row) return false
+  tx.delete(agentGrant).where(eq(agentGrant.id, row.id)).run()
   if (row.source === 'api_key') {
     tx.delete(apikey)
       .where(and(eq(apikey.id, row.credentialId), eq(apikey.referenceId, userId)))
       .run()
     return true
   }
-  const reference = JSON.stringify([workspaceId, row.id])
+  const reference = JSON.stringify([row.workspaceId, row.id])
   for (const table of [oauthAccessToken, oauthRefreshToken, oauthConsent])
     tx.delete(table)
       .where(
@@ -97,9 +106,18 @@ export function removeMember(tx: Tx, workspaceId: string, userId: string, succes
   for (const { id } of tx
     .select({ id: agentGrant.id })
     .from(agentGrant)
-    .where(and(eq(agentGrant.workspaceId, workspaceId), eq(agentGrant.userId, userId)))
-    .all())
-    revokeGrant(tx, workspaceId, userId, id)
+    .innerJoin(agentGrantWorkspace, eq(agentGrantWorkspace.grantId, agentGrant.id))
+    .where(and(eq(agentGrantWorkspace.workspaceId, workspaceId), eq(agentGrant.userId, userId)))
+    .all()) {
+    const inGrant = eq(agentGrantWorkspace.grantId, id)
+    // A credential for several workspaces keeps working in the others.
+    if (tx.select().from(agentGrantWorkspace).where(inGrant).all().length === 1)
+      revokeGrant(tx, workspaceId, userId, id)
+    else
+      tx.delete(agentGrantWorkspace)
+        .where(and(eq(agentGrantWorkspace.workspaceId, workspaceId), inGrant))
+        .run()
+  }
   for (const table of [reminder, watcher, docWatcher, pin])
     tx.delete(table)
       .where(and(eq(table.workspaceId, workspaceId), eq(table.userId, userId)))

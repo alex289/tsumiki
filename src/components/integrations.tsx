@@ -5,6 +5,7 @@ import { useProject } from './projects'
 import { useNow } from './use-now'
 import {
   ApiKeySecretModal,
+  GrantAccessForm,
   GrantDetail,
   GrantForm,
   McpEndpointBar,
@@ -55,6 +56,7 @@ type PanelState =
   | { kind: 'view-destination'; id: string }
   | { kind: 'edit-destination'; channel?: DestinationEntry['channel']; id?: string }
   | { kind: 'view-grant'; id: string }
+  | { kind: 'edit-grant'; id: string }
   | { kind: 'new-grant' }
 
 type FailingItem =
@@ -155,6 +157,11 @@ export function IntegrationsHub() {
       } else if (data.action === 'revoke') {
         setRevokeTarget(undefined)
         setPanel(null)
+      } else if (data.action === 'access') {
+        // Without this workspace the connection is only listed in its other ones.
+        const listed = result.entries.some((e) => e.id === data.id)
+        setPanel(listed ? { kind: 'view-grant', id: data.id } : null)
+        setNotice('Access updated.')
       }
     } catch {
       setPanelError('Could not update access. Check your workspace and try again.')
@@ -329,9 +336,14 @@ export function IntegrationsHub() {
     const ts = formatShortTimestamp(entry.lastUsedAt, account.timeZone, now)
     const scopes = entry.scopes.filter((s) => s !== 'offline_access')
     const subtitle = `${entry.source === 'mcp' ? 'OAuth' : 'API key'} · ${
-      entry.projectId ? projectName(entry.projectId) : 'Entire workspace'
+      entry.projectId
+        ? projectName(entry.projectId)
+        : entry.workspaces.length > 1
+          ? `${entry.workspaces.length} workspaces`
+          : 'Entire workspace'
     }`
-    const selected = panel?.kind === 'view-grant' && panel.id === entry.id
+    const selected =
+      (panel?.kind === 'view-grant' || panel?.kind === 'edit-grant') && panel.id === entry.id
     return (
       <IntegrationRow
         key={entry.id}
@@ -537,10 +549,27 @@ export function IntegrationsHub() {
           entry={entry}
           busy={busy}
           error={panelError}
+          onEdit={() => openPanel({ kind: 'edit-grant', id: entry.id })}
           onRequestRevoke={() => {
             setPanelError('')
             setRevokeTarget(entry)
           }}
+          onClose={closePanel}
+        />
+      )
+    }
+
+    if (panel.kind === 'edit-grant') {
+      const entry = grantList.find((g) => g.id === panel.id)
+      if (!entry) return null
+      return (
+        <GrantAccessForm
+          key={entry.id}
+          entry={entry}
+          busy={busy}
+          error={panelError}
+          onSubmit={runGrant}
+          onCancel={() => openPanel({ kind: 'view-grant', id: entry.id })}
           onClose={closePanel}
         />
       )
@@ -759,7 +788,6 @@ export function IntegrationsHub() {
       {revokeTarget && (
         <RevokeGrantModal
           entry={revokeTarget}
-          workspaceName={account.active.name}
           busy={busy}
           error={panelError}
           onConfirm={() => void runGrant({ action: 'revoke', id: revokeTarget.id, workspaceId })}

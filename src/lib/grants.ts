@@ -1,4 +1,4 @@
-import { grantCommand } from './credentials'
+import { grantAccess, grantCommand } from './credentials'
 import { grants } from '../server/domain/grants'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
@@ -11,7 +11,8 @@ export const authorizeClient = createServerFn({ method: 'POST' })
       workspaceId: id,
       query: z.string().min(1).max(16384),
       accept: z.boolean().optional(),
-      projectId: id.optional(),
+      ...grantAccess,
+      workspaceIds: grantAccess.workspaceIds.optional(),
     }),
   )
   .handler(({ data }) => consent(context(), data))
