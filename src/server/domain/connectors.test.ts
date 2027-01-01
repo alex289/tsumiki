@@ -218,7 +218,7 @@ test('source fields resist edits from the UI, board, MCP and automatic doc renam
   } = await view()
   const issueId = item.id
   const agent: Agent = {
-    workspaceId,
+    workspaceIds: [workspaceId],
     projectId,
     userId: (await accountView(ctx)).account!.id,
     scopes: ['read', 'write'],

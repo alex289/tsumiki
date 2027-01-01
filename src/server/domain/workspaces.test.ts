@@ -298,6 +298,36 @@ test('removing a member ends every kind of access and keeps their work', async (
   expect((await grants(bob, { action: 'list', workspaceId: personal })).entries).toEqual([])
 })
 
+test('a removed member keeps an API key only for their other workspaces', async () => {
+  const { owner, workspaceId, join, memberId } = await shared()
+  const bob = await join('bob', 'member')
+  const personal = (await accountView(bob)).account!.workspaces.find((w) => w.personalOwnerId)!.id
+  await grants(bob, {
+    action: 'create',
+    workspaceId,
+    workspaceIds: [workspaceId, personal],
+    name: 'CI',
+    scopes: ['read'],
+  })
+  // Another member cannot see or change it.
+  const { entries } = await grants(bob, { action: 'list', workspaceId })
+  expect((await grants(owner, { action: 'list', workspaceId })).entries).toEqual([])
+  await expect(
+    grants(owner, {
+      action: 'access',
+      workspaceId,
+      id: entries[0].id,
+      workspaceIds: [workspaceId],
+    }),
+  ).rejects.toThrow(WorkspaceError)
+
+  await workspaceAction(owner, { action: 'remove', workspaceId, memberId: await memberId('bob') })
+  expect((await grants(bob, { action: 'list', workspaceId: personal })).entries).toMatchObject([
+    { name: 'CI', workspaces: [{ id: personal }] },
+  ])
+  expect(bob.db.select().from(apikey).all()).toHaveLength(1)
+})
+
 test('only managers of the workspace remove members or cancel invitations', async () => {
   const { owner, workspaceId, invite, join, memberId, person } = await shared()
   const admin = await join('admin', 'admin')

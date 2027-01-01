@@ -92,3 +92,26 @@ test('upgrading a populated M5 inbox retains read state, grouping defaults and d
   ).toMatchObject({ id: 'n', delivery_key: 'r', read_at: 2, inbox: 1, count: 1 })
   expect(db.pragma('foreign_key_check')).toEqual([])
 })
+
+test('upgrading keeps agent access to the workspace of each grant', ({ onTestFinished }) => {
+  const db = new SQLite(':memory:')
+  onTestFinished(() => {
+    db.close()
+  })
+  const folder = 'src/server/db/migrations'
+  const migrations = readdirSync(folder).sort()
+  const cut = migrations.findIndex((name) => name.endsWith('_agent_grant_workspaces'))
+  expect(cut).toBeGreaterThan(0)
+  const apply = (names: string[]) => {
+    for (const name of names) db.exec(readFileSync(join(folder, name, 'migration.sql'), 'utf8'))
+  }
+  apply(migrations.slice(0, cut))
+  db.exec(`
+ INSERT INTO user(id,name,email,created_at,updated_at) VALUES('u','Tester','test@example.org',1,1);
+ INSERT INTO organization(id,name,slug,created_at) VALUES('w','Shared','shared',1);
+ INSERT INTO agent_grant(id,workspace_id,user_id,source,credential_id,name,scopes,created_at) VALUES('g','w','u','mcp','c','Agent','["read"]',1);`)
+  apply(migrations.slice(cut))
+  expect(db.prepare('SELECT * FROM agent_grant_workspace').all()).toEqual([
+    { workspace_id: 'w', grant_id: 'g' },
+  ])
+})

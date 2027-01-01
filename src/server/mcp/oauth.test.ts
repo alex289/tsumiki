@@ -6,10 +6,12 @@ import { createHash, randomBytes } from 'node:crypto'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { handleAuth } from '../auth'
 import { cookies, testInstance } from '../auth/test-support'
-import { accountView } from '../domain/workspaces'
+import { accountView, workspaceAction } from '../domain/workspaces'
 import { projectAction } from '../domain/projects'
 import { grants, consent } from '../domain/grants'
 import { handleMcp } from './handler'
+import { agentGrant } from '../db/schema'
+import { removeMember } from '../domain/membership'
 const base = 'http://localhost:3000'
 const resource = base + '/mcp'
 const metadataUrl = 'https://agent.example.org/client.json'
@@ -276,7 +278,19 @@ test('PRM-discovered scopes issue rotating refresh tokens that replay retries an
   })
 
   const query = await authorize(prm.scopes_supported.join(' '))
-  const approved = await consent(ctx, { workspaceId, query, accept: true })
+  // Approved for a second workspace too, and its tokens end with the grant wherever it is revoked.
+  await workspaceAction(ctx, { action: 'create', name: 'Work' })
+  const second = (await accountView(ctx)).account!.active.id
+  await workspaceAction(ctx, { action: 'switch', workspaceId })
+  await expect(
+    consent(ctx, { workspaceId, workspaceIds: [workspaceId, 'other'], query, accept: true }),
+  ).rejects.toThrow()
+  const approved = await consent(ctx, {
+    workspaceId,
+    workspaceIds: [workspaceId, second],
+    query,
+    accept: true,
+  })
   const code = new URL(approved.url!, base).searchParams.get('code')!
   const tokenResponse = await get(metadata.token_endpoint, {
     method: 'POST',
@@ -335,4 +349,11 @@ test('PRM-discovered scopes issue rotating refresh tokens that replay retries an
     ctx,
   )
   expect(mcpResponse.status).toBe(200)
+
+  const row = ctx.db.select().from(agentGrant).get()!
+  ctx.db.transaction((tx) => removeMember(tx, workspaceId, row.userId, row.userId))
+  const kept = await refresh(rotated.refresh_token)
+  expect(kept.ok).toBe(true)
+  ctx.db.transaction((tx) => removeMember(tx, second, row.userId, row.userId))
+  expect((await refresh((await kept.json()).refresh_token)).ok).toBe(false)
 })

@@ -36,7 +36,7 @@ test('completion creates one successor with original metadata, relative reminder
   const workspaceId = account.active.id
   const foreign = await access(other, (await accountView(other)).account!.active.id)
   const agent: Agent = {
-    workspaceId,
+    workspaceIds: [workspaceId],
     userId: account.id,
     projectId: null,
     scopes: ['read', 'write'],

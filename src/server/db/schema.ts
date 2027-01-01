@@ -803,6 +803,8 @@ export const agentGrant = sqliteTable(
   'agent_grant',
   {
     id: text('id').primaryKey(),
+    // Part of the reference inside issued credentials, so it never changes. It does not give
+    // access: agentGrantWorkspace lists the workspaces of a grant.
     workspaceId: workspaceId(),
     userId: userId(),
     projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
@@ -814,6 +816,20 @@ export const agentGrant = sqliteTable(
     lastUsedAt: timestamp('last_used_at'),
   },
   (t) => [index('grant_user').on(t.workspaceId, t.userId)],
+)
+
+export const agentGrantWorkspace = sqliteTable(
+  'agent_grant_workspace',
+  {
+    workspaceId: workspaceId(),
+    grantId: text('grant_id')
+      .notNull()
+      .references(() => agentGrant.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    uniqueIndex('grant_workspace').on(t.workspaceId, t.grantId),
+    index('grant_workspaces').on(t.grantId),
+  ],
 )
 
 export const apikey = sqliteTable(

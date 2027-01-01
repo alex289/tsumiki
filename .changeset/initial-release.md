@@ -9,5 +9,5 @@ Initial release of Tsumiki, a self-hosted issue tracker and Markdown workspace.
 - Start from My work, one list of assigned issues and todos across workspaces. Create items in one line, edit every field in place in a side panel, undo changes, pin views and docs, and run actions from the command palette or with shortcuts. Wide screens show two lists next to the open item, and editing or closing an item keeps your place. Select several items in a list to change them together.
 - Write Markdown docs next to a live preview with autosave, wikilinks, backlinks, suggestions for people, issues and docs, Mermaid diagrams, Excalidraw sketches, pasted images, a document graph, Obsidian vault ZIP transfer, and full-text search.
 - Manage todos, recurring schedules, private calendar subscriptions, reminders, an inbox, Web Push browser and PWA notifications, and Discord, Signal or generic webhooks across workspaces.
-- Connect GitHub and Azure DevOps issue sources, optionally only the Azure work items assigned to you, and let AI agents work via OAuth or API-key scoped MCP access.
+- Connect GitHub and Azure DevOps issue sources, optionally only the Azure work items assigned to you, and let AI agents work via OAuth or API-key scoped MCP access to one or more workspaces.
 - Run a single multi-arch container (amd64/arm64) with automatic SQLite migrations and online backups.
